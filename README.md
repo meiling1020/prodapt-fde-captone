@@ -175,11 +175,11 @@ Use the files for local exercises. TLC cautions that submitted trip data can be 
 From the capstone directory, run the first command once per new dataset. If `data/generated/v1` already exists, run just the verification command.
 
 ```sh
-PYTHONPATH=backend backend/.venv/bin/python data/generate.py
+PYTHONPATH=backend backend/.venv/bin/python scripts/generate_data.py
 backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/test_data.py tests/verify_dataset.py -q -W error --tb=short
 ```
 
-The [generator](data/generate.py) defaults to seed `20261212` and refuses to overwrite a destination. Use a fresh ignored output directory for experiments. [Generation evidence](docs/evidence/tasks/RHC-008/README.md) includes exact replay steps, counts and shortfalls.
+The [generator](scripts/generate_data.py) defaults to seed `20261212` and refuses to overwrite a destination. Use a fresh ignored output directory for experiments. [Generation evidence](docs/evidence/tasks/RHC-008/README.md) includes exact replay steps, counts and shortfalls.
 
 - **development/** contains restricted inputs for later ingestion. Use only explicitly selected files. Treat complaints, document images and GPS points as untrusted. The privacy test markers in `privacy.jsonl` are for leakage tests only.
 - **holdout/** contains reserved inputs. **evaluation/** contains answer keys and ground truth for scoring. Keep both out of tuning, runtime imports, search and prompts. Never index the parent directory.

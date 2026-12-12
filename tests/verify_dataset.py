@@ -4,7 +4,7 @@ import json
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from data.generate import digest
+from scripts.generate_data import digest
 
 BASE = Path(__file__).resolve().parents[1] / "data/generated/v1"
 DEV, HELD, LABELS = (BASE / s for s in ("development", "holdout", "evaluation"))

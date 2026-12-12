@@ -22,7 +22,8 @@ from reportlab.pdfgen.canvas import Canvas
 
 from app.contracts import CaseRecord, Trip
 
-ROOT = Path(__file__).resolve().parent
+# Resolve the data folder from this script, even when run from another directory.
+DATA_DIR = Path(__file__).resolve().parents[1] / "data"
 NY = ZoneInfo("America/New_York")
 START = datetime(2026, 12, 12, 12, 30, tzinfo=timezone.utc)
 COLUMNS = ["request_datetime", "pickup_datetime", "dropoff_datetime", "PULocationID",
@@ -453,10 +454,10 @@ def generate(raw, output, seed):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--seed", type=int, default=20261212)
-    parser.add_argument("--output", type=Path, default=ROOT / "generated" / "v1")
+    parser.add_argument("--output", type=Path, default=DATA_DIR / "generated" / "v1")
     args = parser.parse_args()
     try:
-        report = generate(ROOT / "raw", args.output, args.seed)
+        report = generate(DATA_DIR / "raw", args.output, args.seed)
     except (ValueError, OSError, KeyError, TypeError, csv.Error, shapefile.ShapefileException) as error:
         # Avoid echoing source records or validation payloads on failure.
         message = str(error) if isinstance(error, DatasetError) else "invalid source data"

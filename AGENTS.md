@@ -11,7 +11,7 @@
 ## Planned layout and tooling
 
 - `backend/app/` holds one modular FastAPI application. Use `main.py` for assembly, `models.py` for records, `database.py` for SQLite and SQLAlchemy, and `routers/`, `services/`, `agents/`, `tools/` and `security/` for their respective responsibilities.
-- `frontend/` holds React, `data/` local inputs, `tests/` isolated checks and `docs/` decisions and evidence. Create directories when needed. Keep secrets, restricted originals, databases, journals, indexes and generated build files out of version control.
+- `frontend/` holds React, `scripts/` offline utilities, `data/` local inputs and generated datasets, `tests/` isolated checks and `docs/` decisions and evidence. Create directories when needed. Keep secrets, restricted originals, databases, journals, indexes and generated build files out of version control.
 - Use a capstone Python virtual environment and project-local manifests. Read relevant README files, manifests and nested instructions before editing. Justify new dependencies, preserve lockfiles and avoid unrelated upgrades. Use environment variables for credentials.
 - Use the [README](README.md) for backend setup, startup and smoke tests. Lint, type-check and frontend commands remain planned. Verify new commands before documenting them.
 

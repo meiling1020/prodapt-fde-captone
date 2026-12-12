@@ -9,7 +9,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
-from data.generate import DatasetError, bengaluru, generate, incidents, sample_trips, traces
+from scripts.generate_data import DatasetError, bengaluru, generate, incidents, sample_trips, traces
 
 
 def test_missing_input_and_existing_output(tmp_path):

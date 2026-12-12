@@ -10,10 +10,21 @@ __pycache__/
 *.db
 *.db-*
 *.sqlite*
-/data/raw/
-/data/restricted/
+.DS_Store
+
+# External datasets
+/data/**/*.parquet
+/data/raw/bitext/
+
+# Keep the zone lookup and shapefile attributes eligible despite parent rules.
+!/data/raw/nyc_tlc/taxi_zone_lookup.csv
+!/data/raw/nyc_tlc/taxi_zones/taxi_zones.dbf
+
+# Generated and restricted data
 /data/generated/
+/data/restricted/
 /data/indexes/
+
 /.runtime/
 node_modules/
 dist/
