@@ -26,7 +26,7 @@ The first pass published 98,752 ordinary records in batches. The 200 safety form
 - **Passed** · The 50 S1 queue receipt timestamps fell within their 60-second windows. The other 150 safety records await severity review. All remained restricted with no human acknowledgement. This measures local queue timestamps on development data. Held-out severity accuracy and load performance remain untested.
 - **Passed** · Fare reports containing a present refusal to allow exit reached S1. Repeated requests to stop and a resolved past incident remained restricted for review. A separate current danger signal retained S1. A missing trip or absent, inactive or revoked reviewer did not block the queue. Support was denied. Restoring coverage and replaying preserved the deadline.
 - **Passed** · Synthetic failures rolled back the queue transaction or left durable pending evidence ready for retry. A legacy database retained its case, audit and foreign key enforcement. New GPS samples sorted by event time and changed the evidence version. Reused IDs with altered content, unknown links, invalid schedules, unexpected labels and unauthorised stream requests were rejected.
-- **Passed** · The loader staged the existing sample as private temporary CSV, read GPS JSON lines, text and versioned PDF clauses, and verified zone CSV and shape inputs. The original Parquet sampling remains upstream in RHC-008B. The loader did not reprocess raw Parquet.
+- **Passed** · The original loader staged the existing sample as private temporary CSV, read GPS JSON lines, text and versioned PDF clauses, and verified zone CSV and shape inputs. The original Parquet sampling remains upstream in RHC-008B. The loader did not reprocess raw Parquet. [RHC-011A](../RHC-011A/README.md) now streams the frozen JSONL directly and checks CSV separately.
 - **Untested** · Hosted CI, distributed recovery, scaled traffic and end-to-end action effects. Retrieval and citation ranking, S2–S4 classification, assignment claims and live fare reconstruction remain downstream. No LLM or MCP call was needed.
 
 ## Replay
@@ -35,7 +35,7 @@ Use the [project setup](../../../../README.md#import-v4-development-data). The f
 
 ```sh
 PYTHONPATH=backend backend/.venv/bin/python -m scripts.ingest_data
-backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/test_ingest.py tests/test_reports.py tests/test_s1.py tests/verify_ingest.py -q -W error --tb=short
+backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/test_ingest.py tests/test_intake.py tests/verify_pipeline.py::test_v4_import_and_replay -q -W error --tb=short
 backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/verify_dataset.py -k frozen_files -q -W error --tb=short
 backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests -q -W error --tb=short
 backend/.venv/bin/python ci/smoke.py
@@ -49,5 +49,5 @@ git diff --check
 
 - [Development adapter](../../../../scripts/ingest_data.py), [event validation and replay](../../../../backend/app/services/ingest.py), [stream endpoint](../../../../backend/app/routers/events.py), [startup](../../../../backend/app/main.py), [database migration](../../../../backend/app/database.py) and [ledger](../../../../backend/app/models.py)
 - [Intake](../../../../backend/app/services/intake.py), [triage](../../../../backend/app/services/triage.py) and [queue visibility](../../../../backend/app/routers/safety.py)
-- [Ingestion tests](../../../../tests/test_ingest.py), [full replay](../../../../tests/verify_ingest.py), [intake checks](../../../../tests/test_reports.py) and [safety checks](../../../../tests/test_s1.py)
+- [Ingestion tests](../../../../tests/test_ingest.py), [full replay](../../../../tests/verify_pipeline.py), [intake and safety checks](../../../../tests/test_intake.py)
 - [Dependency manifest](../../../../backend/pyproject.toml) and [lockfile](../../../../backend/uv.lock) add pypdf for offline text extraction. [Smoke](../../../../ci/smoke.py) and [failure drill](../../../../ci/verify_smoke.py) include the adapter.

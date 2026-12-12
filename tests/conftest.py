@@ -13,17 +13,48 @@ def anyio_backend():
     return "asyncio"
 
 
+@pytest.fixture(scope="module")
+def seed_database():
+    """Seed a fresh database without leaving credentials in the process environment."""
+    def provision(engine):
+        passwords = {}
+        with pytest.MonkeyPatch.context() as env, Session(engine) as db:
+            for key, (_, _, variable) in DEMO_ACCOUNTS.items():
+                passwords[key] = secrets.token_urlsafe()
+                env.setenv(variable, passwords[key])
+            seed(db)
+        return passwords
+
+    return provision
+
+
 @pytest.fixture
-async def access(tmp_path, monkeypatch):
+async def access(tmp_path, seed_database):
     app = create_app(tmp_path / "test.sqlite3")
-    passwords = {}
-    for key, (_, _, variable) in DEMO_ACCOUNTS.items():
-        passwords[key] = secrets.token_urlsafe()
-        monkeypatch.setenv(variable, passwords[key])
     async with app.router.lifespan_context(app):
         engine = app.state.engine
-        with Session(engine) as db:
-            seed(db)
+        passwords = seed_database(engine)
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),
                                      base_url="https://test") as client:
             yield client, engine, passwords
+
+
+@pytest.fixture
+def request_headers():
+    return {"X-Copilot-Request": "1"}
+
+
+@pytest.fixture
+def sign_in(access, request_headers):
+    """Use the real login route and verify session protection for every test."""
+    async def login(key="OP-01"):
+        client, _, passwords = access
+        response = await client.post("/auth/login", headers=request_headers,
+                                     json={"account_id": key, "password": passwords[key]})
+        assert response.status_code == 200
+        assert response.json() == {"account_id": key, "role": DEMO_ACCOUNTS[key][0]}
+        cookie = response.headers["set-cookie"].lower()
+        assert all(flag in cookie for flag in ("secure", "httponly", "samesite=strict"))
+        assert response.headers["cache-control"] == "no-store"
+
+    return login

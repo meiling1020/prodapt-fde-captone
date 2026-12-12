@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..models import Account, LoginSession
 from ..security.access import (
-    COOKIE, SESSION_SECONDS, assigned_case, authenticate, current_account,
+    COOKIE, SESSION_SECONDS, authenticate, current_account,
     digest, permissions,
 )
 
@@ -72,11 +72,3 @@ def logout(request: Request, account: Account = Depends(current_account),
     response = Response(status_code=204)
     response.delete_cookie(COOKIE, secure=True, httponly=True, samesite="strict")
     return response
-
-
-@router.get("/cases/{case_id}")
-def case_summary(case_id: str, account: Account = Depends(current_account),
-                 db: Session = Depends(get_db)):
-    """Return only the case reference and category after the access check."""
-    case = assigned_case(db, account, case_id)
-    return {"case_id": case.id, "type": case.category}

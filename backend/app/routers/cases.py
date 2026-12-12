@@ -14,7 +14,7 @@ from ..models import Account, AuditEvent, Case, ReportOriginal, RiderAlias
 from ..security.access import assigned_case, current_account
 from .auth import require_same_origin
 
-router = APIRouter(dependencies=[Depends(require_same_origin)])
+router = APIRouter()
 
 
 class AnalysisRequest(BaseModel):
@@ -60,7 +60,16 @@ def support_result(db: Session, case: Case, question: str | None) -> dict:
     return analyse_dispute(case.id, evidence)
 
 
-@router.post("/cases/{case_id}/analysis")
+# The summary is a session-protected read. Only POSTs need the origin guard.
+@router.get("/cases/{case_id}")
+def case_summary(case_id: str, account: Account = Depends(current_account),
+                 db: Session = Depends(get_db)):
+    """Return only the case reference and category after the access check."""
+    case = assigned_case(db, account, case_id)
+    return {"case_id": case.id, "type": case.category}
+
+
+@router.post("/cases/{case_id}/analysis", dependencies=[Depends(require_same_origin)])
 def analyse_case(case_id: str, body: AnalysisRequest = AnalysisRequest(),
                  account: Account = Depends(current_account), db: Session = Depends(get_db)):
     """Recheck permissions and assignment on each request, including retries."""
@@ -68,7 +77,7 @@ def analyse_case(case_id: str, body: AnalysisRequest = AnalysisRequest(),
     return support_result(db, case, body.question)
 
 
-@router.post("/chat")
+@router.post("/chat", dependencies=[Depends(require_same_origin)])
 def case_question(body: ChatRequest, account: Account = Depends(current_account),
                   db: Session = Depends(get_db)):
     """Use the same access checks and restricted task list as the workbench."""

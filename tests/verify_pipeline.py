@@ -1,0 +1,97 @@
+"""Explicit offline replay using the frozen v4 development split in a temporary DB."""
+
+import json
+from collections import Counter
+from datetime import timedelta
+from zoneinfo import ZoneInfo
+
+import pytest
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.database import open_database
+from app.models import AuditEvent, Case, IncidentRevision, SafetyQueueItem, SourceEvent
+from app.services.incidents import correlate
+from scripts.ingest_data import V4, import_v4
+
+
+@pytest.fixture(scope="module")
+def pipeline(tmp_path_factory, seed_database):
+    # Both checks use one development import. Only the replay check imports again.
+    engine = open_database(tmp_path_factory.mktemp("pipeline") / "v4.sqlite3")
+    try:
+        seed_database(engine)
+        first = import_v4(engine)
+        assert all(not counts["rejected"] for counts in first["sources"].values())
+        yield engine, first
+    finally:
+        engine.dispose()
+
+
+def test_v4_import_and_replay(pipeline):
+    engine, first = pipeline
+    print(first)
+    with Session(engine) as db:
+        totals = dict(db.execute(select(SourceEvent.source, func.count()).group_by(SourceEvent.source)).all())
+        queue = Counter(db.scalars(select(SafetyQueueItem.severity)))
+        audits = db.scalar(select(func.count()).select_from(AuditEvent))
+        assert db.scalar(select(func.count()).select_from(SourceEvent).where(SourceEvent.processed_at.is_(None))) == 0
+        assert not db.scalar(select(Case.id).where(Case.access_label == "support", Case.id.like("C-S-%")))
+        print("queue", queue, "audits", audits)
+    engine.dispose()
+    replay = import_v4(engine)
+    print(replay)
+    assert replay["published"] == 0
+    assert totals == {k: v["accepted"] for k, v in first["sources"].items()}
+    assert totals == dict(zones=265, trips=40003, safety=200, policies=20, traces=2000,
+                          points=35838, alerts=600, tickets=20000, payments=16, fares=10, disputes=10)
+    assert queue == {None: 150, "S1": 50}
+    assert first["published"] == sum(totals.values()) - 210
+    for source, result in first["sources"].items():
+        assert result["rejected"] == 0
+        assert result["duplicate"] == int(source == "payments")
+        assert replay["sources"][source] == dict(accepted=0, rejected=0,
+                                                duplicate=result["accepted"]+result["duplicate"])
+    with Session(engine) as db:
+        for item in db.scalars(select(SafetyQueueItem)):
+            assert item.human_acknowledged_at is None
+            assert db.get(Case, item.case_id).access_label == "safety"
+            if item.severity == "S1":
+                assert item.validated_at <= item.queue_received_at <= item.queue_deadline
+        pdf = db.get(SourceEvent, ("policies", "NYC-fare-v2")).payload
+        assert any("earlier corrections" in line for line in pdf["clauses"])
+        assert db.scalar(select(func.count()).select_from(AuditEvent)) == audits
+        assert Counter(db.scalars(select(SafetyQueueItem.severity))) == queue
+        assert db.scalar(select(func.count()).select_from(SourceEvent)) == sum(totals.values())
+
+
+def test_development_incidents(pipeline):
+    engine, _ = pipeline
+    with Session(engine) as db, db.begin():
+        items = correlate(db)
+    with Session(engine) as db, db.begin():
+        assert correlate(db) == items
+        assert len(db.scalars(select(IncidentRevision)).all()) == 5
+
+    # Score predictions by exact membership, independent of their ordering.
+    labels = (V4 / "evaluation/incidents.jsonl").read_text().splitlines()
+    expected = {frozenset(r["alert_ids"]): r["cause"] for r in map(json.loads, labels)}
+    assert len(items) == len(expected) == 5
+    seen = set()
+    for item in items:
+        members = [ref for z in item.zones for ref in z.alerts]
+        tickets = [ref for z in item.zones for ref in z.tickets]
+        assert seen.isdisjoint(members+tickets)
+        seen.update(members+tickets)
+        assert len(set(members)) == item.alert_count == 120
+        assert len(set(tickets)) == item.ticket_count == (2400 if item.city == "Bengaluru" else 100)
+        assert item.ranked_causes[0]["cause"] == expected[frozenset(members)]
+        assert item.uncertainty == "hypothesis" and not item.root_cause_confirmed
+        print(item.service, item.ranked_causes[0]["cause"], item.alert_count, item.ticket_count)
+
+    outage, = [i for i in items if i.city == "Bengaluru"]
+    assert outage.start.astimezone(ZoneInfo("Asia/Kolkata")).strftime("%H:%M") == "18:00"
+    assert outage.end-outage.start == timedelta(minutes=30)
+    assert [(z.zone, len(z.alerts), len(z.tickets)) for z in outage.zones] == [
+        ("A", 70, 1400), ("B", 50, 1000)]
+    assert outage.payment_events == 5

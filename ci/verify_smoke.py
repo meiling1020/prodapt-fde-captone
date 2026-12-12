@@ -6,7 +6,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+from smoke import ROOT, build_inputs
 
 
 def run(work: Path, label: str, expected: int) -> str:
@@ -27,15 +27,10 @@ def run(work: Path, label: str, expected: int) -> str:
 def main() -> None:
     with tempfile.TemporaryDirectory() as folder:
         work = Path(folder)
-        files = ["ci/smoke.py", "backend/pyproject.toml", "backend/uv.lock"]
-        files.append("scripts/generate_data.py")
-        files.append("scripts/enrich_data.py")
-        files.append("scripts/ingest_data.py")
-        for directory in ("backend/app", "tests"):
-            files.extend(p.relative_to(ROOT) for p in (ROOT / directory).rglob("*.py"))
-        for name in files:
-            (work / name).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(ROOT / name, work / name)
+        for source in build_inputs():
+            target = work / source.relative_to(ROOT)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, target)
 
         # Change only the copied health result. Keep the actual smoke assertions.
         entry = work / "backend/app/main.py"

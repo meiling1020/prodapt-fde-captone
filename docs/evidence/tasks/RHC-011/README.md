@@ -2,7 +2,7 @@
 
 12 December 2026 · Passed locally · FR-02 and BR-05 · Deterministic rules on v4 development data
 
-The [service](../../../../backend/app/services/incidents.py) used published records in a temporary seeded SQLite database. The [offline verifier](../../../../tests/verify_incidents.py) compared exact alert membership and leading hypotheses to the evaluation file after correlation. All five matched. These are synthetic development examples. They do not establish predictive accuracy on unseen incidents.
+The [service](../../../../backend/app/services/incidents.py) used published records in a temporary seeded SQLite database. The [offline verifier](../../../../tests/verify_pipeline.py) compared exact alert membership and leading hypotheses to the evaluation file after correlation. All five matched. These are synthetic development examples. They do not establish predictive accuracy on unseen incidents.
 
 | Service | Leading hypothesis | Alerts | Tickets |
 | --- | --- | ---: | ---: |
@@ -27,7 +27,7 @@ Bengaluru on 12 December 2026 from 18:00 inclusive to 18:30 exclusive IST reconc
 From the capstone directory, use [the local setup](../../../../README.md#run-locally). The focused suite seeds and imports into temporary storage. The final command uses the configured database and requires the [v4 import](../../../../README.md#import-v4-development-data).
 
 ```sh
-backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/test_incidents.py tests/verify_incidents.py -qs -W error --tb=short
+backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/test_incidents.py tests/verify_pipeline.py::test_development_incidents -qs -W error --tb=short
 backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests -q -W error --tb=short
 backend/.venv/bin/python ci/smoke.py
 backend/.venv/bin/python ci/verify_smoke.py

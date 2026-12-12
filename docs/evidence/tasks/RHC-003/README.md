@@ -12,7 +12,7 @@ backend/.venv/bin/python ci/smoke.py
 backend/.venv/bin/python ci/verify_smoke.py
 ```
 
-All 15 tests passed, including six [report tests](../../../../tests/test_reports.py). Smoke passed. The temporary broken build exited 1 as expected and the corrected copy exited 0. Build 0.1.0 input SHA-256 was `21e00132000ba73598ff7e083a0f3437e577d4a600cda769b3667ffeb697de65`.
+All 15 tests passed, including six [report tests](../../../../tests/test_intake.py). Smoke passed. The temporary broken build exited 1 as expected and the corrected copy exited 0. Build 0.1.0 input SHA-256 was `21e00132000ba73598ff7e083a0f3437e577d4a600cda769b3667ffeb697de65`.
 
 | Requirement | Observed result |
 | --- | --- |

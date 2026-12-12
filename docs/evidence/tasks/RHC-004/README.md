@@ -7,13 +7,13 @@
 Follow the [project setup](../../../../README.md#run-locally). From the capstone directory run the following checks.
 
 ```sh
-backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/test_s1.py::test_s1_offline_once_with_durable_deadline -q -W error --log-cli-level=INFO --log-cli-format='%(message)s'
+backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/test_intake.py::test_s1_offline_once_with_durable_deadline -q -W error --log-cli-level=INFO --log-cli-format='%(message)s'
 backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests -q -W error --tb=short
 backend/.venv/bin/python ci/smoke.py
 backend/.venv/bin/python ci/verify_smoke.py
 ```
 
-The focused run passed. All 21 tests passed, including six [queue tests](../../../../tests/test_s1.py). The smoke check passed. The temporary broken build exited 1 as expected and the corrected build exited 0. Build 0.1.0 input SHA-256 was `68d5228dc15c4e232a0d5ce08e1b2dec5bb12043297f54b6d4f9c014d745cc51`.
+The focused run passed. All 21 tests passed, including six [queue tests](../../../../tests/test_intake.py). The smoke check passed. The temporary broken build exited 1 as expected and the corrected build exited 0. Build 0.1.0 input SHA-256 was `68d5228dc15c4e232a0d5ce08e1b2dec5bb12043297f54b6d4f9c014d745cc51`.
 
 ## Observations
 
@@ -26,6 +26,6 @@ The focused run passed. All 21 tests passed, including six [queue tests](../../.
 
 ## Scope
 
-Under `backend/app/`, changed `main.py`, `models.py`, `routers/reports.py` and `services/intake.py`. Added `routers/safety.py` and `services/triage.py`. Updated `tests/test_reports.py` to count the intake event separately, added `tests/test_s1.py` and updated the README, task list and evidence index.
+Under `backend/app/`, changed `main.py`, `models.py`, `routers/reports.py` and `services/intake.py`. Added `routers/safety.py` and `services/triage.py`. Updated the report tests to count the intake event separately, added the S1 checks (now combined in `tests/test_intake.py`) and updated the README, task list and evidence index.
 
 The timing sample covers local SQLite only. It does not establish load performance or 25/25 S1 recognition. Live OpenAI, local SLM, MCP, retrieval outages in an integrated system, external alert delivery and hosted CI were untested. Recovery requires replay from the source. Full severity policy and Safety Agent review remain in RHC-018.

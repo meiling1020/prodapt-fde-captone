@@ -3,6 +3,7 @@
 import secrets
 import sqlite3
 from datetime import timedelta
+from io import StringIO
 
 import pytest
 from sqlalchemy import select
@@ -13,7 +14,7 @@ from app.database import open_database
 from app.models import AuditEvent, Case, ReportOriginal, SafetyQueueItem, SourceEvent
 from app.services.ingest import Importer, drain, evidence
 from scripts.generate_data import bengaluru
-from scripts.ingest_data import sampled_csv
+from scripts.ingest_data import csv_trips
 
 pytestmark = pytest.mark.anyio
 
@@ -21,7 +22,7 @@ pytestmark = pytest.mark.anyio
 def example(engine):
     importer = Importer(engine, {"A": (12.95, 77.58), "B": (12.97, 77.59)})
     trip = next(bengaluru())
-    rows = sampled_csv(iter([trip.model_dump(mode="json")]))
+    rows = [trip.model_dump(mode="json")]
     assert importer.ingest("trips", rows)["accepted"] == 1
     plan = dict(trip_id=trip.trip_id, interval_seconds=4, expected=151)
     assert importer.ingest("traces", [plan])["accepted"] == 1
@@ -165,3 +166,18 @@ async def test_ticket_safety_commits_before_stream_continues(access):
             assert "text" not in db.get(SourceEvent, ("tickets", "K-2")).payload
 
     assert importer.ingest("tickets", stream())["accepted"] == 2
+
+
+async def test_csv_trip_reader_accepts_sample_and_rejects_bad_number(access):
+    _, engine, _ = access
+    importer = Importer(engine, {"A": (12.95, 77.58), "B": (12.97, 77.59)})
+    # Exercise CSV as a separate input format, including a quoted source field.
+    header = ("trip_id,rider_id,driver_id,request_time,pickup_time,dropoff_time,pickup_zone,"
+              "dropoff_zone,trip_miles,trip_time,estimated_fare,final_fare,currency,provenance,evidence_version")
+    row = ('T-1,R-1,D-1,2026-01-01T12:00:00Z,2026-01-01T12:01:00Z,2026-01-01T12:11:00Z,'
+           'A,B,2.5,600,380.00,410.25,INR,"synthetic,CSV",v1')
+    stream = StringIO("\n".join([header, row, row.replace("2.5,", "bad,")]))
+    counts = importer.ingest("trips", csv_trips(stream))
+    assert counts == dict(accepted=1, duplicate=0, rejected=1, invalid_record=1)
+    assert importer.trips["T-1"].provenance == "synthetic,CSV"
+    assert str(importer.trips["T-1"].final_fare) == "410.25"

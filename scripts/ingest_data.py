@@ -2,7 +2,6 @@
 
 import csv
 import json
-import tempfile
 
 from pypdf import PdfReader
 
@@ -23,18 +22,6 @@ def csv_trips(stream):
             yield row
         except (TypeError, ValueError, KeyError):
             yield None
-
-
-def sampled_csv(records):
-    # The frozen export is JSONL. Stage a private sampled CSV for the trip reader.
-    with tempfile.TemporaryFile(mode="w+", encoding="utf-8", newline="") as stream:
-        first = next(records)
-        writer = csv.DictWriter(stream, fieldnames=list(first))
-        writer.writeheader()
-        writer.writerow(first)
-        writer.writerows(records)
-        stream.seek(0)
-        yield from csv_trips(stream)
 
 
 def clauses(path):
@@ -85,7 +72,8 @@ def import_v4(engine):
     counts = {"safety": importer.ingest("safety", forms)}
     importer.trips.clear()
     counts["zones"] = importer.ingest("zones", lookup)
-    counts["trips"] = importer.ingest("trips", sampled_csv(records("trips")))
+    # The frozen JSONL sample already has typed numbers. Stream it directly.
+    counts["trips"] = importer.ingest("trips", records("trips"))
     for source in ("policies", "traces", "points", "alerts", "tickets",
                    "payments", "fares", "disputes"):
         counts[source] = importer.ingest(source, records(source))

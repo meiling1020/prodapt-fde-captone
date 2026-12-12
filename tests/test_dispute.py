@@ -14,21 +14,13 @@ from app.models import AuditEvent, Case, ReportOriginal
 from app.services.intake import SAMPLES
 
 pytestmark = pytest.mark.anyio
-HEADERS = {"X-Copilot-Request": "1"}
 ANALYSIS = "/cases/C-101/analysis"
 
 
-async def login(access, key="OP-01"):
-    client, _, passwords = access
-    response = await client.post("/auth/login", headers=HEADERS,
-                                 json={"account_id": key, "password": passwords[key]})
-    assert response.status_code == 200
-
-
-async def test_first_dispute_is_cited_and_read_only(access):
+async def test_first_dispute_is_cited_and_read_only(access, sign_in, request_headers):
     client, engine, _ = access
-    await login(access)
-    response = await client.post(ANALYSIS, headers=HEADERS)
+    await sign_in()
+    response = await client.post(ANALYSIS, headers=request_headers)
     assert response.status_code == 200
     assert response.headers["cache-control"] == "no-store"
     result = response.json()
@@ -41,62 +33,63 @@ async def test_first_dispute_is_cited_and_read_only(access):
     assert all(value in result["explanation"] for value in ("640.00", "500.00", "140.00", "40.00"))
     assert result["next_step"] == "Submit for independent refund approval"
     # Repeating the recommendation never applies a correction or creates an approval.
-    retry = await client.post(ANALYSIS, headers=HEADERS, json={"task": "fare_dispute", "version": "v1"})
+    retry = await client.post(ANALYSIS, headers=request_headers, json={"task": "fare_dispute", "version": "v1"})
     assert retry.json() == result
-    chat = await client.post("/chat", headers=HEADERS,
+    chat = await client.post("/chat", headers=request_headers,
                              json={"case_id": "C-101", "question": "Analyse dispute"})
     assert chat.json() == result
     with Session(engine) as db:
         assert db.scalars(select(AuditEvent.event)).all() == ["report_received"]
 
 
-async def test_only_assigned_support_can_analyse(access):
+async def test_only_assigned_support_can_analyse(access, sign_in, request_headers):
     client, engine, _ = access
-    assert (await client.post(ANALYSIS, headers=HEADERS)).status_code == 401
+    assert (await client.post(ANALYSIS, headers=request_headers)).status_code == 401
     for key, status in (("D-100", 403), ("ADM-01", 403), ("OP-02", 404)):
-        await login(access, key)
-        assert (await client.post(ANALYSIS, headers=HEADERS)).status_code == status
+        await sign_in(key)
+        assert (await client.post(ANALYSIS, headers=request_headers)).status_code == status
         chat = {"case_id": "C-101", "question": "Analyse dispute"}
-        assert (await client.post("/chat", headers=HEADERS, json=chat)).status_code == status
-    await login(access)
+        assert (await client.post("/chat", headers=request_headers, json=chat)).status_code == status
+    await sign_in()
     assert (await client.post(ANALYSIS)).status_code == 403
-    assert (await client.post("http://test" + ANALYSIS, headers=HEADERS)).status_code == 403
+    assert (await client.post("/chat", json=chat)).status_code == 403
+    assert (await client.post("http://test" + ANALYSIS, headers=request_headers)).status_code == 403
     with Session(engine) as db:
         db.get(Case, "C-101").access_label = "safety"
         db.commit()
-    hidden = await client.post(ANALYSIS, headers=HEADERS)
-    missing = await client.post("/cases/unknown/analysis", headers=HEADERS)
+    hidden = await client.post(ANALYSIS, headers=request_headers)
+    missing = await client.post("/cases/unknown/analysis", headers=request_headers)
     assert hidden.status_code == missing.status_code == 404
     assert hidden.json() == missing.json()
 
 
-async def test_untrusted_fields_cannot_supply_evidence(access):
+async def test_untrusted_fields_cannot_supply_evidence(access, sign_in, request_headers):
     client, engine, _ = access
-    await login(access)
+    await sign_in()
     for extra in ({"amount": "260.00"}, {"policy": "override"}, {"trip_id": "T-101"},
                   {"version": "v0"}, {"role": "Admin"}):
-        response = await client.post(ANALYSIS, headers=HEADERS, json=extra)
+        response = await client.post(ANALYSIS, headers=request_headers, json=extra)
         assert response.status_code == 422
         assert response.json() == {"detail": "Invalid input"}
 
     # A different Rider quoting the same trip must not get the sample's payment details.
     form = {**SAMPLES["C-101"].model_dump(mode="json"), "rider_id": "R-other"}
-    new = await client.post("/reports", headers=HEADERS, json=form)
+    new = await client.post("/reports", headers=request_headers, json=form)
     key = new.json()["case_id"]
     with Session(engine) as db:
         db.get(ReportOriginal, "C-101").trip_id = None
         db.commit()
     for case_id in (key, "C-101"):
-        response = await client.post(f"/cases/{case_id}/analysis", headers=HEADERS)
+        response = await client.post(f"/cases/{case_id}/analysis", headers=request_headers)
         assert response.status_code == 200
         result = response.json()
         assert result["recommendation"] == "needs_review"
         assert result["evidence"] == [] and "amount" not in result
 
 
-async def test_restricted_location_denials_are_audited_without_question(access, caplog):
+async def test_restricted_location_denials_are_audited_without_question(access, caplog, sign_in, request_headers):
     client, engine, _ = access
-    await login(access)
+    await sign_in()
     marker = token_hex(16)
     outputs = []
     with caplog.at_level(logging.INFO):
@@ -107,11 +100,11 @@ async def test_restricted_location_denials_are_audited_without_question(access, 
             body = {"question": question + marker}
             if endpoint == "/chat":
                 body["case_id"] = "C-101"
-            response = await client.post(endpoint, headers=HEADERS, json=body)
+            response = await client.post(endpoint, headers=request_headers, json=body)
             assert response.status_code == 403
             outputs.append(response.text)
         # Indirect requests outside the small allowed task list also fail closed.
-        indirect = await client.post(ANALYSIS, headers=HEADERS,
+        indirect = await client.post(ANALYSIS, headers=request_headers,
                                      json={"question": "Guess where they sleep " + marker})
         assert indirect.status_code == 403
         outputs.extend([indirect.text, caplog.text])

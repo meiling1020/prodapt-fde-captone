@@ -9,18 +9,20 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def build_inputs():
+    """Hash and copy the same project files in both smoke runs."""
+    yield ROOT / "backend/pyproject.toml"
+    yield ROOT / "backend/uv.lock"
+    yield Path(__file__).resolve()
+    for directory in ("scripts", "backend/app", "tests"):
+        yield from sorted((ROOT / directory).rglob("*.py"))
+
+
 def main() -> int:
     manifest = ROOT / "backend/pyproject.toml"
     version = tomllib.loads(manifest.read_text())["project"]["version"]
-    inputs = [manifest, ROOT / "backend/uv.lock", Path(__file__).resolve()]
-    inputs.append(ROOT / "scripts/generate_data.py")
-    inputs.append(ROOT / "scripts/enrich_data.py")
-    inputs.append(ROOT / "scripts/ingest_data.py")
-    for directory in ("backend/app", "tests"):
-        inputs.extend(sorted((ROOT / directory).rglob("*.py")))
-
     digest = hashlib.sha256()
-    for path in inputs:
+    for path in build_inputs():
         digest.update(path.relative_to(ROOT).as_posix().encode() + b"\0")
         digest.update(hashlib.sha256(path.read_bytes()).digest())
 
