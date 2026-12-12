@@ -1,23 +1,27 @@
 # Implementation tasks
 
-**Gate 3 · Draft for review** · [4–7 day plan](PLANS.md) · [PRD](PRD.md) · [Architecture](ARCHITECTURES.md) · [Journeys and fixtures](USER_JOURNEYS_AND_DATA.md)
+**Gate 3 · Approved** · [4–7 day plan](PLANS.md) · [PRD](PRD.md) · [Architecture](ARCHITECTURES.md) · [Journeys and fixtures](USER_JOURNEYS_AND_DATA.md)
 
-Use [AGENTS.md](../AGENTS.md) for every task. Each row is one proposed change. IDs in **After** are prerequisite RHC tickets, so 005 means RHC-005. A dash means no prior ticket. Follow the [delivery order](PLANS.md#delivery-order), including the early M5 screen. Blocks A–G are movable groups of tickets. Begin with a conservative four-day window and use up to seven days as confirmed. Effort includes the local check and evidence capture. Paths are prospective, relative to `backend/app/` for backend modules and the capstone root otherwise. CI configuration depends on the available runner. All work starts **Todo**. External blocks are recorded separately.
+Use [AGENTS.md](../AGENTS.md) for every task. Each row is one scoped change. IDs in **After** are prerequisite RHC tickets, so 005 means RHC-005. A dash means no prior ticket. Follow the [delivery order](PLANS.md#delivery-order), including the early M5 screen. Blocks A–G are movable groups of tickets. Begin with a conservative four-day window and use up to seven days as confirmed. Effort includes the local check and evidence capture. Paths are prospective, relative to `backend/app/` for backend modules and the capstone root otherwise. CI configuration depends on the available runner. All work starts **Todo**. External blocks are recorded separately.
 
 For each ticket, update EV-01 with its requirement IDs, changed files, replay steps, mode, outcome and a sanitised artefact under `docs/evidence/tasks/RHC-xxx/`. Use temporary stores and isolated test data. Rerun earlier journeys affected by the change. Record incomplete checks even if a downstream report can still be drafted.
 
 **After every working increment**, record actual effort, check results, remaining mandatory hours, confirmed capacity, revised target day and next ticket. Follow the [reassessment rule](PLANS.md#reassess-after-each-working-increment) before starting another increment. Revisit the forecast immediately if the panel pack arrives.
 
+**RHC-001 checkpoint · 12 December 2026.** Approximately four minutes elapsed for the local setup and checks, including access retries. Two smoke tests passed. See [evidence and external inputs](evidence/tasks/RHC-001/README.md). Remaining baseline estimate is 42 hours plus the provisional two-hour panel allowance. Daily capacity remains unconfirmed. At eight hours per day the forecast is Day 6 within the approved 4–7 day window. Keep Day 4 as the conservative checkpoint. Next at that checkpoint was RHC-006.
+
+**RHC-006 checkpoint · 12 December 2026.** About three minutes elapsed including the workflow permission request. The [local smoke drill](evidence/tasks/RHC-006/README.md) captured an expected failure and a corrected pass. Hosted execution remains untested. Remaining baseline effort is 41.5 hours plus a provisional two hours for the panel pack. Daily capacity remains unconfirmed. At eight hours per day, retain the Day 6 forecast and Day 4 checkpoint. Next is RHC-002 under a separate Prompt 6 run.
+
 ## M0 · First protected case
 
 | Ticket | Block | Hours | After | PRD references | Objective and likely files | Acceptance test and evidence | Status |
 | --- | --- | ---: | --- | --- | --- | --- | --- |
-| RHC-001 | A | 1 | — | EV-01 SEC-08 | Check tools, data rights, CI access, model access and panel delivery. Set up isolated Python project and smoke test. `main.py`, `backend/pyproject.toml`, `tests/test_smoke.py` | Clean boot and offline smoke test. Record versions, missing inputs and secret exclusions. | Todo |
+| RHC-001 | A | 1 | — | EV-01 SEC-08 | Check tools, data rights, CI access, model access and panel delivery. Set up isolated Python project and smoke test. `main.py`, `backend/pyproject.toml`, `tests/test_smoke.py` | Clean boot and offline smoke test. Record versions, missing inputs and secret exclusions. | [Done](evidence/tasks/RHC-001/README.md) |
 | RHC-002 | A | 1 | 001 | FR-13 BR-13 SEC-04 SEC-07 | Authenticate three roles and enforce individual grants on one seeded case in SQLite. `database.py`, `models.py`, `security/access.py` | Allow assigned operator, deny another identity and reject a revoked session on the next read. | Todo |
 | RHC-003 | A | 1 | 002 | FR-12 BR-12 BR-14 SEC-01 SEC-09 | Accept simulated reports and fixtures through the same guarded intake. Persist a protected case and audit event. `routers/reports.py`, `security/privacy.py` | C-101 returns a receipt without Rider login. Assert masked identifiers and no raw complaint in logs. | Todo |
 | RHC-004 | A | 1 | 003 | FR-05 BR-08 NFR-02 SEC-09 | Apply immediate danger rules before support routing. Commit restricted S1 queue item and deadline atomically. `services/triage.py`, `tests/test_s1.py` | Mislabelled C-202 with no trip reaches the queue once within 60s without models or MCP. Deny Support access. | Todo |
 | RHC-005 | A | 1.5 | 004 | FR-03 FR-04 BR-02 NEG-01 | Run one Support analysis via API with a fixture trip and policy. Return a cited disposition. `agents/support.py`, `routers/cases.py`, `tests/test_dispute.py` | C-101 returns ₹100 from ₹640 settled, ₹500 justified and ₹40 corrected. Missing evidence yields review. Deny home address requests. | Todo |
-| RHC-006 | A | 0.5 | 001 | EV-01 EV-03 SEC-08 | Start CI smoke checks, identify the build version and create a sanitised evidence index. Add each later suite as it lands. CI configuration (runner path pending), `docs/evidence/index.md` | Show an intentional smoke failure stops the job and preserve a corrected run. Record local-only limitations. | Todo |
+| RHC-006 | A | 0.5 | 001 | EV-01 EV-03 SEC-08 | Start CI smoke checks, identify the build version and create a sanitised evidence index. Add each later suite as it lands. `../.github/workflows/capstone-smoke.yml`, `ci/smoke.py`, `ci/verify_smoke.py`, `docs/evidence/index.md` | Show an intentional smoke failure stops the job and preserve a corrected run. Record local-only limitations. | [Done locally](evidence/tasks/RHC-006/README.md) |
 
 ## M1 · Data and access boundaries
 

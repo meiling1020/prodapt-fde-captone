@@ -1,0 +1,13 @@
+# Verification evidence
+
+Use the [task list](../TASKS.md) and [PRD](../PRD.md) to trace each entry. Outcomes apply only to the listed scope and environment. Keep exact replay steps, input versions, limitations and sanitised records in each task directory. Add new suites and evidence as their tasks land.
+
+| Task | Requirements | Check | Result | Record |
+| --- | --- | --- | --- | --- |
+| RHC-001 | EV-01, SEC-08 | Locked backend setup, loopback health, offline tests and exclusions | Passed locally | [Setup and prerequisites](tasks/RHC-001/README.md) |
+| RHC-006 | EV-01, EV-03, SEC-08 | Broken health response, then restored response. Check process exits, build identity and suppression of fixture output. | Passed locally, including an expected failing run | [Replay steps](tasks/RHC-006/README.md) and [captured results](tasks/RHC-006/local-runs.txt) |
+| RHC-006 | EV-03 | Hosted workflow invocation | Untested | [Workflow](../../../.github/workflows/capstone-smoke.yml) |
+| RHC-030 | EV-03 | Functional, security and AI promotion gates | Untested | Scheduled in [M6](../TASKS.md#m6--evaluation-and-release-gates) |
+| RHC-031 | EV-02 | Panel issue remediation and verification | Blocked | Awaiting panel pack under PRD Q-01 |
+
+The local smoke demonstration does not establish release promotion, production readiness or full security coverage.

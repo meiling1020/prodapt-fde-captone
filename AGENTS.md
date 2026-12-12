@@ -6,14 +6,14 @@
 
 - Read the [approved PRD](docs/PRD.md), [architecture and ADRs](docs/ARCHITECTURES.md) and [decision log](docs/CLIENTS.md). Use the [user journeys](docs/USER_JOURNEYS_AND_DATA.md) for synthetic acceptance examples and the [assignment](AI-Powered_Ride-Hailing_Trust_Safety_and_Support_Copilot.pdf) for assessment requirements.
 - Work on the requested task only. Follow the [prompt sequence](docs/PROMPTS.md) one phase at a time. Preserve unrelated work and training materials. Do not commit, push, deploy or send external messages without user authorisation.
-- Within four provisional days, start with one cited fare dispute and direct safety routing. Add one tested workflow at a time. Reserve time for mandatory evidence and recovery. Keep PostgreSQL and distributed scaling in the production design. Canary rollout is low priority. The bad-release drill remains mandatory.
+- Within the approved 4–7 day plan, start with one cited fare dispute and direct safety routing. Add one tested workflow at a time. Reserve time for mandatory evidence and recovery. Keep PostgreSQL and distributed scaling in the production design. Canary rollout is low priority. The bad-release drill remains mandatory.
 
 ## Planned layout and tooling
 
 - `backend/app/` holds one modular FastAPI application. Use `main.py` for assembly, `models.py` for records, `database.py` for SQLite and SQLAlchemy, and `routers/`, `services/`, `agents/`, `tools/` and `security/` for their respective responsibilities.
 - `frontend/` holds React, `data/` local inputs, `tests/` isolated checks and `docs/` decisions and evidence. Create directories when needed. Keep secrets, restricted originals, databases, journals, indexes and generated build files out of version control.
 - Use a capstone Python virtual environment and project-local manifests. Read relevant README files, manifests and nested instructions before editing. Justify new dependencies, preserve lockfiles and avoid unrelated upgrades. Use environment variables for credentials.
-- **Planned commands** — Setup, startup, lint, type-check and test commands remain unverified. No application manifests exist yet. Add exact commands to the capstone README as they become available and verify them from the documented working directory.
+- Use the [README](README.md) for backend setup, startup and smoke tests. Lint, type-check and frontend commands remain planned. Verify new commands before documenting them.
 
 ## Implementation boundaries
 

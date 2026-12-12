@@ -2,11 +2,11 @@
 
 ## Status and authority
 
-Gate 0 approved on 2026-12-11. Gate 1 approved on 2026-12-12. [Gate 2 architecture and project structure](ARCHITECTURES.md) approved on 2026-12-12. See [approved discovery](DISCOVERY.md), [prompt workflow](PROMPTS.md) and [assignment](../AI-Powered_Ride-Hailing_Trust_Safety_and_Support_Copilot.pdf).
+Gate 0 approved on 2026-12-11. Gate 1 approved on 2026-12-12. [Gate 2 architecture and project structure](ARCHITECTURES.md) approved on 2026-12-12. Gate 3 approved on 2026-12-12. See [approved discovery](DISCOVERY.md), [prompt workflow](PROMPTS.md) and [assignment](../AI-Powered_Ride-Hailing_Trust_Safety_and_Support_Copilot.pdf).
 
 The user requested Prompt 1, reviewed the discovery proposal, asked where its roles came from and then replied: “okay understood approved”. This approves the discovery scope and proposed defaults following the role clarification. It does not supply unanswered policy values, approve a technology stack or prove implementation. No trainer clarification or seed pack has been received in this chat.
 
-Latest scheduling clarification (2026-12-11): the user said not to assume one week, initially suggested three days, then corrected this to “sorry 4 days”. Use a provisional four-day planning budget. This supersedes the earlier one-week planning assumption, not the PDF's stated requirements. Calendar dates and available working hours remain unconfirmed. No scope reduction is implicitly approved by this correction.
+The approved 4–7 day plan supersedes earlier four-day estimates. Start conservatively with four days and reassess after each working increment. The calendar deadline and actual working hours remain open.
 
 ## Role provenance clarification
 
@@ -70,7 +70,7 @@ Approval does not answer these details. Resolve them through explicit decisions 
 | Q-08 | Medium | Incident window boundary, late-event and multi-window behavior | Thirty-minute configurable default approved; detailed semantics remain open |
 | Q-09 | Medium | Overall severity-accuracy and citation-faithfulness gate thresholds, holdout size and document precision | Assignment requires gates; only dispute agreement >=80% and zero missed highest-severity cases have supplied accuracy targets |
 | Q-10 | Medium | Dataset access/terms, local capacity and CI execution environment | Must be checked during implementation; no measured capacity or pipeline evidence yet |
-| Q-11 | High | Calendar deadline, available hours and feasibility within four days | Plan provisionally for four days; propose any scope reduction explicitly in the PRD/task review, preserving required evidence and recording gaps |
+| Q-11 | High | Calendar deadline and available hours | Reassess the 4–7 day plan after every working increment. |
 
 ## Approval history
 
@@ -90,7 +90,8 @@ Approval does not answer these details. Resolve them through explicit decisions 
 | 2026-12-12 | User approved the simplified Gate 2 architecture and project structure, keeping agent handoff and production scalability | Use one modular FastAPI backend, React, one SQLite database, batch event processing and structured logs with an audit view. Preserve the four agents, typed Support–Fraud handoff, shared MCP and direct safety routing. Keep PostgreSQL and distributed scaling in the production design. |
 | 2026-12-12 | User requested explicit privacy boundaries and selected OpenAI with local SLM backup | Apply the same controls to both paths. Keep direct safety triage independent of both models and MCP. |
 | 2026-12-12 | User approved GPS downsampling for the prototype and assigned lower priority to canary releases | Downsample routine trips, retain four-second samples for selected investigations and run scaled GPS replay separately. Keep the bad-release drill mandatory. Canary rollout is an optional extension after required work. |
-| 2026-12-12 | User approved [AGENTS.md](../AGENTS.md) and requested Prompt 5 | [Four-day plan](PLANS.md) and [task list](TASKS.md) are Gate 3 drafts for review. |
+| 2026-12-12 | User approved [AGENTS.md](../AGENTS.md) and requested Prompt 5 | Prepared the roadmap and task list for review. |
+| 2026-12-12 | User approved Gate 3 and requested Prompt 6 | Follow the [4–7 day plan](PLANS.md) and [task list](TASKS.md), starting with RHC-001. |
 
 ### Open refinements after Gate 1
 

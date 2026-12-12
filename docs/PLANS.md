@@ -1,10 +1,10 @@
 # Delivery plan · 4–7 days
 
-**Gate 3 · Draft for review** · 12 December 2026 · Individual prototype
+**Gate 3 · Approved** · 12 December 2026 · Individual prototype
 
 [Task list](TASKS.md) · [PRD](PRD.md) · [Decision log](CLIENTS.md) · [Architecture and ADRs](ARCHITECTURES.md) · [Engineering guide](../AGENTS.md) · [User journeys](USER_JOURNEYS_AND_DATA.md)
 
-## Decision for review
+## Approved approach
 
 **Start with one working case and keep it runnable.** Submit C-101, show a cited ₹100 recommendation, deny the home-address request and prove that a miscategorised S1 report reaches the restricted queue without model assistance. Use this short demonstration after each increment to catch regressions.
 
@@ -83,4 +83,4 @@ Q-01 covers the panel pack. Q-06 covers model access, spending limits, local run
 
 [Open extensions](TASKS.md#open-extensions) remain eligible individually. First consider FR-19 after Must work stabilises. Select at most one at a time when its dependencies are complete and its estimate plus retesting fits after remaining mandatory work and the final-day reserve. Keep canary rollout low priority. Production design coverage under RHC-035 remains mandatory even if no experiment runs.
 
-**Review boundary.** Gate 3 covers the roadmap and task order. Implementation begins separately under Prompt 6 with one approved ticket.
+**Review boundary.** Gate 3 approved the roadmap and task order. Run Prompt 6 for one approved ticket at a time.

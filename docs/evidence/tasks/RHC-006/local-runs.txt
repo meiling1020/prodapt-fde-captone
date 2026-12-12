@@ -1,0 +1,6 @@
+intentional_failure exit=1
+build=0.1.0 inputs_sha256=af5de80dbd7ad6c13477da849bccaada7973cac466edf2f48f05c20ee92695e7
+smoke=failed pytest_exit=1
+corrected exit=0
+build=0.1.0 inputs_sha256=1e5d8b51d3f2fed33de07339a09bd9398c09f9a52402924bf3da8b27ddccefe8
+smoke=passed
