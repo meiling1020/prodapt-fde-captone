@@ -4,11 +4,17 @@
 
 [Assignment](../AI-Powered_Ride-Hailing_Trust_Safety_and_Support_Copilot.pdf) · [Discovery](DISCOVERY.md) · [Approved PRD v0.7](PRD.md) · [User journeys and data examples](USER_JOURNEYS_AND_DATA.md) · [Decision log](CLIENTS.md)
 
-Start with the local workflow, privacy boundaries and production diagrams in §1. Follow the dispute, safety and approval sequences in §2, then review the six decisions in §8. Sections 3–7 describe how to implement and verify the design.
+**Visual guide** · [Local system](#local-prototype) · [Privacy](#local-privacy-boundaries) · [Production](#production-target) · [Three workflows](#2-three-critical-sequences) · [Four agents](#3-four-agents-and-shared-tools) · [Search and fallback](#52-hybrid-search-contract)
+
+![RideDesk architecture. React connects to FastAPI and SQLite. Safety rules route urgent reports directly. Four agents use read-only MCP tools, protected search and model fallback. Separate human approval gates simulated actions. The production target isolates regional safety queues.](images/architecture-overview.svg)
+
+[Open the full-size architecture diagram](images/architecture-overview.svg) · [See actions and tools by role](USER_JOURNEYS_AND_DATA.md#use-case-guide)
+
+The diagram shows the approved design. The three numbered sections cover the local prototype. The bottom panel shows the production target. Expand the detailed flows in §1 to trace individual connections. For the implementation status, see the [task list](TASKS.md) and [evidence index](evidence/index.md).
 
 **Approved design.** Build one FastAPI application with four specialist workflows, a shared read-only MCP server and a small React console. Use ChromaDB for semantic search and BM25 for keyword search. Merge their rankings with Reciprocal Rank Fusion (RRF). Use SQLite through SQLAlchemy for prototype transactions and durable queues. Use PostgreSQL in production. Start with a synthetic ₹380 estimate and ₹640 charge. Show the evidence behind the decision, including why a ₹260 difference alone cannot establish a refund.
 
-Gate 2 approves the simplified prototype, project layout and production design. Implementation and release evidence are pending. The four-day build starts with one working fare dispute and direct safety routing. Add the remaining workflows incrementally under PRD §13.
+Gate 2 approves the simplified prototype, project layout and production design. The [4–7 day delivery plan](PLANS.md) starts with one working fare dispute and direct safety routing. Add the remaining workflows incrementally under PRD §13.
 
 ## 1. Prototype and production boundaries
 
@@ -24,7 +30,10 @@ Gate 2 approves the simplified prototype, project layout and production design. 
 
 ### Local prototype
 
-Run React and one modular FastAPI backend locally. The diagram shows responsibilities within that backend. The agents, MCP server, simulator and batch processing share the application process.
+Run React and one modular FastAPI backend locally. The agents, MCP server, simulator and batch processing share the application process.
+
+<details>
+<summary>Explore module connections and the Support–Fraud handoff</summary>
 
 ```mermaid
 flowchart TD
@@ -50,9 +59,14 @@ flowchart TD
     Actions --> DB
 ```
 
+</details>
+
 ### Local privacy boundaries
 
-The first diagram shows which modules collaborate. This second view shows what data crosses each boundary. The privacy checks run inside FastAPI. They also apply to local inference and to the shared MCP tools.
+FastAPI checks which data may cross each boundary. The same checks apply to local inference and shared MCP tools.
+
+<details>
+<summary>Follow protected fields from intake through model calls and logs</summary>
 
 ```mermaid
 flowchart TD
@@ -91,6 +105,8 @@ flowchart TD
     Primary --> Response
     Backup --> Response
 ```
+
+</details>
 
 **Restricted paths.** Urgent routing ends at the human queue before any optional assistance. Safety reports never enter general search or similar-case lists. The Safety Agent receives only authorised, sanitised context, indicators and policy guidance. An entitled reviewer can open a restricted record directly in the UI. Any unmask or unblur requires an explicit grant, recorded reason and audit event. Never forward the revealed value into chat.
 
@@ -138,6 +154,9 @@ This is the planned layout. Create files as their workflows are implemented.
 
 ### Production target
 
+<details>
+<summary>Explore the production data paths, regional storage and model gateway</summary>
+
 ```mermaid
 flowchart LR
   subgraph Region["Regional restricted processing"]
@@ -168,6 +187,8 @@ flowchart LR
   Backup --> Output
   Output --> UI
 ```
+
+</details>
 
 Separate urgent intake from bulk GPS capacity. Use replicated regional streams, checkpointed consumers, multi-zone PostgreSQL with scoped service identities and restricted schemas and independent safety failover. Partition by trip for order, then by city, zone and service for correlation. Rebuild derived views from retained events. Restrict cross-region transfers to approved aggregates. Production requires tested failover, provider agreements, managed keys, isolated identities and monitored retention. Local processes share a host and offer no availability guarantee.
 

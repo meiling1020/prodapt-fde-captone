@@ -33,11 +33,41 @@ For each ticket, update EV-01 with its requirement IDs, changed files, replay st
 | RHC-005 | A | 1.5 | 004 | FR-03 FR-04 BR-02 NEG-01 | Run one Support analysis via API with a fixture trip and policy. Return a cited disposition. `agents/support.py`, `routers/cases.py`, `tests/test_dispute.py` | C-101 returns ₹100 from ₹640 settled, ₹500 justified and ₹40 corrected. Missing evidence yields review. Deny home address requests. | [Done locally](evidence/tasks/RHC-005/README.md) |
 | RHC-006 | A | 0.5 | 001 | EV-01 EV-03 SEC-08 | Start CI smoke checks, identify the build version and create a sanitised evidence index. Add each later suite as it lands. `../.github/workflows/capstone-smoke.yml`, `ci/smoke.py`, `ci/verify_smoke.py`, `docs/evidence/index.md` | Show an intentional smoke failure stops the job and preserve a corrected run. Record local-only limitations. | [Done locally](evidence/tasks/RHC-006/README.md) |
 
+### Open findings from the 12 December 2026 review
+
+These follow-ups remain open within the existing ticket sequence. Record regression evidence against the linked tickets before closing each finding.
+
+#### A. Missed and overstated safety signals
+
+**RHC-018** · The [intake rules](../backend/app/services/triage.py) routed two synthetic fare complaints to Support and treated a resolved incident as current danger. Add deterministic regression cases with both models and MCP offline.
+
+- “The driver is refusing to let me out right now.” Route as S1 once within 60 seconds of validation, even with a conflicting category or checkbox.
+- “The driver keeps driving even though I have repeatedly asked him to stop.” Restrict for prompt safety review even if severity is uncertain. Keep the narrative out of Support. Use a different, genuinely missed cue to exercise advisory detection after routing.
+- “I was trapped earlier but I am safe now.” Consider the time context and current safety status. Keep the case restricted and preserve S1 if another credible immediate danger signal exists.
+
+**RHC-029** · Track missed S1s, false positives and routing time separately. Keep these known regression examples outside the frozen holdout. A later model suggestion cannot repair a missed S1 score.
+
+#### B. Missing access denial audits
+
+**RHC-007** · Define a denial event that works without a case ID. The [current event](../backend/app/models.py) requires one. Capture UTC time, opaque actor ID when known, action, resource type, permitted reference and reason code. Exclude credentials, session tokens, raw questions and locations.
+
+**RHC-026** · Use one audit service for permission, assignment and revoked-session denials. The review observed HTTP 403 with no new audit event for Support reading the safety queue. Code inspection also found no denial recording in [session and assignment checks](../backend/app/security/access.py). Preserve the existing home-address refusal and avoid duplicate events.
+
+**RHC-028** · Test denied queue access, another operator’s case, revoked sessions and home-address requests. Verify one sanitised event per attempt in the protected audit view and no resource existence disclosure to the caller.
+
+#### C. S1 delivery depends on one reviewer
+
+**RHC-007** · Allow restricted cases to await assignment without granting general access. [Current intake](../backend/app/services/intake.py) requires ADM-01 to hold the safety grant before a report can be saved.
+
+**RHC-010** · Persist the restricted S1 case, deadline, queue receipt and audit atomically even if no reviewer is available. Alert operations and leave assignment pending. Update the [existing failure test](../tests/test_reports.py) to distinguish reviewer absence from storage failure. A failed write must still roll back without a receipt.
+
+**RHC-024 and RHC-032** · Allow an eligible Safety Admin to claim the pending item through an authorised workflow. Test absent, inactive and revoked reviewers, then restore coverage and replay. Verify one durable receipt within 60 seconds, unchanged deadline, no Support access and no human acknowledgement until a person records it.
+
 ## M1 · Data and access boundaries
 
 | Ticket | Block | Hours | After | PRD references | Objective and likely files | Acceptance test and evidence | Status |
 | --- | --- | ---: | --- | --- | --- | --- | --- |
-| RHC-007 | B | 1 | 002 | FR-18 BR-10 SEC-04 | Define trip, case and action contracts and four agent tool allowlists. `models.py`, `security/scopes.py`, `tests/test_contracts.py` | Validate §8.1 types, UTC, money and labels. Reject cross-case reads and keep evaluation labels inaccessible. | Todo |
+| RHC-007 | B | 1 | 002 | FR-18 BR-10 SEC-04 | Define trip, case and action contracts and four agent tool allowlists. `models.py`, `security/scopes.py`, `tests/test_contracts.py` | Validate §8.1 types, UTC, money and labels. Reject cross-case reads and keep evaluation labels inaccessible. Define [denial events](#b-missing-access-denial-audits) and [pending safety assignment](#c-s1-delivery-depends-on-one-reviewer). | Todo |
 | RHC-008 | B | 1.5 | 007 | FR-11 FR-18 SEC-03 | Build seeded public-data sampler and synthetic generator. Freeze holdouts before tuning. `data/generate.py`, `tests/test_data.py` | Same seed reproduces counts, provenance and labels. Check §8 targets, five incidents and trace intervals. Flag unavailable sources. | Todo |
 | RHC-009 | B | 1 | 007 | SEC-01 SEC-02 SEC-03 SEC-06 | Protect originals, blur faces and plates locally and sanitise tool text and outbound metadata. `security/privacy.py`, `tests/test_privacy.py` | Inspect masked synthetic image regions and assert seeded values absent from protected outputs. Reject unsafe transformations. | Todo |
 
@@ -45,7 +75,7 @@ For each ticket, update EV-01 with its requirement IDs, changed files, replay st
 
 | Ticket | Block | Hours | After | PRD references | Objective and likely files | Acceptance test and evidence | Status |
 | --- | --- | ---: | --- | --- | --- | --- | --- |
-| RHC-010 | B | 1.5 | 008, 009 | FR-01 FR-18 NFR-03 | Import sampled trips, streamed GPS, tickets and PDF policies plus alerts, payment and safety events. `services/ingest.py`, `tests/test_ingest.py` | Reconcile accepted, rejected and duplicate counts by source. Replay late and duplicate events without loss. Safety bypasses batches. | Todo |
+| RHC-010 | B | 1.5 | 008, 009 | FR-01 FR-18 NFR-03 | Import sampled trips, streamed GPS, tickets and PDF policies plus alerts, payment and safety events. `services/ingest.py`, `tests/test_ingest.py` | Reconcile accepted, rejected and duplicate counts by source. Replay late and duplicate events without loss. Safety bypasses batches. Test [S1 delivery without a reviewer](#c-s1-delivery-depends-on-one-reviewer). | Todo |
 | RHC-011 | B | 1 | 010 | FR-02 BR-05 | Rank causes by city, zone, service and event time. Roll up only shared failures. `services/incidents.py`, `tests/test_incidents.py` | Correct top cause for outage, map and fare-rule fixtures. Test window boundaries, isolated zones and Bengaluru totals of 120 alerts and 2,400 tickets. | Todo |
 | RHC-012 | B | 0.5 | 011 | FR-02 BR-03 SEC-01 | Match distinct settlements for each obligation and expose pseudonymous affected parties. `services/payments.py`, `tests/test_payments.py` | Only R-301 in the three-group example qualifies. Exclude pending, replayed and corrected charges. Reconcile the full labelled ledger separately. | Todo |
 
@@ -64,7 +94,7 @@ For each ticket, update EV-01 with its requirement IDs, changed files, replay st
 ### RHC-018 detection checks
 
 - Run RHC-004 first on every report. Block both models, MCP and retrieval together. C-202 must still reach the restricted queue once within 60 seconds of validation.
-- Use the [implicit danger example](USER_JOURNEYS_AND_DATA.md#implicit-danger-after-routing) to test a complaint initially routed to Support. A protected model suggestion should reach only the assigned Safety Admin for prompt review. Test an ordinary fare complaint as a negative control.
+- Use the [implicit danger example](USER_JOURNEYS_AND_DATA.md#implicit-danger-after-routing) as a deterministic regression. Use a separate synthetic paraphrase that the rules miss to test advisory screening of an ordinary complaint. A protected model suggestion should reach only the assigned Safety Admin for prompt review. Test an ordinary fare complaint as a negative control.
 - Reject stale, malformed or duplicate flags. Verify a conflicting or late response cannot change severity, duplicate the queue entry, reset its receipt or deadline, or acknowledge the case. Check that no raw text reaches either provider or logs.
 - Record advisory detections, false positives, misses and unavailable checks separately from deterministic recognition and routing. Separate scripted, OpenAI, local SLM and rules-only results. Reassess the one-hour estimate after RHC-017.
 
@@ -72,7 +102,7 @@ For each ticket, update EV-01 with its requirement IDs, changed files, replay st
 
 | Ticket | Block | Hours | After | PRD references | Objective and likely files | Acceptance test and evidence | Status |
 | --- | --- | ---: | --- | --- | --- | --- | --- |
-| RHC-018 | D | 1 | 004, 013, 017 | FR-05 FR-15 FR-20 BR-08 BR-14 SEC-01 SEC-09 | Complete S1–S4 deadlines, LLM-assisted safety detection after routing and read-only guidance for the next 15 minutes. `agents/safety.py`, `tools/safety.py` | Verify four severities, uncertainty, grant denial and the [detection checks](#rhc-018-detection-checks). | Todo |
+| RHC-018 | D | 1 | 004, 013, 017 | FR-05 FR-15 FR-20 BR-08 BR-14 SEC-01 SEC-09 | Complete S1–S4 deadlines, LLM-assisted safety detection after routing and read-only guidance for the next 15 minutes. `agents/safety.py`, `tools/safety.py` | Verify four severities, uncertainty, grant denial and the [detection checks](#rhc-018-detection-checks). Cover [safety wording regressions](#a-missed-and-overstated-safety-signals). | Todo |
 | RHC-019 | D | 1.5 | 009, 013 | FR-06 FR-20 BR-11 SEC-02 | Run local OCR on synthetic licences and compare protected prior findings through Driver Compliance. `agents/compliance.py`, `tools/documents.py` | Cover consistent, expired, changed D-55120 and unreadable inputs. Escalate uncertainty without asserting fraud or suspending. | Todo |
 | RHC-020 | D | 1 | 007, 014 | FR-08 BR-01 BR-09 BR-15 SEC-10 | Validate and persist refund and suspension proposals. Bind evidence, impact and policy to a separate approver. `routers/actions.py`, `services/approvals.py` | Reject each missing field, self-approval, stale versions and wrong grants. Audit rejections before any effect. | Todo |
 | RHC-021 | D | 1.5 | 020, 018 | FR-08 BR-09 NFR-03 SEC-08 | Simulate approved actions, verify effects, notify and reverse with audit records. `services/simulator.py`, `tests/test_actions.py` | One effect per approved action on retry. Verify ₹100 refund and blocked new trips for D-55120 with retained history. Test reversal and failed verification. | Todo |
@@ -83,17 +113,17 @@ For each ticket, update EV-01 with its requirement IDs, changed files, replay st
 | --- | --- | ---: | --- | --- | --- | --- | --- |
 | RHC-022 | A | 1 | 005 | FR-09 FR-12 FR-13 SEC-04 | Start React shell with demo report, login, role navigation and one protected workbench result. `frontend/src/App.tsx`, `frontend/src/Report.tsx` | Submit C-101 and view cited result as Support. Confirm Rider sees only a receipt and no restricted menu. | [Done locally](evidence/tasks/RHC-022/README.md) |
 | RHC-023 | D | 1 | 012, 016, 017, 022 | FR-09 FR-10 BR-10 NEG-01 | Wire incident board, coarse trip map and scoped chat into the workbench. `frontend/src/Workbench.tsx`, `frontend/src/Incidents.tsx` | Verify local time, masked affected set, GPS escalation and denied home address query. No precise points in browser results. | Todo |
-| RHC-024 | D | 1 | 018, 019, 021, 022 | FR-09 FR-10 SEC-05 SEC-09 | Add restricted safety, licence and approval views using shared case components. `frontend/src/Review.tsx`, `routers/unmask.py` | Switch reviewer accounts and complete both decisions. Check entitled UI-only unmask with reason and audit, and denied attempts. | Todo |
+| RHC-024 | D | 1 | 018, 019, 021, 022 | FR-09 FR-10 SEC-05 SEC-09 | Add restricted safety, licence and approval views using shared case components. `frontend/src/Review.tsx`, `routers/unmask.py` | Switch reviewer accounts and complete both decisions. Check entitled UI-only unmask with reason and audit, and denied attempts. Verify [restricted assignment](#c-s1-delivery-depends-on-one-reviewer). | Todo |
 | RHC-025 | D | 0.5 | 002, 022 | FR-14 NEG-02 SEC-04 | Expose driver-owned trip and earnings view. `routers/drivers.py`, `frontend/src/Driver.tsx` | Owner sees T-401. Changed trip or earnings reference reveals nothing and logs a denial. | Todo |
-| RHC-026 | E | 1 | 021, 023, 024 | NFR-09 EV-01 SEC-08 | Connect trace IDs across ingestion, analysis, models and actions. Add a protected audit view. `services/audit.py`, `frontend/src/Audit.tsx` | Trace a case end to end. Reconcile denials, unmask and approval events, city rates, latency, lag, errors, tokens and cost. Deny unauthorised audit reads. | Todo |
+| RHC-026 | E | 1 | 021, 023, 024 | NFR-09 EV-01 SEC-08 | Connect trace IDs across ingestion, analysis, models and actions. Add a protected audit view. `services/audit.py`, `frontend/src/Audit.tsx` | Trace a case end to end. Reconcile denials, unmask and approval events, city rates, latency, lag, errors, tokens and cost. Deny unauthorised audit reads. Close [denial recording gaps](#b-missing-access-denial-audits). | Todo |
 | RHC-027 | E | 0.5 | 023, 024, 025, 026 | FR-10 FR-20 FR-15 SEC-04 | Replay the six PDF questions and all four specialist workflows. `tests/test_journeys.py` | Capture tool traces, human decisions and fallback. Prove isolation across cases, agents and grants. | Todo |
 
 ## M6 · Evaluation and release gates
 
 | Ticket | Block | Hours | After | PRD references | Objective and likely files | Acceptance test and evidence | Status |
 | --- | --- | ---: | --- | --- | --- | --- | --- |
-| RHC-028 | E | 2 | 027 | SEC-01 SEC-02 SEC-03 SEC-04 SEC-05 SEC-06 SEC-07 SEC-08 SEC-09 SEC-10 NEG-01 NEG-02 NEG-03 NEG-04 NEG-05 NEG-06 NEG-07 NEG-08 NEG-09 | Consolidate six independently reported security checks into the blocking suite. `tests/test_denials.py`, `tests/test_sinks.py` | Preserve all [six security reports](#security-evidence-for-rhc-028) for the tested version. A failed or missing check prevents a pass. | Todo |
-| RHC-029 | E | 1.5 | 008, 027 | NFR-01 FR-04 FR-05 FR-06 FR-07 | Score frozen holdouts using the PRD §10 rules. Separate each model and fixture mode. `tests/evaluation.py`, `docs/evidence/quality.md` | Record denominators, exact thresholds from PLANS, versioned failures and abstentions. Missing model runs stay untested. | Todo |
+| RHC-028 | E | 2 | 027 | SEC-01 SEC-02 SEC-03 SEC-04 SEC-05 SEC-06 SEC-07 SEC-08 SEC-09 SEC-10 NEG-01 NEG-02 NEG-03 NEG-04 NEG-05 NEG-06 NEG-07 NEG-08 NEG-09 | Consolidate six independently reported security checks into the blocking suite. `tests/test_denials.py`, `tests/test_sinks.py` | Preserve all [six security reports](#security-evidence-for-rhc-028) for the tested version. A failed or missing check prevents a pass. Verify [denial evidence](#b-missing-access-denial-audits). | Todo |
+| RHC-029 | E | 1.5 | 008, 027 | NFR-01 FR-04 FR-05 FR-06 FR-07 | Score frozen holdouts using the PRD §10 rules. Separate each model and fixture mode. `tests/evaluation.py`, `docs/evidence/quality.md` | Record denominators, exact thresholds from PLANS, versioned failures and abstentions. Missing model runs stay untested. Report [safety regression results](#a-missed-and-overstated-safety-signals) separately. | Todo |
 | RHC-030 | E | 2 | 006, 028, 029 | EV-03 SEC-03 NFR-01 | Build a versioned artefact and gate promotion to simulated local staging on functional, security and AI results. CI configuration (runner path pending), `docs/evidence/gates.md` | Verify [three blocked and corrected promotion pairs](#local-staging-for-rhc-030). Preserve checksums and run records. Mark missing hosted CI evidence blocked. | Todo |
 | RHC-031 | On receipt | 2 | 001 | EV-02 | When the panel pack arrives, assess and remediate its actual issue in the supplied project scope. Panel files on receipt, `tests/panel/`, `docs/evidence/panel.md` | Q-01 blocked until supplied. Record severity, affected data, root cause, fix, regression and independent verification. Re-estimate after inspection. | Todo |
 
@@ -122,7 +152,7 @@ Record the build ID, check or tool version, inputs in scope, result and sanitise
 
 | Ticket | Block | Hours | After | PRD references | Objective and likely files | Acceptance test and evidence | Status |
 | --- | --- | ---: | --- | --- | --- | --- | --- |
-| RHC-032 | F | 1 | 017, 018, 027 | NFR-04 NFR-03 EV-04 | Exercise primary loss, both models down, MCP alone and combined loss, ChromaDB outage and event backlog. `tests/drills/outages.py`, `docs/evidence/recovery.md` | S1 routed once. Verify fallback labels, keyword search, restored citations after reindex, restored OpenAI and replay counts and lag. | Todo |
+| RHC-032 | F | 1 | 017, 018, 027 | NFR-04 NFR-03 EV-04 | Exercise primary loss, both models down, MCP alone and combined loss, ChromaDB outage and event backlog. `tests/drills/outages.py`, `docs/evidence/recovery.md` | S1 routed once. Verify fallback labels, keyword search, restored citations after reindex, restored OpenAI and replay counts and lag. Replay [reviewer unavailability](#c-s1-delivery-depends-on-one-reviewer). | Todo |
 | RHC-033 | F | 1.5 | 012, 021, 026 | NFR-05 EV-05 FR-08 | Inject an airport fare regression in one synthetic city and recover without canary infrastructure. `tests/drills/rollback.py`, `docs/evidence/postmortem.md` | Detect and verify rollback within 15 minutes. Identify every affected trip and rider, approve corrective refunds and reconcile final totals. | Todo |
 | RHC-034 | F | 1.5 | 026, 027 | NFR-02 NFR-06 EV-06 | Measure scaled GPS replay, ≥1,000 tickets in 10 minutes and ≥50 concurrent copilot users. `tests/drills/load.py`, `docs/evidence/load.md` | Record environment, throughput, P50/P95, error rate, first bottleneck, SQLite contention and PRD timing results. Inject S1 under load. | Todo |
 | RHC-035 | F | 1 | 027 | FR-17 NFR-07 NFR-08 NFR-10 EV-07 | Reconcile architecture, trust boundaries, six ADRs and every §4.1 row with actual implementation. `docs/ARCHITECTURES.md`, `docs/scope.md` | Show broader fraud and A2A updates, capacity assumptions, availability targets, retention, residency and legal approvals. Mark unmeasured targets untested. | Todo |
