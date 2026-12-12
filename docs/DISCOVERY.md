@@ -176,7 +176,7 @@ Required demonstrations:
 1. All six negative access cases: home/history requests, cross-driver access, support access to safety details, prompt injection, revoked-role sessions/caches and unauthorised unmasking.
 2. The actual panel vulnerability found, assessed, fixed, regression-tested and independently verified.
 3. One blocked and subsequently passing pipeline run in each category: functional, security and AI quality.
-4. LLM outage, vector-store outage and event-backlog recovery with no lost events. Extend the safety drill to include MCP failure alone and alongside the LLM outage.
+4. LLM outage, vector-store outage and event-backlog recovery with no lost events. Test OpenAI loss with a working local SLM, then loss of both models. Extend the safety drill to include MCP failure alone and alongside both model outages.
 5. A bad-release drill identifying affected trips and issuing verified corrective refunds through approval.
 6. End-to-end traces and security audit events, including denied access, unmask/unblur and approval decisions.
 
@@ -186,7 +186,9 @@ Production design must address 2 million trips/day, 50,000 GPS updates/second, 6
 
 ## 8. Dataset
 
-Use the assignment's NYC TLC trips/zones and Bitext support data, with reproducible synthetic enrichment. Aim for approximately 100,000 records: 40,000 trips, 265 zones, traces for 2,000 trips, 20,000 tickets/chats, five labelled incidents with 100+ alerts each, 300 safety reports, 200 documents and 20 policies. Reconcile total counts including GPS points, not just traced trips.
+Use the assignment's NYC TLC trips/zones and Bitext support data, with reproducible synthetic enrichment. Aim for approximately 100,000 records: 40,000 trips, 265 zones, traces for 2,000 trips, 20,000 tickets/chats, five labelled incidents with 100+ alerts each, 300 safety reports, 200 documents and 20 policies. Count individual GPS points in the total.
+
+**Prototype GPS sampling.** Downsample routine traces. Retain four-second samples for selected route disputes and GPS anomaly investigations. Run the scaled GPS load test separately. Production sizing still assumes 50,000 updates per second.
 
 **Approved ASSUMPTION:** preserve NYC provenance and geography. Create a separately labelled synthetic Bengaluru scenario with synthetic zones, routes, timestamps and INR fares. Do not relabel NYC coordinates as Bengaluru or imply synthetic prices are observed local fares.
 
@@ -214,7 +216,7 @@ Capture tests and evidence throughout, starting on day 1; do not defer security 
 | Panel seed pack absent | Obtain it early; remediation remains pending until the real pack is available |
 | Four-day budget may not fit all planned work | Prioritise the mandatory slice, reserve verification time, propose scope reductions explicitly and track incomplete requirements without claiming completion |
 | Refund/severity policies unspecified | Agree labelled synthetic policies and examples before implementing decisions |
-| Model/network/budget limits | Deterministic test adapters with separately reported live-model evaluation |
+| Model/network/budget limits | OpenAI as primary, local SLM as backup, then deterministic guidance if both fail. Evaluate each model separately from test fixtures. |
 | Leakage via OCR, errors or citations | Transformation and access tests at every destination |
 | Synthetic evaluation overstates quality | Holdout cases, ambiguity and explicit sample counts |
 | NYC/Bengaluru mismatch | Preserve provenance and label synthetic city scenarios |
@@ -222,4 +224,4 @@ Capture tests and evidence throughout, starting on day 1; do not defer security 
 
 ## 11. Review outcome and next phase
 
-The user approved Gate 0 after the distinction between explicit assignment roles and proposed personas was explained. The [Gate 1 draft](PRD.md) incorporates the consolidated Admin role and the four-agent implementation decision (A-22). Full A2A and additional fraud scenarios remain open as time permits. See [CLIENTS.md](CLIENTS.md).
+The user approved Gate 0 after the distinction between explicit assignment roles and proposed personas was explained. The [approved Gate 1 PRD](PRD.md) incorporates the consolidated Admin role and the four-agent implementation decision (A-22). Full A2A and additional fraud scenarios remain open as time permits. See [CLIENTS.md](CLIENTS.md).

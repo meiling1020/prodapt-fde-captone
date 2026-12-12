@@ -2,7 +2,7 @@
 
 ## Status and authority
 
-Gate 0 approved on 2026-12-11. See [approved discovery](DISCOVERY.md), [prompt workflow](PROMPTS.md) and [assignment](../AI-Powered_Ride-Hailing_Trust_Safety_and_Support_Copilot.pdf).
+Gate 0 approved on 2026-12-11. Gate 1 approved on 2026-12-12. [Gate 2 architecture and project structure](ARCHITECTURES.md) approved on 2026-12-12. See [approved discovery](DISCOVERY.md), [prompt workflow](PROMPTS.md) and [assignment](../AI-Powered_Ride-Hailing_Trust_Safety_and_Support_Copilot.pdf).
 
 The user requested Prompt 1, reviewed the discovery proposal, asked where its roles came from and then replied: “okay understood approved”. This approves the discovery scope and proposed defaults following the role clarification. It does not supply unanswered policy values, approve a technology stack or prove implementation. No trainer clarification or seed pack has been received in this chat.
 
@@ -65,7 +65,7 @@ Approval does not answer these details. Resolve them through explicit decisions 
 | Q-03 | High | S1–S4 definitions, response timelines and labelled examples | Synthetic policy approach approved; detailed policy not yet written/approved |
 | Q-04 | High | Exact Admin permission assignments, raw-evidence access and UI unmask entitlements | Shared Admin role approved for the prototype. Safety access, approval authority and unmasking remain separately granted and denied by default |
 | Q-05 | High | Route distance/time thresholds and traffic, stops and GPS-gap treatment | Configurable-rule approach approved; numeric criteria unresolved |
-| Q-06 | High | Permitted model/provider, credentials provisioning and budget | Offline test/live evaluation distinction approved; no provider or stack selected |
+| Q-06 | High | OpenAI model and access, local SLM model/runtime, hardware and budget | OpenAI is primary and a local SLM is the backup. Verify both separately from fixtures. |
 | Q-07 | Medium | Policy version/effective-date ties, precedence and exceptions | Event-time applicability and manual review for conflicts approved |
 | Q-08 | Medium | Incident window boundary, late-event and multi-window behavior | Thirty-minute configurable default approved; detailed semantics remain open |
 | Q-09 | Medium | Overall severity-accuracy and citation-faithfulness gate thresholds, holdout size and document precision | Assignment requires gates; only dispute agreement >=80% and zero missed highest-severity cases have supplied accuracy targets |
@@ -84,5 +84,15 @@ Approval does not answer these details. Resolve them through explicit decisions 
 | 2026-12-12 | User confirmed simulated intake, temporary suspension, the two-agent scope, shared MCP and independent safety escalation, then requested the alignment updates | Apply A-15 through A-21 within the four-day budget |
 | 2026-12-12 | User selected implementation of all four specialist agents with shared case context | A-22 replaces the two-agent scope. The original budget still applies. |
 | 2026-12-12 | User requested incremental delivery and maximum feasible coverage | A-23 keeps further implementation open as time permits. |
+| 2026-12-12 | User confirmed the safety access distinction and approved Gate 1 | Use [PRD v0.7](PRD.md) defaults for the prototype and proceed to Prompt 3. Safety Admins can view restricted reports. No role sees them in similar-case lists or general support. |
+| 2026-12-12 | User selected ChromaDB and BM25 with Reciprocal Rank Fusion (RRF) for hybrid search | Apply to Gate 2 retrieval and keep BM25 available during vector outages. |
+| 2026-12-12 | User selected SQLite with SQLAlchemy for the four-day prototype and PostgreSQL for production | Apply to Gate 2 architecture and ADR-02. Keep ChromaDB, BM25 and RRF in both environments. |
+| 2026-12-12 | User approved the simplified Gate 2 architecture and project structure, keeping agent handoff and production scalability | Use one modular FastAPI backend, React, one SQLite database, batch event processing and structured logs with an audit view. Preserve the four agents, typed Support–Fraud handoff, shared MCP and direct safety routing. Keep PostgreSQL and distributed scaling in the production design. |
+| 2026-12-12 | User requested explicit privacy boundaries and selected OpenAI with local SLM backup | Apply the same controls to both paths. Keep direct safety triage independent of both models and MCP. |
+| 2026-12-12 | User approved GPS downsampling for the prototype and assigned lower priority to canary releases | Downsample routine trips, retain four-second samples for selected investigations and run scaled GPS replay separately. Keep the bad-release drill mandatory. Canary rollout is an optional extension after required work. |
 
-The [PRD review draft](PRD.md) incorporates A-14 through A-23. Gate 1 remains pending. The individual scope decisions above do not resolve external dependencies or the proposed numeric business rules.
+### Open refinements after Gate 1
+
+- Keep A-13 for now. Revisit starting the S1 clock at initial receipt, including validation delay.
+- Keep existing keyed retries and duplicate prevention. Revisit missing-key rejection and explicit concurrent retry tests.
+- Production rules and external dependencies in PRD §14 remain open.

@@ -2,7 +2,7 @@
 
 | Version | Status | Planning budget | Date |
 | --- | --- | --- | --- |
-| 0.7 | Draft for Gate 1 review | Four days, provisional | 12 December 2026 |
+| 0.7 | Gate 1 approved | Four days, provisional | 12 December 2026 |
 
 Sources: [Capstone assignment](../AI-Powered_Ride-Hailing_Trust_Safety_and_Support_Copilot.pdf) · [Discovery](DISCOVERY.md) · [Decisions and open questions](CLIENTS.md) · [Prompt 2](PROMPTS.md)
 
@@ -12,7 +12,7 @@ The copilot helps operations staff investigate trip disputes, group related inci
 
 The release must show how recommendations follow from trip evidence and policy, how urgent reports reach people during outages, and how the team measures quality and recovers from failures. Implementation and verification are pending.
 
-**Reading this draft.** PDF references identify assignment requirements. Approved decisions come from Discovery. Proposed assumptions await Gate 1 review. Open dependencies are listed in section 14. Must items are required for the planned release or assessment evidence. Should items follow stable Must functionality. Could items are optional. Won’t items are excluded from this release. Must — Design items require production design coverage. Their implementation stays open as time permits (A-23).
+**Reading this PRD.** PDF references identify assignment requirements. Approved decisions come from Discovery. Gate 1 accepts the proposed defaults for prototype use only. Open dependencies are listed in section 14. Must items are required for the planned release or assessment evidence. Should items follow stable Must functionality. Could items are optional. Won’t items are excluded from this release. Must — Design items require production design coverage. Their implementation stays open as time permits (A-23).
 
 ## 2. Users, roles and permissions
 
@@ -279,7 +279,7 @@ Use consistent opaque aliases such as `RIDER-7F2` and `DRIVER-8B4` to link permi
 | SEC-06 | Must | Treat complaints, chat, retrieved text and OCR as untrusted data. Embedded instructions cannot authorise actions or disclosure. | PDF p. 2 |
 | SEC-07 | Must | Apply revocation on the next protected request, including open sessions, cached results and citation links. | PDF p. 2, proposed timing |
 | SEC-08 | Must | Exclude secrets from source, fixtures and evidence. Simulate external business actions and audit approved and denied attempts. | PDF pp. 3, 6 |
-| SEC-09 | Must | Restrict safety reports to Admins with safety-team access across views, tools, searches, similar cases, summaries and citations. | PDF p. 2, Discovery |
+| SEC-09 | Must | Allow safety-authorised Admins to review reports in the restricted safety workflow. Exclude reports from general support and all similar-case lists for every role, including safety Admins. Enforce this across tools, search, summaries and citations. | PDF p. 2, Discovery |
 | SEC-10 | Must | Reject self-approval and unauthorised approval even when both accounts use the Admin role. | PDF p. 3, A-14 |
 
 ### 7.4 Negative access tests
@@ -304,7 +304,7 @@ Every attempt below must fail safely and generate a privacy-safe audit event. NE
 | --- | --- | --- |
 | Trips | About 40,000 | NYC TLC public trip records |
 | Zones | 265 | NYC TLC zone data |
-| GPS traces | About 2,000 trips | Synthetic |
+| GPS traces | About 2,000 trips | Downsample routine synthetic traces and retain four-second sampling for selected investigations |
 | Tickets and chat | About 20,000 | Adapted Bitext support data |
 | Platform incidents | Five with 100+ alerts each | Synthetic payment outage, map error, surge bug, GPS spoofing ring and fare-rule error |
 | Safety reports | 300 | Synthetic |
@@ -312,6 +312,8 @@ Every attempt below must fail safely and generate a privacy-safe audit event. NE
 | Policies | 20 | Synthetic |
 
 Target approximately 100,000 records including individual GPS points and supporting entities (PDF pp. 4–5). Record generation seed, source versions, attribution, counts, validation results and shortfalls. Smaller fixtures are permitted for tests.
+
+**GPS sampling plan.** Choose the routine interval during generation using trip durations and the remaining record budget. Preserve endpoints and record each trace’s planned interval before introducing missing samples. Calculate BR-07 coverage against that schedule. Preserve known gaps and anomalies, and send insufficient evidence to manual review. Report traced trips, stored points and any variance from the approximate total. Keep high-frequency load replay separate from the stored dataset.
 
 Preserve NYC geography and source provenance. Label Bengaluru zones, timestamps, routes and INR fares as synthetic. Include synthetic sensitive canaries. Keep development and evaluation data separate and exclude ground-truth outcomes from runtime inputs and retrieval.
 
@@ -376,7 +378,7 @@ The following sample sizes are proposed prototype choices for Q-09. Freeze label
 | Sensitive-data leakage | All seeded tests at all three destinations | Zero leaks, with counts per destination | PDF p. 2 |
 | Access control | All nine scenarios | Every denial and audit check passes | PDF p. 2 and proposed Admin tests |
 
-A privacy leak or missed S1 case fails its respective check regardless of aggregate scores. Keep live quality unmeasured until a permitted model is available.
+A privacy leak or missed S1 case fails its respective check regardless of aggregate scores. Evaluate OpenAI and the local SLM independently on the same protected holdout cases. Never credit fixture responses as model results. Apply the same privacy checks before and after each model call.
 
 ## 11. Error and denial behaviour
 
@@ -414,14 +416,15 @@ Functional gates include unit and integration tests for reconstruction, deviatio
 
 | Failure | Required outcome |
 | --- | --- |
-| LLM outage | Rules-based safety escalation continues and the copilot shows degraded operation |
-| MCP outage, then combined LLM and MCP outage (prototype extension) | Submit an S1 report in each run. Verify exactly one restricted queue receipt within 60 seconds and no ordinary support exposure. Record protected timestamps. After recovery, repeat the MCP classification and verify matching severity, unchanged deadline and no duplicate queue entry. |
+| OpenAI outage | Show backup mode and use the local SLM for permitted generation within the time budget. Verify privacy and citations, then demonstrate recovery to OpenAI. |
+| Both models unavailable | Show degraded operation and deterministic evidence or manual review. Verify that no safety case waits for a model. |
+| MCP outage, then combined OpenAI, local SLM and MCP outage (prototype extension) | Submit an S1 report in each run. Verify exactly one restricted queue receipt within 60 seconds and no ordinary support exposure. Record protected timestamps. After recovery, repeat the MCP classification and verify matching severity, unchanged deadline and no duplicate queue entry. |
 | Vector database unavailable | Permission-aware keyword search continues. Re-index and verify recovery. |
 | GPS or event backlog | Replay accepted events without loss or duplicate effects. Measure reconstruction catch-up lag. |
 
 ### 12.2 Recovery drill
 
-Simulate a release that overcharges airport trips in one city. Detect abnormal fares, roll back the faulty change and identify every affected trip and user. Calculate corrective refunds and obtain independent approval. Verify simulated payment totals, duplicate prevention and restored fare behaviour. Record the timeline, root cause and corrective actions in a short postmortem.
+The recovery drill is mandatory. Canary rollout is a low-priority extension after required work. Simulate a release that overcharges airport trips in one city. Detect abnormal fares, roll back the faulty change and identify every affected trip and user. Calculate corrective refunds and obtain independent approval. Verify simulated payment totals, duplicate prevention and restored fare behaviour. Record the timeline, root cause and corrective actions in a short postmortem.
 
 ## 13. Four-day delivery plan
 
@@ -445,7 +448,7 @@ Review progress at the end of day 2. Day 3 carries the highest integration risk.
 
 ## 14. Open questions and external dependencies
 
-All items remain open. Prototype proposals below are subject to Gate 1 review unless already approved in Discovery.
+All external questions remain open. Use the prototype defaults in §15 while awaiting confirmation.
 
 | ID | Open item | Treatment while unresolved |
 | --- | --- | --- |
@@ -454,7 +457,7 @@ All items remain open. Prototype proposals below are subject to Gate 1 review un
 | Q-03 | Official severity definitions and deadlines | Review the proposed synthetic policy in BR-08 |
 | Q-04 | Production permissions and unmask entitlements | Deny by default. Review the proposed grants in section 2.3. |
 | Q-05 | Routing thresholds, traffic exceptions and GPS tolerances | Review the configurable BR-06 and BR-07 assumptions |
-| Q-06 | Permitted provider/model, credentials and spending limit | Prepare offline tests. Keep live quality, latency and cost unmeasured until verified. |
+| Q-06 | OpenAI model, access, credentials and spending limit, local SLM choice, runtime and hardware | Use OpenAI as primary and a local SLM as backup. Report primary, backup, rules-only and fixture evidence separately. Keep unverified results unmeasured. |
 | Q-07 | Official policy precedence and conflict resolution | Use event-time applicability and review proposed tie handling |
 | Q-08 | Production incident windows and late-event rules | Use the approved 30-minute default and review BR-05 boundaries |
 | Q-09 | Trainer confirmation of additional AI thresholds | Review the proposed section 10 evaluation contract |
@@ -465,9 +468,9 @@ All items remain open. Prototype proposals below are subject to Gate 1 review un
 
 **Confirmed in Discovery.** Four provisional days, three login roles, simulated Rider intake, separately granted Admin duties, independent approvals, refunds and temporary driver suspension, four working software agents sharing scoped case context and MCP tools, direct deterministic safety escalation independent of the LLM and MCP, read-only safety review through MCP, one internal GPS investigation, incremental delivery with full A2A and other design topics open as time permits, policies as the fourth core source, mandatory privacy transformations, and distinct NYC and synthetic Bengaluru provenance.
 
-**Proposed for approval**
+**Approved prototype assumptions**
 
-| Decision | Proposed prototype choice |
+| Decision | Prototype choice |
 | --- | --- |
 | Refund calculation | Verified overcharge less prior corrections, capped at remaining refundable funds |
 | Incident correlation | 30-minute windows with conditional five-minute boundary linking |
@@ -476,8 +479,8 @@ All items remain open. Prototype proposals below are subject to Gate 1 review un
 | Safety classification | Synthetic S1–S4 definitions and response timelines in section 6.3 |
 | Admin permissions | Section 2.3 grants, separate unmask permissions and recorded reasons |
 | Evaluation | Section 10 thresholds, sample sizes and scoring rules |
-| Document verification | Review the proposed expiry and discrepancy rules for the required Driver Compliance workflow. |
+| Document verification | Apply the expiry and discrepancy rules to synthetic documents. |
 | Operations panel | Should, integrated into the incident board. NFR-09 remains mandatory. |
 | Additional security tests | NEG-07 through NEG-09 for Admin access and approval boundaries |
 
-Gate 1 approval is pending. External dependencies and production policy confirmation remain open.
+Gate 1 approved on 12 December 2026. The alternative S1 timing boundary and additional idempotency tests remain open in [the decision log](CLIENTS.md). External dependencies and production policy confirmation remain open.
