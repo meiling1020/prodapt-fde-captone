@@ -1,5 +1,7 @@
 # Ride-hailing copilot
 
+The [RideDesk React console](#run-the-react-console) provides a simulated Rider report, sign-in and a protected Support workbench.
+
 The local FastAPI backend supports sign-in, protected Rider reports, urgent safety routing and one cited fare dispute. SQLAlchemy creates the SQLite tables at startup. The public health check needs no credentials. No model or external service is required.
 
 ## Run locally
@@ -21,7 +23,7 @@ Expect `{"status":"ok"}`. Press Ctrl+C in the server terminal to stop it.
 
 ## Try the protected case
 
-From the capstone directory, set four distinct 12–256 character passwords in your shell environment through your local secret manager. No default passwords are provided. The seed command creates C-101 and the following synthetic accounts.
+Choose four distinct 12–256 character passwords. The seed command prompts privately in an interactive terminal for values missing from the environment. For unattended setup, supply all four through your local secret manager. No default passwords are provided. The seed command creates C-101 and the following synthetic accounts.
 
 | Account | Password variable | Access to C-101 |
 | --- | --- | --- |
@@ -51,6 +53,45 @@ Use a cookie-preserving API client at `https://127.0.0.1:8765` that trusts the g
 3. POST `/auth/logout` to invalidate the session. Another protected read returns 401.
 
 The server stores only a digest of the session token. Changes to an account’s role, grants, active status or password hash invalidate its sessions in SQLite. No public account management endpoint is provided.
+
+## Run the React console
+
+After installing the backend dependencies, use Node.js 24 or 26, npm and OpenSSL. From `frontend/`, run `npm run seed` once for a new database with the API stopped. Skip seeding if you already created the [demo accounts](#try-the-protected-case). Start the backend with `npm run api` unless the HTTPS backend is already running on port 8765.
+
+Both `npm run api` and `npm run dev` reuse the same local HTTPS pair. If both files are absent they generate a 30-day self-signed pair in the ignored `.runtime/` directory. Existing certificates retain their original expiry. To renew an expired demo certificate, stop both servers, move the old pair to a private backup location and restart the API and frontend.
+
+In another terminal, start from `capstone/`. Skip the install if the locked dependencies are already installed.
+
+```sh
+cd frontend
+npm ci --no-audit --no-fund
+npm run dev
+```
+
+Open [RideDesk on local HTTPS](https://127.0.0.1:5173/). The browser may warn about the local self-signed certificate. Verify that it is your own local certificate before proceeding. Vite forwards `/api/` requests over HTTPS to FastAPI. Keep the browser on port 5173. Sign out when finished and use Ctrl+C to stop each server.
+
+If you see a certificate warning, check the URL and the current certificate fingerprint first. These commands run from `frontend/`. The first prints the certificate SHA-256 digest in Base64. The second checks the API through Vite using only the project certificate for this request. Expect `{"status":"ok"}`. A mismatch or failed verification needs investigation. Do not share `local.key` or disable browser security checks.
+
+```sh
+openssl x509 -in ../.runtime/local.crt -outform der | openssl dgst -sha256 -binary | openssl base64
+curl --cacert ../.runtime/local.crt --silent --show-error --fail --max-time 5 https://127.0.0.1:5173/api/health
+```
+
+1. Choose **Fare dispute** and **Submit report**. The signed-out Rider sees the C-101 acknowledgement. **Safety concern** returns the C-202 acknowledgement. These are fixed synthetic examples.
+2. **Sign in** as OP-01 with the password you supplied during setup. Open **Workbench** and select **Analyse dispute** for C-101. Check the ₹100 recommendation and both citations. Approval and execution are outside this screen.
+3. To try another report as Support, open **Rider report** and choose **Custom**. Submit only synthetic information. The form records the current time and retains the retry key while the unchanged form remains open. Return to **Workbench** to analyse the new reference. An ordinary case without verified evidence requires manual review. A restricted case is unavailable to Support.
+4. Sign out and try OP-02. C-101 should be unavailable. ADM-01 and D-100 see their account permissions. The operational Admin and Driver screens are planned for RHC-024 and RHC-025.
+
+### Frontend checks
+
+From `frontend/`, after installing packages, use the following commands. The build includes TypeScript checks. The browser test needs the backend virtual environment, OpenSSL and Google Chrome. Set `CHROME_PATH` to a compatible Chromium executable if Chrome is installed elsewhere.
+
+```sh
+npm run build
+npm test
+```
+
+The test launches its own local HTTPS servers and temporary Chrome context with isolated synthetic accounts, a disposable SQLite database and a one-day certificate. No manual seed or live service is needed. See [browser evidence and screenshots](docs/evidence/tasks/RHC-022/README.md).
 
 ## Simulate a Rider report
 
@@ -118,7 +159,7 @@ See the [delivery plan](docs/PLANS.md), [tasks](docs/TASKS.md) and [first smoke-
 
 ## CI smoke check
 
-The [Capstone smoke workflow](../.github/workflows/capstone-smoke.yml) runs on pushes and pull requests touching this project or its workflow. It also supports manual dispatch. After locked setup, run the same check locally from `capstone/` with the project environment.
+The [Capstone smoke workflow](../.github/workflows/capstone-smoke.yml) runs on pushes and pull requests touching this project or its workflow. It also supports manual dispatch. The workflow also builds the UI and runs the [frontend checks](#frontend-checks). After locked setup, run the backend check locally from `capstone/` with the project environment.
 
 ```sh
 backend/.venv/bin/python ci/smoke.py

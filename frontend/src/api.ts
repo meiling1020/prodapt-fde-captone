@@ -1,0 +1,34 @@
+export type Account = {
+  account_id: string
+  role: "Support Agent" | "Admin" | "Driver"
+  permissions: string[]
+}
+
+export class RequestError extends Error {
+  constructor(public status: number) {
+    super("Request failed")
+  }
+}
+
+// The browser keeps the HttpOnly cookie. Nothing private goes into local storage.
+export async function api<T>(path: string, body?: object, retryKey?: string): Promise<T> {
+  const response = await fetch("/api" + path, {
+    method: body ? "POST" : "GET",
+    credentials: "same-origin",
+    cache: "no-store",
+    headers: {
+      "X-Copilot-Request": "1",
+      ...(body && { "Content-Type": "application/json" }),
+      ...(retryKey && { "Idempotency-Key": retryKey }),
+    },
+    body: body && JSON.stringify(body),
+  })
+  if (!response.ok) {
+    // A revoked session must remove any protected result from the screen.
+    if (response.status === 401 && !path.startsWith("/auth/")) {
+      window.dispatchEvent(new Event("session-ended"))
+    }
+    throw new RequestError(response.status)
+  }
+  return response.status === 204 ? (undefined as T) : response.json()
+}

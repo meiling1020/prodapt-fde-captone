@@ -18,7 +18,9 @@ For each ticket, update EV-01 with its requirement IDs, changed files, replay st
 
 **RHC-004 checkpoint · 12 December 2026.** Roughly three minutes elapsed including local verification. [All 21 tests and the local smoke drill passed](evidence/tasks/RHC-004/README.md). The remaining baseline is 38.5 hours plus a provisional two hours for the panel. Daily capacity remains unconfirmed. Keep Day 4 as the conservative checkpoint and Day 6 as the forecast at eight hours per day. Next at that checkpoint was RHC-005.
 
-**RHC-005 checkpoint · 12 December 2026.** About two minutes elapsed including local verification. [All 39 tests and the smoke drill passed](evidence/tasks/RHC-005/README.md). Remaining baseline effort is 37 hours plus a provisional two hours for the panel. At eight hours per day this needs about five working days from here. Daily capacity remains unconfirmed. Keep the Day 4 checkpoint and protect final verification time. Next is RHC-022 for the first React workbench.
+**RHC-005 checkpoint · 12 December 2026.** About two minutes elapsed including local verification. [All 39 tests and the smoke drill passed](evidence/tasks/RHC-005/README.md). Remaining baseline effort is 37 hours plus a provisional two hours for the panel. At eight hours per day this needs about five working days from here. Daily capacity remains unconfirmed. Keep the Day 4 checkpoint and protect final verification time. Next at that checkpoint was RHC-022.
+
+**RHC-022 checkpoint · 12 December 2026.** About nine minutes elapsed including dependency setup, local approvals and browser checks. [The UI build, Chrome scenario, 39 backend tests and smoke check passed locally](evidence/tasks/RHC-022/README.md). Hosted CI is untested. Block A is complete locally. The remaining baseline is 36 hours plus the provisional two-hour panel allowance. At eight hours per day, plan for five more working days and retain the Day 4 checkpoint. Daily capacity remains unconfirmed. Next is RHC-007 for data contracts and tool permissions.
 
 ## M0 · First protected case
 
@@ -79,7 +81,7 @@ For each ticket, update EV-01 with its requirement IDs, changed files, replay st
 
 | Ticket | Block | Hours | After | PRD references | Objective and likely files | Acceptance test and evidence | Status |
 | --- | --- | ---: | --- | --- | --- | --- | --- |
-| RHC-022 | A | 1 | 005 | FR-09 FR-12 FR-13 SEC-04 | Start React shell with demo report, login, role navigation and one protected workbench result. `frontend/src/App.tsx`, `frontend/src/Report.tsx` | Submit C-101 and view cited result as Support. Confirm Rider sees only a receipt and no restricted menu. | Todo |
+| RHC-022 | A | 1 | 005 | FR-09 FR-12 FR-13 SEC-04 | Start React shell with demo report, login, role navigation and one protected workbench result. `frontend/src/App.tsx`, `frontend/src/Report.tsx` | Submit C-101 and view cited result as Support. Confirm Rider sees only a receipt and no restricted menu. | [Done locally](evidence/tasks/RHC-022/README.md) |
 | RHC-023 | D | 1 | 012, 016, 017, 022 | FR-09 FR-10 BR-10 NEG-01 | Wire incident board, coarse trip map and scoped chat into the workbench. `frontend/src/Workbench.tsx`, `frontend/src/Incidents.tsx` | Verify local time, masked affected set, GPS escalation and denied home address query. No precise points in browser results. | Todo |
 | RHC-024 | D | 1 | 018, 019, 021, 022 | FR-09 FR-10 SEC-05 SEC-09 | Add restricted safety, licence and approval views using shared case components. `frontend/src/Review.tsx`, `routers/unmask.py` | Switch reviewer accounts and complete both decisions. Check entitled UI-only unmask with reason and audit, and denied attempts. | Todo |
 | RHC-025 | D | 0.5 | 002, 022 | FR-14 NEG-02 SEC-04 | Expose driver-owned trip and earnings view. `routers/drivers.py`, `frontend/src/Driver.tsx` | Owner sees T-401. Changed trip or earnings reference reveals nothing and logs a denial. | Todo |

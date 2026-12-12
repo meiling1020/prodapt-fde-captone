@@ -1,6 +1,8 @@
 """Provision synthetic accounts explicitly, without printing or storing clear passwords."""
 
 import os
+import sys
+from getpass import getpass
 
 from sqlalchemy.orm import Session
 
@@ -17,13 +19,16 @@ DEMO_ACCOUNTS = {
 }
 
 
-def seed(db: Session) -> None:
+def seed(db: Session, *, interactive: bool = False) -> None:
     """Create the demo accounts and assigned case together without overwriting existing data."""
     if db.get(Case, "C-101") or any(db.get(Account, key) for key in DEMO_ACCOUNTS):
         raise SystemExit("Demo records already exist. No changes made.")
     passwords = set()
     for key, (role, grants, variable) in DEMO_ACCOUNTS.items():
         value = os.environ.get(variable, "")
+        # Local users can enter a missing password without saving it in shell history.
+        if interactive and not value:
+            value = getpass(f"Set password for {key} (12–256 characters, unique): ")
         if not 12 <= len(value) <= 256 or value in passwords:
             raise SystemExit(f"Set a distinct 12–256 character password in {variable}.")
         passwords.add(value)
@@ -41,6 +46,6 @@ if __name__ == "__main__":
     engine = open_database()
     try:
         with Session(engine) as session:
-            seed(session)
+            seed(session, interactive=sys.stdin.isatty())
     finally:
         engine.dispose()

@@ -1,7 +1,10 @@
+import secrets
+
 import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.database import open_database
 from app.models import Account, Case, LoginSession, Role
 from app.security.access import COOKIE, digest, permissions
 from app.seed import DEMO_ACCOUNTS, seed
@@ -132,3 +135,27 @@ async def test_permissions_fail_closed():
     admin.role = Role.DRIVER
     admin.grants.append("refund_approval")
     assert permissions(admin) == {"own_trips", "own_earnings"}
+
+
+def test_interactive_seed_prompts_only_for_missing_passwords(tmp_path, monkeypatch):
+    for _, _, variable in DEMO_ACCOUNTS.values():
+        monkeypatch.delenv(variable, raising=False)
+    monkeypatch.setenv("COPILOT_SUPPORT_PASSWORD", secrets.token_urlsafe())
+    prompts = []
+
+    def reply(prompt):
+        prompts.append(prompt)
+        return secrets.token_urlsafe()
+
+    monkeypatch.setattr("app.seed.getpass", reply)
+    engine = open_database(tmp_path / "setup.sqlite3")
+    try:
+        with Session(engine) as db:
+            seed(db, interactive=True)
+            assert len(prompts) == 3
+            assert db.get(Case, "C-101").assigned_to == "OP-01"
+            with pytest.raises(SystemExit, match="already exist"):
+                seed(db, interactive=True)
+            assert len(prompts) == 3
+    finally:
+        engine.dispose()
