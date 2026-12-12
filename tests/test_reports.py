@@ -102,7 +102,9 @@ async def test_safety_overrides_fare_without_trip(access):
             original = db.get(ReportOriginal, key)
             assert original.trip_id is None and original.needs_trip_follow_up
     with Session(engine) as db:
-        assert db.scalars(select(AuditEvent).where(AuditEvent.case_id == "C-202")).one()
+        assert db.scalars(select(AuditEvent).where(
+            AuditEvent.case_id == "C-202", AuditEvent.event == "report_received"
+        )).one()
 
 
 async def test_guarded_and_bounded_input(access):

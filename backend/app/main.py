@@ -2,13 +2,14 @@
 
 from contextlib import asynccontextmanager
 from pathlib import Path
+from time import monotonic
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from .database import open_database
-from .routers import auth, reports
+from .routers import auth, reports, safety
 
 
 def create_app(database_path: Path | None = None) -> FastAPI:
@@ -26,7 +27,8 @@ def create_app(database_path: Path | None = None) -> FastAPI:
 
     @api.middleware("http")
     async def protect_session(request: Request, call_next):
-        if request.url.path.startswith(("/auth/", "/cases/", "/reports")) and request.url.scheme != "https":
+        request.state.ingress = monotonic()
+        if request.url.path.startswith(("/auth/", "/cases/", "/reports", "/safety")) and request.url.scheme != "https":
             return JSONResponse({"detail": "HTTPS required"}, status_code=403,
                                 headers={"Cache-Control": "no-store"})
         response = await call_next(request)
@@ -46,6 +48,7 @@ def create_app(database_path: Path | None = None) -> FastAPI:
 
     api.include_router(auth.router)
     api.include_router(reports.router)
+    api.include_router(safety.router)
     return api
 
 

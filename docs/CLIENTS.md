@@ -92,6 +92,7 @@ Approval does not answer these details. Resolve them through explicit decisions 
 | 2026-12-12 | User approved GPS downsampling for the prototype and assigned lower priority to canary releases | Downsample routine trips, retain four-second samples for selected investigations and run scaled GPS replay separately. Keep the bad-release drill mandatory. Canary rollout is an optional extension after required work. |
 | 2026-12-12 | User approved [AGENTS.md](../AGENTS.md) and requested Prompt 5 | Prepared the roadmap and task list for review. |
 | 2026-12-12 | User approved Gate 3 and requested Prompt 6 | Follow the [4–7 day plan](PLANS.md) and [task list](TASKS.md), starting with RHC-001. |
+| 2026-12-12 | User requested LLM-assisted safety detection in RHC-018 | Add advisory checks for implicit danger after routing. Preserve direct S1 escalation without waiting for either model or MCP. Keep human review and read-only MCP permissions. |
 
 ### Open refinements after Gate 1
 

@@ -78,3 +78,17 @@ class AuditEvent(Base):
     case_id: Mapped[str] = mapped_column(ForeignKey("cases.id"))
     event: Mapped[str]
     occurred_at: Mapped[str]
+
+
+class SafetyQueueItem(Base):
+    """One durable queue entry per case. Only S1 has a deadline in this increment."""
+    __tablename__ = "safety_queue"
+
+    case_id: Mapped[str] = mapped_column(ForeignKey("cases.id"), primary_key=True)
+    severity: Mapped[str | None]
+    reason: Mapped[str]
+    validated_at: Mapped[str]
+    queue_received_at: Mapped[str]
+    queue_deadline: Mapped[str | None]
+    # Opening the queue does not mean a person has acknowledged the case.
+    human_acknowledged_at: Mapped[str | None]

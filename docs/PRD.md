@@ -60,7 +60,7 @@ The four-day prototype runs four specialist software agents in one backend with 
 | Software agent | Responsibility | Permitted evidence |
 | --- | --- | --- |
 | Support Agent | Investigate a dispute, consult policy, request a GPS check when indicated and update the recommendation | Authorised trip and route summaries, fare breakdown, payment status, protected driver profile and policy citations |
-| Safety Agent | After automatic routing, explain urgency, identify missing facts and recommend policy-backed steps for an authorised safety Admin | Protected indicators, recorded severity, original deadline and applicable safety policy |
+| Safety Agent | After routing, flag implicit danger for human review, explain urgency and recommend policy-backed steps for an authorised safety Admin | Sanitised case context, protected indicators, recorded severity, original deadline and applicable safety policy |
 | Driver Compliance Agent | Compare licence findings, explain inconsistencies and recommend a review disposition | Protected OCR results, expiry checks and prior-record comparisons for the authorised driver |
 | Fraud Agent | Assess one GPS anomaly scenario and return findings for the same dispute | Case-scoped trip and route summaries and GPS consistency result |
 
@@ -218,6 +218,14 @@ Show severity, supporting evidence, missing information, the policy reference an
 #### Automatic escalation and MCP review (FR-05, FR-15)
 
 **Confirmed prototype decision.** Every validated report, including a miscategorised complaint, goes directly through deterministic safety checks before ordinary support routing. The backend owns queue delivery and deadline tracking. It uses locally available urgency rules and never waits for an agent, LLM, MCP call or policy search. Missing policy guidance triggers human review without delaying the S1 queue entry.
+
+#### LLM-assisted safety detection (RHC-018)
+
+This user-requested prototype addition covers indirect language that the rules may miss. Once the backend commits the initial route, screen non-S1 reports in the background, including ordinary complaints. A Rider saying “The driver keeps driving even though I’ve repeatedly asked him to stop” may need urgent review. Existing S1 cases go directly to the human queue and skip this detection step.
+
+- Use the RHC-017 protected generation path with OpenAI and the local SLM fallback. Supply only a case-scoped, sanitised account of the situation and permitted indicators. If sanitisation fails, skip the model call. Treat missing, invalid and timed-out responses as unavailable. Never infer safety from silence.
+- The model may recommend escalation. The backend validates the case and version and shows a deduplicated flag only to an authorised Safety Admin. Restrict further Support access to a flagged case pending review. The reviewer decides whether to escalate and records the reason. Keep the original routing history intact.
+- A model or MCP result cannot set severity, acknowledge a report, execute an action, or delay, downgrade or duplicate an S1 escalation. Measure from original validation. A later model flag cannot turn a missed deterministic S1 into a pass under §10.
 
 **Proposed read-only MCP tools.** The Safety Agent may invoke these during authorised review. Require an Admin with safety-team permission, access to the referenced case and an authorised calling tool context. Deny general support and Fraud Agent requests for restricted safety information. Pass a case reference so the service can inspect the report internally. Keep raw narratives and identifiers out of model inputs and traces.
 

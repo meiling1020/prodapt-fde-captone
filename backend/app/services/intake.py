@@ -1,17 +1,18 @@
 """Validate demo reports and store the case, restricted original and audit together."""
 
-import re
 from datetime import datetime, timezone
 from typing import Literal
-from uuid import uuid4
+from uuid import NAMESPACE_URL, uuid4, uuid5
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StrictBool
+from sqlalchemy import select
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.orm import Session
 
 from ..models import Account, AuditEvent, Case, ReportOriginal, Role
 from ..security.access import permissions
 from ..security.privacy import rider_alias
+from .triage import assess, enqueue
 
 
 class SafetyIndicators(BaseModel):
@@ -53,17 +54,8 @@ class IntakeUnavailable(Exception):
     """No permitted demo reviewer is available to own this case."""
 
 
-def requires_restricted_access(report: RiderReport) -> bool:
-    """Screen every category before any support record is created."""
-    # These demo signals only decide visibility. Severity and queue timing follow in RHC-004.
-    if report.type == "safety" or any(report.safety_indicators.model_dump().values()):
-        return True
-    text = " ".join(report.description.lower().replace("’", "'").split())
-    return bool(re.search(
-        r"\b(?:unsafe|safety|danger|injur\w*|hurt|accident|crash\w*|assault\w*|"
-        r"harass\w*|threat\w*|trapped|scared|not safe|locked in|"
-        r"(?:cannot|can't|can not|unable to) (?:get out|exit|leave))\b", text
-    ))
+class ReplayConflict(Exception):
+    """An operator reused a report key with different input."""
 
 
 def sample_id(report: RiderReport) -> str | None:
@@ -71,9 +63,14 @@ def sample_id(report: RiderReport) -> str | None:
     return next((key for key, value in SAMPLES.items() if report == value), None)
 
 
-def record_report(db: Session, report: RiderReport) -> tuple[str, str]:
+def record_report(
+    db: Session, report: RiderReport, *, validated_at: datetime | None = None,
+    replay_key: str | None = None,
+) -> tuple[str, str, datetime | None]:
     """Stage a report in the caller's transaction. The caller commits before replying."""
-    restricted = requires_restricted_access(report)
+    validated_at = validated_at or datetime.now(timezone.utc)
+    reason = assess(report)
+    restricted = reason is not None
     label = "safety" if restricted else "support"
     category = "safety" if restricted else report.type
     # A submitted category cannot override a safety signal or choose the reviewer.
@@ -82,27 +79,39 @@ def record_report(db: Session, report: RiderReport) -> tuple[str, str]:
     if not owner or grant not in permissions(owner) or (restricted and owner.role != Role.ADMIN):
         raise IntakeUnavailable
 
-    case_id = sample_id(report) or f"C-{uuid4().hex}"
+    # A retry key is scoped to the submitting operator by the router.
+    reference = uuid5(NAMESPACE_URL, replay_key) if replay_key else uuid4()
+    case_id = sample_id(report) or f"C-{reference.hex}"
     # A previous setup may already have the C-101 case but no intake details.
     db.execute(insert(Case).values(
         id=case_id, assigned_to=owner.id, category=category, access_label=label
     ).on_conflict_do_nothing(index_elements=["id"]))
     case = db.get(Case, case_id)
+    original = db.get(ReportOriginal, case_id)
+    fields = dict(
+        rider_alias=rider_alias(db, report.rider_id), submitted_type=report.type,
+        description=report.description, trip_id=report.trip_id,
+        reported_at=report.reported_at.astimezone(timezone.utc).isoformat(),
+        indicators=report.safety_indicators.model_dump(),
+    )
+    if original and any(getattr(original, key) != value for key, value in fields.items()):
+        raise ReplayConflict
     if (case.assigned_to, case.category, case.access_label) != (owner.id, category, label):
         raise IntakeUnavailable
 
-    if db.get(ReportOriginal, case_id) is None:
-        db.add(ReportOriginal(
-            case_id=case_id, rider_alias=rider_alias(db, report.rider_id),
-            # Preserve the submitted category even when safety overrides it.
-            submitted_type=report.type, description=report.description,
-            trip_id=report.trip_id, needs_trip_follow_up=report.trip_id is None,
-            reported_at=report.reported_at.astimezone(timezone.utc).isoformat(),
-            indicators=report.safety_indicators.model_dump(),
-        ))
-        # Use server time for the audit. The report time comes from the demo form.
+    if original is None:
+        db.add(ReportOriginal(case_id=case_id, needs_trip_follow_up=report.trip_id is None, **fields))
         db.add(AuditEvent(case_id=case_id, event="report_received",
-                          occurred_at=datetime.now(timezone.utc).isoformat()))
+                          occurred_at=validated_at.isoformat()))
+    elif restricted:
+        # An older demo database may have a report but no queue yet.
+        # Preserve the original intake time so replay cannot hide a late escalation.
+        first_seen = db.scalar(select(AuditEvent.occurred_at).where(
+            AuditEvent.case_id == case_id, AuditEvent.event == "report_received"
+        ))
+        if first_seen:
+            validated_at = datetime.fromisoformat(first_seen)
 
+    deadline = enqueue(db, case_id, reason, validated_at) if reason else None
     message = "We received your fare complaint." if category == "fare_dispute" else "We received your report."
-    return case_id, message
+    return case_id, message, deadline

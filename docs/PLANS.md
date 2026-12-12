@@ -21,7 +21,7 @@ The [task list](TASKS.md) uses blocks A–G so work can move across days without
 | A · First case | 001 → 006 → 002–005 → 022 | 7 | CI smoke check, sign-in, simulated receipt, cited refund and denied home address. Route C-202 once without models or MCP. |
 | B · Protected data and incidents | 007–012 | 6.5 | Reproducible fixtures, image masking, four input sources, replay, three ranked incidents and reconciled duplicate charges. |
 | C · Dispute evidence | 013–017 | 6.5 | Shared tools, protected route, hybrid citations, Fraud handoff and model fallback. |
-| D · Specialist and approval flows | 018–021 → 023–025 | 7.5 | Safety guidance, licence review, two independently approved actions and separate Driver access. |
+| D · Specialist and approval flows | 018–021 → 023–025 | 7.5 | LLM-assisted detection of implicit danger after routing, Safety Agent guidance, licence review, two independently approved actions and separate Driver access. |
 | E · Release gates | 026–030 | 7 | Trace all four specialists and six scenarios. Show the security reports, evaluation and three blocked and corrected promotion pairs. |
 | F · Recovery and scale | 032–035 | 5 | Restore failed dependencies, verify rollback and corrections, measure load and reconcile the design with actual coverage. |
 | G · Release and presentation | 036–037 | 3.5 | Reproduce the staged build, check the evidence pack and rehearse the ten-minute demo. |
@@ -58,7 +58,7 @@ At eight hours a day, four days provide 32 hours, leaving an 11-hour gap before 
 ## Architecture and data constraints
 
 - One FastAPI backend, React, SQLAlchemy and one SQLite database. Use short commits and durable batches. S1 bypasses batch work. Make an unavailable queue visible and never acknowledge an uncommitted report.
-- Give Support, Fraud, Safety and Driver Compliance distinct scopes on the same read-only MCP server. Support delegates one GPS investigation internally. Keep automatic escalation independent of MCP, retrieval, OpenAI and the local SLM.
+- Give Support, Fraud, Safety and Driver Compliance distinct scopes on the same read-only MCP server. Support delegates one GPS investigation internally. Keep automatic escalation independent of MCP, retrieval, OpenAI and the local SLM. RHC-018 reuses RHC-017 for advisory screening after commit. Demonstrate a missed cue reaching restricted human review and replay C-202 with all assistance offline.
 - Combine ChromaDB and BM25 with RRF. Use the same privacy and citation checks for both models. Keep protected search available via BM25 during vector outages. No safety reports in general support or similar-case lists.
 - Target PRD §8 volumes and reconcile counts against the approximately 100,000-record budget. Keep NYC and synthetic Bengaluru provenance distinct. Downsample routine GPS, preserve endpoints and declared intervals, retain four-second investigation traces and measure high-frequency replay separately.
 - Human requesters and approvers must be distinct. Simulator effects, corrective refunds, verification, notices, reversals and denied attempts must be auditable. No external payments or deployments.

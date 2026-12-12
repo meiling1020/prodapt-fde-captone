@@ -29,7 +29,7 @@ Read [Discovery](DISCOVERY.md), [the decision log](CLIENTS.md) and [the PRD](PRD
 
 - Keep the provisional four-day schedule and three human roles. Support Agent, Admin and Driver log in. Rider uses simulated intake. Grant Admin duties individually and use different requester and approver accounts.
 - Implement four software agents in one backend with permission-filtered shared case context and one read-only MCP server. Support requests one GPS reliability investigation from Fraud through an internal handoff. Full A2A and additional fraud scenarios remain open as time permits.
-- Run safety triage directly on every report before ordinary routing. The Safety Agent uses MCP for policy-backed guidance after routing for authorised safety Admins. Neither LLM nor MCP availability controls escalation.
+- Run safety triage directly on every report before ordinary routing. The Safety Agent uses MCP for policy-backed guidance after routing for authorised safety Admins. Neither LLM nor MCP availability controls escalation. In RHC-018, screen sanitised non-S1 reports after routing for implicit danger. Only an authorised safety reviewer can act on a recommendation.
 - Use the PRD §8.1 data contracts, group incidents by zone before city-wide roll-up, and apply §6.4 to both refunds and temporary suspensions. Implement the Driver Compliance Agent with protected synthetic licence OCR, expiry and prior-record comparison. The operations panel remains a Should.
 
 Start with one runnable synthetic fare dispute and direct urgent routing. Add one tested workflow at a time. For every production design topic, keep an optional implementation task open. Preserve the four-agent baseline, mandatory evidence and day 4 release time. Use “designed only” to describe actual release coverage.
@@ -351,7 +351,9 @@ Verify:
   after separate lead approval. Preserve historical trips.
 - Test all four agents under FR-20. Trace each specialist’s tools and findings,
   reject cross-case and stale results and verify restricted context isolation.
-  Verify Safety Agent guidance leaves automatic escalation and deadlines intact.
+  Test implicit danger in an ordinary complaint and a benign control. Verify
+  restricted advisory flags and unchanged S1 timing under conflicting results,
+  timeouts and simultaneous model and MCP outages. Score direct routing separately.
   Test consistent, expired, changed and unreadable synthetic licences through
   Driver Compliance. If built, reconcile operations-panel metrics to the test window. Show required
   traces and audit events in a log or metrics view even if the panel is deferred.

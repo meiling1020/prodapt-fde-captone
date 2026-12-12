@@ -62,13 +62,23 @@ Use synthetic data only. Start the seeded HTTPS service above and send JSON to `
 
 The response is `{"case_id":"C-101","message":"We received your fare complaint."}`. A receipt grants no case access. Replay either built-in example (`C-101` or `C-202`) by name or exact form content to reuse its case and audit event. On an older seeded database, replay C-101 once to add the missing intake details.
 
-For a custom report, sign in as an operator with Support permission, such as OP-01. Start with the [fare example](docs/USER_JOURNEYS_AND_DATA.md#report-a-longer-route-and-higher-fare) and change the description. Each custom submission creates a new case. Use these fields.
+For a custom report, sign in as an operator with Support permission, such as OP-01. Start with the [fare example](docs/USER_JOURNEYS_AND_DATA.md#report-a-longer-route-and-higher-fare) and change the description. Each custom submission creates a new case by default. To retry a custom report safely, send a fresh UUID in the `Idempotency-Key` header on the first request and reuse that UUID with the same operator and content. Changing a keyed custom report returns 409. Use these fields.
 
 - Supply a synthetic `rider_id` beginning with `R-` and an optional `trip_id` beginning with `T-`. Each suffix allows 1–48 letters, digits, underscores or hyphens.
 - Choose `type` from `fare_dispute`, `route`, `lost_item`, `payment` or `safety`. Include a `description` of 1–2,000 characters and a timezone-aware `reported_at` timestamp.
 - Optional `safety_indicators` fields are `immediate_danger`, `ongoing` and `injury`. Use true, false or null. Omitted answers stay unknown.
 
-Ordinary cases go to OP-01. A safety category, positive indicator or recognised danger phrase restricts the case to the safety workflow assigned to ADM-01. C-202 demonstrates a mislabelled fare complaint without a trip. If the required reviewer is unavailable, the API returns 503 without creating a case. Timed escalation is pending RHC-004.
+Ordinary cases go to OP-01. A safety category, positive indicator or recognised danger phrase restricts the case to the safety workflow assigned to ADM-01. C-202 demonstrates a mislabelled fare complaint without a trip. If the required reviewer is unavailable, the API returns 503 without creating a case. If a write fails, retain the original input and retry with the same fixture or key once storage is available.
+
+## Try immediate safety escalation
+
+1. Submit `{"fixture":"C-202"}` to `POST /reports` using the HTTPS setup and request header above. Repeat the request. Both responses contain only a receipt.
+2. Sign in as ADM-01 and call `GET /safety`. Find one C-202 entry with S1 severity, a missing-trip flag and a deadline 60 seconds after server validation. The checklist is local. Opening the queue leaves `human_acknowledged_at` empty.
+3. Sign in as OP-01. The queue returns 403 and `GET /cases/C-202` returns 404. Only an active Admin with the safety-team grant and the case assignment can see the queue entry.
+
+The demo treats an immediate-danger answer, recognised urgent language such as being unable to exit, or an ongoing incident with injury as S1. These are provisional rules. Other safety concerns stay restricted for prompt review with severity unset until RHC-018. Ordinary complaints receive no severity.
+
+The backend writes the case, restricted report, queue entry and audit events together without contacting a model, MCP or search. `queue_received_at` records the queue write inside the transaction. The application logs elapsed time through commit at INFO and missed deadlines or write failures at ERROR. These are local logs, with no external paging. A database from RHC-003 gains the queue table on startup. Replay C-202 to enqueue an older example using its original receipt time. Existing reports are not bulk migrated.
 
 SQLite stores the original text, submitted category, missing-trip follow-up flag, trip reference, report time and indicators separately from the case summary. A random Rider alias links to a separate reference table. The audit stores the case ID, event and server time. These are application-level controls. Anyone with direct access to the database file can read the originals.
 

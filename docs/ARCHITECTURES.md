@@ -72,6 +72,9 @@ flowchart TD
         Search -->|Scoped RRF results| Prompt["Check prompt, evidence and tool results"]
         Scope --> Prompt
         SafetyCheck -->|Protected indicators only| Prompt
+        Queue -.->|Non-S1 after commit| Screen["Sanitise context and check screening scope"]
+        Clean -.->|Ordinary reports after commit| Screen
+        Screen -->|Approved wording and indicators only| Prompt
         Response["Check response, citations and access"] --> UI["Authorised console"]
         SafetyCheck -->|Safe event code| Audit
         Scope --> Audit["Allowlisted audit fields and safe error codes"]
@@ -89,7 +92,7 @@ flowchart TD
     Backup --> Response
 ```
 
-**Restricted paths.** Urgent routing ends at the human queue before any optional assistance. Safety reports never enter general search or similar-case lists. The Safety Agent receives only authorised indicators and policy guidance. An entitled reviewer can open a restricted record directly in the UI. Any unmask or unblur requires an explicit grant, recorded reason and audit event. Never forward the revealed value into chat.
+**Restricted paths.** Urgent routing ends at the human queue before any optional assistance. Safety reports never enter general search or similar-case lists. The Safety Agent receives only authorised, sanitised context, indicators and policy guidance. An entitled reviewer can open a restricted record directly in the UI. Any unmask or unblur requires an explicit grant, recorded reason and audit event. Never forward the revealed value into chat.
 
 **Sink checks.** Block unsafe inputs and outputs before disclosure. Test synthetic sensitive values in prompts and responses, embedding inputs and vector payloads, and logs, traces and error messages. Record denials using safe codes without copying the offending payload.
 
@@ -213,6 +216,10 @@ sequenceDiagram
   end
 ```
 
+**RHC-018 · Advisory screening after commit.** The backend schedules a separate Safety Agent check for non-S1 cases, including cases initially routed to Support. Pass only sanitised language and approved indicators through RHC-017. The screening operation has no MCP tools or direct write permissions. Never include a raw complaint, identifiers, precise locations or other cases. If safe input or both models are unavailable, retain the direct decision and record the check as unavailable.
+
+The backend accepts only a valid advisory result for the current case and version. On a positive flag, restrict further general access and surface one prompt review request to the assigned safety reviewer. Keep this separate from a durable S1 receipt. A reviewer records any escalation and reason. Discard stale results, including those arriving after S1 escalation. Preserve original timing and human acknowledgement. The read-only MCP review remains a separate step.
+
 Immediate danger overrides ordinary category. Apply BR-08 to S1–S4. Route ambiguous reports for human review. No safety report waits for generation. Use a unique report reference for replay. On storage failure alert operations, signal unavailability and retry from a durable source without claiming receipt. Track validation delay separately and measure validated acceptance to queue receipt within 60s under A-13. Human acknowledgement is separate.
 
 ### Sensitive action
@@ -262,7 +269,7 @@ The backend selects tasks and supplies a short-lived context containing actor, g
 | --- | --- | --- |
 | Support · explain the dispute, cite policy and abstain on gaps | Assigned support case. Trip summary, route summary, fare breakdown, payment status, policy search | disposition, amount, currency, clause, references, missing facts |
 | Fraud · assess GPS reliability only | Delegated support case and trip. Route summary and GPS consistency | reliability, uncertainty, references, next step |
-| Safety · explain recorded triage and next 15 minutes | Safety grant. Recorded triage, read-only rule evaluation and safety policy | severity, deadlines, checklist, references, missing information |
+| Safety · detect implicit danger after routing and explain the next 15 minutes | Case-scoped sanitised input for screening. Safety grant for recorded triage, read-only rule evaluation and policy review | Advisory flag, recorded severity, deadlines, checklist, references, missing information |
 | Driver Compliance · compare synthetic licences | Compliance grant. Driver profile and protected current/prior OCR findings | expiry, mismatches, confidence, review reason |
 
 All tools take the case reference and evidence version. Trip tools require the bound trip, document tools the bound driver and document references, policy search the permitted city, category and effective time. Return typed facts with source IDs, uncertainty and scope. Rule evaluation accepts protected structured indicators and cannot write queue entries. No tool can approve, execute or unmask. Local OCR compares tokenised fields, validity dates and prior evidence. Escalate discrepancies or unreadable images for human review.

@@ -14,7 +14,9 @@ For each ticket, update EV-01 with its requirement IDs, changed files, replay st
 
 **RHC-002 checkpoint · 12 December 2026.** Approximately six minutes elapsed including setup and local verification. [Nine tests and the temporary HTTPS check passed](evidence/tasks/RHC-002/README.md). Remaining baseline estimate is 40.5 hours plus the provisional two-hour panel allowance. Daily capacity is unconfirmed. Retain the Day 4 checkpoint and Day 6 forecast at eight hours per day. Next at that checkpoint was RHC-003.
 
-**RHC-003 checkpoint · 12 December 2026.** About three minutes elapsed for implementation and verification. [All 15 tests and the local smoke drill passed](evidence/tasks/RHC-003/README.md). The remaining baseline is 39.5 hours plus a provisional two hours for the panel. Daily capacity remains unconfirmed. At eight hours per day, keep the Day 4 checkpoint and Day 6 forecast. Next is RHC-004 for timed safety escalation.
+**RHC-003 checkpoint · 12 December 2026.** About three minutes elapsed for implementation and verification. [All 15 tests and the local smoke drill passed](evidence/tasks/RHC-003/README.md). The remaining baseline is 39.5 hours plus a provisional two hours for the panel. Daily capacity remains unconfirmed. At eight hours per day, keep the Day 4 checkpoint and Day 6 forecast. Next at that checkpoint was RHC-004.
+
+**RHC-004 checkpoint · 12 December 2026.** Roughly three minutes elapsed including local verification. [All 21 tests and the local smoke drill passed](evidence/tasks/RHC-004/README.md). The remaining baseline is 38.5 hours plus a provisional two hours for the panel. Daily capacity remains unconfirmed. Keep Day 4 as the conservative checkpoint and Day 6 as the forecast at eight hours per day. Next is RHC-005 for the first cited fare dispute.
 
 ## M0 · First protected case
 
@@ -23,7 +25,7 @@ For each ticket, update EV-01 with its requirement IDs, changed files, replay st
 | RHC-001 | A | 1 | — | EV-01 SEC-08 | Check tools, data rights, CI access, model access and panel delivery. Set up isolated Python project and smoke test. `main.py`, `backend/pyproject.toml`, `tests/test_smoke.py` | Clean boot and offline smoke test. Record versions, missing inputs and secret exclusions. | [Done](evidence/tasks/RHC-001/README.md) |
 | RHC-002 | A | 1 | 001 | FR-13 BR-13 SEC-04 SEC-07 | Authenticate three roles and enforce individual grants on one seeded case in SQLite. `database.py`, `models.py`, `security/access.py` | Allow assigned operator, deny another identity and reject a revoked session on the next read. | [Done locally](evidence/tasks/RHC-002/README.md) |
 | RHC-003 | A | 1 | 002 | FR-12 BR-12 BR-14 SEC-01 SEC-09 | Accept simulated reports and fixtures through the same guarded intake. Persist a protected case and audit event. `routers/reports.py`, `security/privacy.py` | C-101 returns a receipt without Rider login. Assert masked identifiers and no raw complaint in logs. | [Done locally](evidence/tasks/RHC-003/README.md) |
-| RHC-004 | A | 1 | 003 | FR-05 BR-08 NFR-02 SEC-09 | Apply immediate danger rules before support routing. Commit restricted S1 queue item and deadline atomically. `services/triage.py`, `tests/test_s1.py` | Mislabelled C-202 with no trip reaches the queue once within 60s without models or MCP. Deny Support access. | Todo |
+| RHC-004 | A | 1 | 003 | FR-05 BR-08 NFR-02 SEC-09 | Apply immediate danger rules before support routing. Commit restricted S1 queue item and deadline atomically. `services/triage.py`, `tests/test_s1.py` | Mislabelled C-202 with no trip reaches the queue once within 60s without models or MCP. Deny Support access. | [Done locally](evidence/tasks/RHC-004/README.md) |
 | RHC-005 | A | 1.5 | 004 | FR-03 FR-04 BR-02 NEG-01 | Run one Support analysis via API with a fixture trip and policy. Return a cited disposition. `agents/support.py`, `routers/cases.py`, `tests/test_dispute.py` | C-101 returns ₹100 from ₹640 settled, ₹500 justified and ₹40 corrected. Missing evidence yields review. Deny home address requests. | Todo |
 | RHC-006 | A | 0.5 | 001 | EV-01 EV-03 SEC-08 | Start CI smoke checks, identify the build version and create a sanitised evidence index. Add each later suite as it lands. `../.github/workflows/capstone-smoke.yml`, `ci/smoke.py`, `ci/verify_smoke.py`, `docs/evidence/index.md` | Show an intentional smoke failure stops the job and preserve a corrected run. Record local-only limitations. | [Done locally](evidence/tasks/RHC-006/README.md) |
 
@@ -55,9 +57,18 @@ For each ticket, update EV-01 with its requirement IDs, changed files, replay st
 
 ## M4 · Safety, compliance and approvals
 
+### RHC-018 detection checks
+
+- Run RHC-004 first on every report. Block both models, MCP and retrieval together. C-202 must still reach the restricted queue once within 60 seconds of validation.
+- Use the [implicit danger example](USER_JOURNEYS_AND_DATA.md#implicit-danger-after-routing) to test a complaint initially routed to Support. A protected model suggestion should reach only the assigned Safety Admin for prompt review. Test an ordinary fare complaint as a negative control.
+- Reject stale, malformed or duplicate flags. Verify a conflicting or late response cannot change severity, duplicate the queue entry, reset its receipt or deadline, or acknowledge the case. Check that no raw text reaches either provider or logs.
+- Record advisory detections, false positives, misses and unavailable checks separately from deterministic recognition and routing. Separate scripted, OpenAI, local SLM and rules-only results. Reassess the one-hour estimate after RHC-017.
+
+### M4 tasks
+
 | Ticket | Block | Hours | After | PRD references | Objective and likely files | Acceptance test and evidence | Status |
 | --- | --- | ---: | --- | --- | --- | --- | --- |
-| RHC-018 | D | 1 | 004, 013 | FR-05 FR-15 FR-20 BR-08 BR-14 SEC-09 | Complete S1–S4 deadlines and read-only Safety Agent guidance for the next 15 minutes. `agents/safety.py`, `tools/safety.py` | Verify four severities, uncertainty, grant denial and unchanged queue receipt and deadline after recheck. | Todo |
+| RHC-018 | D | 1 | 004, 013, 017 | FR-05 FR-15 FR-20 BR-08 BR-14 SEC-01 SEC-09 | Complete S1–S4 deadlines, LLM-assisted safety detection after routing and read-only guidance for the next 15 minutes. `agents/safety.py`, `tools/safety.py` | Verify four severities, uncertainty, grant denial and the [detection checks](#rhc-018-detection-checks). | Todo |
 | RHC-019 | D | 1.5 | 009, 013 | FR-06 FR-20 BR-11 SEC-02 | Run local OCR on synthetic licences and compare protected prior findings through Driver Compliance. `agents/compliance.py`, `tools/documents.py` | Cover consistent, expired, changed D-55120 and unreadable inputs. Escalate uncertainty without asserting fraud or suspending. | Todo |
 | RHC-020 | D | 1 | 007, 014 | FR-08 BR-01 BR-09 BR-15 SEC-10 | Validate and persist refund and suspension proposals. Bind evidence, impact and policy to a separate approver. `routers/actions.py`, `services/approvals.py` | Reject each missing field, self-approval, stale versions and wrong grants. Audit rejections before any effect. | Todo |
 | RHC-021 | D | 1.5 | 020, 018 | FR-08 BR-09 NFR-03 SEC-08 | Simulate approved actions, verify effects, notify and reverse with audit records. `services/simulator.py`, `tests/test_actions.py` | One effect per approved action on retry. Verify ₹100 refund and blocked new trips for D-55120 with retained history. Test reversal and failed verification. | Todo |

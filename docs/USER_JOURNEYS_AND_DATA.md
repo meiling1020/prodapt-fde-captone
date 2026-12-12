@@ -85,6 +85,10 @@ flowchart TD
     Rules -->|Safety signal or unclear risk| Restricted["Send to restricted safety handling"]
     Ordinary --> Receipt["Show simulated acknowledgement with case reference"]
     Restricted --> Receipt
+    Ordinary -.-> Screen["After commit, check sanitised wording for implicit danger"]
+    Restricted -.->|Non-S1 only| Screen
+    Screen -->|Possible danger| Flag["Restrict access and flag for Safety Admin review"]
+    Screen -->|No flag or unavailable| Keep["Keep the direct decision"]
     Receipt --> Later["After handling, simulate a privacy-safe outcome update"]
 ```
 
@@ -99,6 +103,24 @@ flowchart TD
 | Returned to Rider simulation | Case reference `string` and acknowledgement `string`, then a simulated outcome message `string`. | Prototype |
 
 The case reference is a receipt. The prototype has no Rider login or status page. A missing trip reference prompts follow-up and never delays urgent routing. If the Rider selects **Fare** but writes “I cannot get out safely,” the safety flow takes priority. General support never receives the safety narrative.
+
+### Implicit danger after routing
+
+RHC-018 adds this prototype example. Suppose the rules initially route a fare complaint to Support. The model receives only sanitised context after the route commits.
+
+**Example model input**
+
+```json
+{"type":"fare_dispute","sanitised_text":"The driver continued driving despite repeated requests from the rider to stop.","immediate_danger":null}
+```
+
+**Expected advisory output**
+
+```json
+{"recommend_escalation":true,"reason_code":"repeated_stop_request_ignored"}
+```
+
+The backend restricts further Support access and shows one flag to the assigned Safety Admin. The reviewer decides whether to escalate. The Rider receipt stays unchanged. If the rules already identify S1, skip screening and use the immediate queue flow in §4.
 
 ### Report a longer route and higher fare
 
