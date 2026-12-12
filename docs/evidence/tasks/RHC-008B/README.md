@@ -22,12 +22,16 @@ Use the [local setup](../../../../README.md#run-locally) and the same five downl
 
 ```sh
 PYTHONPATH=backend backend/.venv/bin/python scripts/generate_data.py --version v3
-backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/test_data.py tests/verify_dataset.py tests/verify_temporal.py tests/verify_stratified.py -q -W error --tb=short
+backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/test_data.py tests/verify_dataset.py -q -W error --tb=short
 backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests -q -W error --tb=short
 backend/.venv/bin/python ci/smoke.py
 backend/.venv/bin/python ci/verify_smoke.py
 ```
 
-The [small tests](../../../../tests/test_data.py) cover rare cells, boundary values, rejection and deterministic selection. [Local checks](../../../../tests/verify_stratified.py) independently recounted exported rows and verified every allocation, cross-version holdout isolation, trip links and frozen file hashes. All 18 focused checks and 113 regression tests passed. The [temporary reproduction check](../RHC-008A/README.md#replay) with versions v3, v2 and v1 reproduced all three manifests. No existing dataset was overwritten.
+The [small tests](../../../../tests/test_data.py) cover rare cells, boundary values, rejection and deterministic selection. [Local checks](../../../../tests/verify_dataset.py) independently recounted exported rows and verified every allocation, cross-version holdout isolation, trip links and frozen file hashes. All 18 focused checks and 113 regression tests passed. The [temporary reproduction check](../RHC-008A/README.md#replay) with versions v3, v2 and v1 reproduced all three manifests. No existing dataset was overwritten.
 
 Local smoke passed. The disposable failure returned 1 and restoration returned 0. The passing input digest was `a729d3e3d2900c66179f2eaa759664a2154e1788d3c8ee9df88c5278b6e35d9c`. Hosted CI was untested. See the [task list](../../../TASKS.md) and [EV-01 index](../../index.md).
+
+## Consolidated verifier
+
+The [single verifier](../../../../tests/verify_dataset.py) now shares the record, link and temporal checks. The counts above describe the original run. On 12 December 2026 the [combined command](../../../../README.md#verify-frozen-datasets) passed 12 checks locally. The individual filters passed four v1 checks, three v2 checks and four v3 checks. The twelfth check compares versions and runs only in the full suite. All frozen output hashes matched. Local smoke passed, the intentional failure returned 1 and the corrected build returned 0.

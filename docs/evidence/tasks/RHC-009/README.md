@@ -8,7 +8,7 @@ Run from the capstone directory after [backend setup](../../../../README.md#run-
 
 ```sh
 UV_CACHE_DIR=.runtime/uv-cache uv sync --project backend --locked --offline
-backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/test_privacy.py tests/verify_dataset.py -q -W error --tb=short
+backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/test_privacy.py tests/verify_dataset.py -k "v1 or test_privacy" -q -W error --tb=short
 backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests -q -W error --tb=short
 backend/.venv/bin/python ci/smoke.py
 backend/.venv/bin/python ci/verify_smoke.py

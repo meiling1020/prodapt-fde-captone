@@ -11,7 +11,7 @@ UV_CACHE_DIR=.runtime/uv-cache uv sync --project backend --locked --offline
 PYTHONPATH=backend backend/.venv/bin/python scripts/generate_data.py
 PYTHONPATH=backend backend/.venv/bin/python scripts/generate_data.py --output .runtime/rhc008-repeat
 cmp data/generated/v1/manifest.json .runtime/rhc008-repeat/manifest.json
-backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/test_data.py tests/verify_dataset.py -q -W error --tb=short
+backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/test_data.py tests/verify_dataset.py -k "v1 or test_data" -q -W error --tb=short
 backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests -q -W error --tb=short
 backend/.venv/bin/python ci/smoke.py
 backend/.venv/bin/python ci/verify_smoke.py

@@ -12,7 +12,7 @@
 
 Each file contained the required fields. Sampling selected 12,000 candidates per month, checked local pickup month, times, usable zones and positive fares and retained 10,000 without replacement. The [generator](../../../../scripts/generate_data.py) uses independent random streams per month. Only the 40,000 historical trips supply NYC development tickets, GPS and incidents. Three synthetic Bengaluru trips remain separate from the chronological comparison. The total of 109,495 includes the additional 10,000 test trips.
 
-[Local verification](../../../../tests/verify_temporal.py) found no overlap in NYC trip, rider, driver or source row identities between splits. All development trip references resolved within development. An additional check found no January v1 holdout source rows in v2 development. The identifiers are synthetic. No inference about real repeat customers is possible.
+[Local verification](../../../../tests/verify_dataset.py) found no overlap in NYC trip, rider, driver or source row identities between splits. All development trip references resolved within development. An additional check found no January v1 holdout source rows in v2 development. The identifiers are synthetic. No inference about real repeat customers is possible.
 
 The first 50 shuffled October test trips have dispute examples and the next 100 have safety examples. The remaining 9,850 are reserved trip records without individual outcome labels. The synthetic documents and policy exercises are separate from the temporal study. Keep holdout and evaluation directories outside tuning, runtime imports and indexes. No models were trained or scored. Prompt and model configuration still need freezing before any evaluation. Live retrieval isolation and hosted CI are untested.
 
@@ -22,7 +22,7 @@ Use the [source layout and setup](../../../../README.md#five-month-nyc-sample-v2
 
 ```sh
 PYTHONPATH=backend backend/.venv/bin/python scripts/generate_data.py --version v2
-backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/test_data.py tests/verify_temporal.py tests/verify_dataset.py -q -W error --tb=short
+backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/test_data.py tests/verify_dataset.py -k "v1 or v2 or test_data" -q -W error --tb=short
 backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests -q -W error --tb=short
 backend/.venv/bin/python ci/smoke.py
 backend/.venv/bin/python ci/verify_smoke.py

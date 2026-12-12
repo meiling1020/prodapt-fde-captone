@@ -176,7 +176,7 @@ From the capstone directory, run the first command once per new dataset. If `dat
 
 ```sh
 PYTHONPATH=backend backend/.venv/bin/python scripts/generate_data.py
-backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/test_data.py tests/verify_dataset.py -q -W error --tb=short
+backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/verify_dataset.py -k v1 -q -W error --tb=short
 ```
 
 The [generator](scripts/generate_data.py) defaults to seed `20261212` and refuses to overwrite a destination. Use a fresh ignored output directory for experiments. [Generation evidence](docs/evidence/tasks/RHC-008/README.md) includes exact replay steps, counts and shortfalls.
@@ -193,11 +193,11 @@ NYC requests and trip times use New York local time converted to UTC. Zero-based
 
 Keep the v1 sources above. In the same `data/raw/nyc_tlc/` directory add the four HVFHV Parquet files named `fhvhv_tripdata_YYYY-MM.parquet` for 2025-10, 2026-04, 2026-07 and 2026-10. The [A-24 split](docs/CLIENTS.md) uses 10,000 NYC trips from each month, including January 2026. Use only the first four months for development. Reserve October 2026 for temporal testing. Freeze rules, prompts and retrieval settings before scoring. Keep the three synthetic Bengaluru trips outside NYC comparisons.
 
-From the capstone directory, skip the first command if `data/generated/v2` already exists. The second command verifies both frozen versions against the original source snapshot.
+From the capstone directory, skip the first command if `data/generated/v2` already exists. The second command verifies v2 against the original source snapshot.
 
 ```sh
 PYTHONPATH=backend backend/.venv/bin/python scripts/generate_data.py --version v2
-backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/test_data.py tests/verify_temporal.py tests/verify_dataset.py -q -W error --tb=short
+backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/verify_dataset.py -k v2 -q -W error --tb=short
 ```
 
 The default CLI still builds v1. V2 uses the same record schema with month-qualified NYC trip and party IDs. The [v2 validation record](docs/evidence/tasks/RHC-008A/README.md) explains the split, file hashes and test coverage. Never combine the two versions into a single training or evaluation corpus.
@@ -221,6 +221,16 @@ PYTHONPATH=backend backend/.venv/bin/python scripts/generate_data.py --version v
 ```
 
 See [v3 evidence and verification](docs/evidence/tasks/RHC-008B/README.md) for the monthly results. The default command still produces v1.
+
+### Verify frozen datasets
+
+Run the [local verifier](tests/verify_dataset.py) from the capstone directory to check all three frozen datasets, including cross-version holdout isolation.
+
+```sh
+backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/verify_dataset.py -q -W error --tb=short
+```
+
+For one version, append `-k v1`, `-k v2` or `-k v3`. This omits the cross-version check. The v2 check also reads the raw source files to verify their hashes. The [small generator tests](tests/test_data.py) remain part of normal CI and require no downloads.
 
 ## Local privacy boundaries
 
