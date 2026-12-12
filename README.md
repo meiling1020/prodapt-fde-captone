@@ -273,6 +273,20 @@ backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/verify_datase
 
 For one version, append `-k v1`, `-k v2`, `-k v3` or `-k v4`. The v4 replay also needs v3 and the NYC zone files. The v2 check also reads the raw source files to verify their hashes. The [small generator tests](tests/test_data.py) remain part of normal CI and require no downloads.
 
+## Rank incident causes locally
+
+After [importing v4 development data](#import-v4-development-data), run this from the capstone directory with the same database setting.
+
+```sh
+PYTHONPATH=backend backend/.venv/bin/python -m app.services.incidents
+```
+
+The [incident service](backend/app/services/incidents.py) prints one JSON summary per incident, including the UTC interval, zone counts, linked windows, ranked causes and evidence. Its internal result retains alert and ticket references for each zone. The terminal summary omits those lists, ticket text and party IDs. Each refresh records changed membership in the protected SQLite revision table. Replaying unchanged inputs adds no revision.
+
+The prototype groups published alerts by city, zone, service and error family. Tickets join only an exact match in the same window. A 30-minute window includes its start and excludes its end. Pass a positive whole number of minutes up to 1,440 to `correlate(db, window_minutes=30)` to change it. Adjacent matching groups link within five minutes and keep separate totals. Only payment timeout and retry bursts with both alerts and tickets in each zone can combine across zones. Their alert intervals must overlap or be within five minutes. These are provisional Q-08 choices.
+
+A matching symptom gives a candidate one point. A matching service adds one, matching ticket support adds one more, and a linked payment event in the same window adds one for payments. Repeated signals do not add points. Ties and unknown symptoms remain explicit. Results are hypotheses. Payment activity alone cannot establish a double charge. See [RHC-011 evidence](docs/evidence/tasks/RHC-011/README.md) for the five development incidents.
+
 ## Local privacy boundaries
 
 The [privacy helpers](backend/app/security/privacy.py) operate after access checks. A protected trip contains only the existing rider alias, a driver token and approved zone IDs. Unknown areas stop export. Keep saved places, exact points and identity mappings restricted. Token generation requires a stable secret key of at least 32 random bytes supplied by a trusted caller. Separate driver, contact, licence, registration and payment tokens prevent cross-field matches. Tests use temporary keys. No key is needed to run the current demo.

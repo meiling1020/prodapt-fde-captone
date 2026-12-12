@@ -106,3 +106,15 @@ class SourceEvent(Base):
     payload: Mapped[dict] = mapped_column(JSON)
     received_at: Mapped[str]
     processed_at: Mapped[str | None] = mapped_column(index=True)
+
+
+class IncidentRevision(Base):
+    """One protected, append-only record per observed change to an incident."""
+    __tablename__ = "incident_revisions"
+
+    incident_id: Mapped[str] = mapped_column(primary_key=True)
+    version: Mapped[str] = mapped_column(primary_key=True)
+    observed_at: Mapped[str]
+    event: Mapped[str]
+    alert_count: Mapped[int]
+    ticket_count: Mapped[int]

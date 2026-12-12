@@ -36,6 +36,8 @@ For each ticket, update EV-01 with its requirement IDs, changed files, replay st
 
 **RHC-010 checkpoint · 12 December 2026.** About seven minutes (0.12 h) including installation and verification. [The replay reconciled 98,963 inputs](evidence/tasks/RHC-010/README.md). All 26 focused checks, four frozen file checks, 130 regression tests and local smoke drill passed. Remaining baseline effort is 31 hours plus two provisional panel hours. Daily capacity is unconfirmed. At eight hours per day allow five more working days including panel work and retain the Day 4 review. Next is RHC-011 for incident correlation.
 
+**RHC-011 checkpoint · 12 December 2026.** About four minutes (0.07 h) for implementation and verification. [All five development incidents matched](evidence/tasks/RHC-011/README.md). Eight focused checks, 137 regression tests and the local smoke drill passed. Remaining baseline effort is 30 hours plus two provisional panel hours. Capacity is unconfirmed. At eight hours per day allow four more working days with no spare capacity and retain the Day 4 review. Next is RHC-012 for settlement reconciliation.
+
 ## M0 · First protected case
 
 | Ticket | Block | Hours | After | PRD references | Objective and likely files | Acceptance test and evidence | Status |
@@ -109,7 +111,7 @@ RHC-010 closed the deterministic and import portions of A, C and G locally. See 
 | Ticket | Block | Hours | After | PRD references | Objective and likely files | Acceptance test and evidence | Status |
 | --- | --- | ---: | --- | --- | --- | --- | --- |
 | RHC-010 | B | 1.5 | 008C, 009 | FR-01 FR-05 FR-18 BR-08 NFR-02 NFR-03 SEC-09 | Address findings A, C and G. Import v4 development only, including sampled trips, streamed GPS, tickets and PDF policies plus alerts, payment and safety events. `services/ingest.py`, `tests/test_ingest.py` | Reconcile accepted, rejected and duplicate counts by source. Replay late and duplicate events without loss. Safety bypasses batches. Test [S1 delivery without a reviewer](#c-s1-delivery-depends-on-one-reviewer). | [Done locally](evidence/tasks/RHC-010/README.md) |
-| RHC-011 | B | 1 | 010 | FR-02 BR-05 | Rank causes by city, zone, service and event time. Roll up only shared failures. `services/incidents.py`, `tests/test_incidents.py` | Correct top cause for outage, map and fare-rule fixtures. Test window boundaries, isolated zones and Bengaluru totals of 120 alerts and 2,400 tickets. | Todo |
+| RHC-011 | B | 1 | 010 | FR-02 BR-05 | Rank causes by city, zone, service and event time. Roll up only shared failures. `services/incidents.py`, `tests/test_incidents.py` | Correct top cause for outage, map and fare-rule fixtures. Test window boundaries, isolated zones and Bengaluru totals of 120 alerts and 2,400 tickets. | [Done locally](evidence/tasks/RHC-011/README.md) |
 | RHC-012 | B | 0.5 | 011 | FR-02 BR-03 SEC-01 | Match distinct settlements for each obligation and expose pseudonymous affected parties. `services/payments.py`, `tests/test_payments.py` | Only R-301 in the three-group example qualifies. Exclude pending, replayed and corrected charges. Reconcile the full labelled ledger separately. | Todo |
 
 ## M3 · Dispute evidence and GPS handoff
