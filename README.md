@@ -160,6 +160,35 @@ Use `validate_links` on a complete record set to check unique IDs and trip and c
 
 The [read permissions](backend/app/security/scopes.py) check the current account, assignment, specialist, task, case, evidence version and related resource. The backend supplies these bindings. Support can use fare, route, trip, payment and policy tools. Fraud receives only a delegated GPS investigation. Safety reviews restricted cases. Driver Compliance reads bound driver profiles and protected licence findings. [The role map](docs/USER_JOURNEYS_AND_DATA.md#use-case-guide) shows the planned MCP calls. Direct safety escalation stays independent of those tools.
 
+## Generate the local dataset
+
+After [backend setup](#run-locally), place these files under `data/raw/`. Keep originals, generated inputs and answers out of Git. The generator reads the files locally and stops if a required source is missing or ambiguous.
+
+| Local path under data/raw | Source and use |
+| --- | --- |
+| `nyc_tlc/fhvhv_tripdata_2026-01.parquet` | [NYC Taxi and Limousine Commission high-volume for-hire records](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page), January 2026 |
+| `nyc_tlc/taxi_zone_lookup.csv` and `nyc_tlc/taxi_zones/taxi_zones.{shp,shx,dbf,prj}` | NYC TLC taxi zones. Keep the original projection and geometry files together. |
+| `bitext/Bitext_Sample_Customer_Support_Training_Dataset_27K_responses-v11.csv` | [Bitext customer support training dataset](https://huggingface.co/datasets/bitext/Bitext-customer-support-llm-chatbot-training-dataset), v11. Retain its README and [CDLA-Sharing 1.0 notice](https://cdla.dev/sharing-1-0/). Adapted instructions omit responses, replace some retail terms and add ride context. |
+
+Use the files for local exercises. TLC cautions that submitted trip data can be incomplete. See the [NYC terms](https://www.nyc.gov/main/terms-of-use) and review source-specific conditions before redistributing any data. File digests identify the local snapshot. No upstream checksum or redistribution permission is assumed.
+
+From the capstone directory, run the first command once per new dataset. If `data/generated/v1` already exists, run just the verification command.
+
+```sh
+PYTHONPATH=backend backend/.venv/bin/python data/generate.py
+backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/test_data.py tests/verify_dataset.py -q -W error --tb=short
+```
+
+The [generator](data/generate.py) defaults to seed `20261212` and refuses to overwrite a destination. Use a fresh ignored output directory for experiments. [Generation evidence](docs/evidence/tasks/RHC-008/README.md) includes exact replay steps, counts and shortfalls.
+
+- **development/** contains restricted inputs for later ingestion. Use only explicitly selected files. Treat complaints, document images and GPS points as untrusted. The privacy test markers in `privacy.jsonl` are for leakage tests only.
+- **holdout/** contains reserved inputs. **evaluation/** contains answer keys and ground truth for scoring. Keep both out of tuning, runtime imports, search and prompts. Never index the parent directory.
+- **manifest.json** records seed, schema version, source and output hashes, validation counts and intervals. Keep the original digest fixed before tuning.
+
+PyArrow reads sampled Parquet rows. PyShp and pyproj turn zone bounding boxes into synthetic geographic anchors. Pillow renders synthetic licence pairs and ReportLab creates deterministic PDFs. These are development tools. No server startup is required.
+
+NYC requests and trip times use New York local time converted to UTC. Zero-based file row numbers identify source trips. Trip and party IDs, zone anchors, straight-line GPS and estimated fares are synthetic. The USD final fare uses the base passenger fare as a proxy. The estimate is 95% of that amount. The trip export omits precise coordinates. Trace schedules store planned counts before missing samples, including endpoints. Bengaluru zones A and B, times, trips, alerts and INR payments are entirely synthetic. No currency conversion is applied.
+
 ## Test offline
 
 After setup, run the in-process tests from the capstone directory. No server needs to be running.

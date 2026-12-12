@@ -28,6 +28,7 @@ def main() -> None:
     with tempfile.TemporaryDirectory() as folder:
         work = Path(folder)
         files = ["ci/smoke.py", "backend/pyproject.toml", "backend/uv.lock"]
+        files.append("data/generate.py")
         for directory in ("backend/app", "tests"):
             files.extend(p.relative_to(ROOT) for p in (ROOT / directory).rglob("*.py"))
         for name in files:

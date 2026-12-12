@@ -12,6 +12,7 @@ Use the [task list](../TASKS.md) and [PRD](../PRD.md) to trace each entry. Outco
 | RHC-006 | EV-01, EV-03, SEC-08 | Broken health response, then restored response. Check process exits, build identity and suppression of fixture output. | Passed locally, including an expected failing run | [Replay steps](tasks/RHC-006/README.md) and [captured results](tasks/RHC-006/local-runs.txt) |
 | RHC-006 | EV-03 | Hosted workflow invocation | Untested | [Workflow](../../../.github/workflows/capstone-smoke.yml) |
 | RHC-007 | FR-18, BR-10, SEC-04 | Record validation, four tool allowlists, pending assignment and denial contract | Passed locally | [Contracts and permissions](tasks/RHC-007/README.md) |
+| RHC-008 | FR-11, FR-18, SEC-03 | Seeded public sampling, synthetic exercises and frozen holdouts | Passed locally | [Generation evidence](tasks/RHC-008/README.md) |
 | RHC-022 | FR-09, FR-12, FR-13, SEC-04 | Browser receipts, login, role navigation and protected fare recommendation | Passed locally | [React workflow](tasks/RHC-022/README.md) |
 | RHC-030 | EV-03 | Functional, security and AI promotion gates | Untested | Scheduled in [M6](../TASKS.md#m6--evaluation-and-release-gates) |
 | RHC-031 | EV-02 | Panel issue remediation and verification | Blocked | Awaiting panel pack under PRD Q-01 |

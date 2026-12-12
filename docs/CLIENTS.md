@@ -51,6 +51,7 @@ These remain learner/project assumptions, now approved by the user; they are not
 | A-21 | Preserve the four-day budget. The incident-board operations panel remains a Should. A-22 supersedes the earlier optional priority for licence checks. | Image blurring, privacy tests, traces, audit and metrics remain mandatory. Record deferred scope explicitly. |
 | A-22 | Implement Support, Safety, Driver Compliance and Fraud with permission-filtered shared case context in one backend. This supersedes the earlier two-agent limit. | Demonstrate the GPS handoff, post-routing safety guidance and a working synthetic licence check. Preserve A-18, one shared read-only MCP server, independent approval and the four-day budget. Full A2A and additional fraud scenarios remain open as time permits. |
 | A-23 | Start with one working case and add one tested workflow at a time. Keep every production design topic open for implementation as time permits. | Preserve the four-agent baseline, required evidence and four-day budget. Select feasible extensions by value, dependencies and effort. Report actual coverage at release. |
+| A-24 | Use October 2025 and January, April and July 2026 for v2 development, sampling 10,000 NYC HVFHV trips per month. Reserve 10,000 October 2026 trips for temporal testing. | Keep the 80/20 split chronological. Freeze configuration before testing and exclude October 2026 from tuning and retrieval indexes. Preserve v1. Continue with v1 while downloads are pending. |
 
 The [PRD](PRD.md) records target formats and minimum schemas in §8.1, including README documentation of extensions. Its §4.1 matrix tracks production coverage for each advanced capability. Keep policy search, the five console views and authorised lookups in the planned prototype. A-23 supersedes earlier implementation cutoffs. Required production design coverage still applies.
 
@@ -93,6 +94,7 @@ Approval does not answer these details. Resolve them through explicit decisions 
 | 2026-12-12 | User approved [AGENTS.md](../AGENTS.md) and requested Prompt 5 | Prepared the roadmap and task list for review. |
 | 2026-12-12 | User approved Gate 3 and requested Prompt 6 | Follow the [4–7 day plan](PLANS.md) and [task list](TASKS.md), starting with RHC-001. |
 | 2026-12-12 | User requested LLM-assisted safety detection in RHC-018 | Add advisory checks for implicit danger after routing. Preserve direct S1 escalation without waiting for either model or MCP. Keep human review and read-only MCP permissions. |
+| 2026-12-12 | User approved the five-month temporal split in A-24 | Track RHC-008A separately. Verify the October 2026 HVFHV file before using it. |
 
 ### Open refinements after Gate 1
 
