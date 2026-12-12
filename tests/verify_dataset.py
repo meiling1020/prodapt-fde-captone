@@ -70,3 +70,32 @@ def test_schedules_and_endpoints():
         assert min(indices) == 0 and max(indices) == plan["expected"]-1
         gaps += plan["expected"] - len(indices)
     assert gaps == 20
+
+
+def test_development_privacy_boundary():
+    """Use only the frozen development inputs. No holdout labels are needed."""
+    from io import BytesIO
+    from PIL import Image
+    from app.security.images import protected_png
+    from app.security.privacy import protected_payload
+
+    meta = json.loads((BASE / "manifest.json").read_text())
+    reviewed = {value: "licence-v1" for name, value in meta["hashes"].items()
+                if name.startswith("development/") and name.endswith(".png")}
+    checked = 0
+    for document in rows(DEV, "documents"):
+        source = (DEV / document["file"]).read_bytes()
+        masked = protected_png(source, reviewed=reviewed)
+        with Image.open(BytesIO(masked)) as result:
+            assert not result.info and result.crop((0, 80, 800, 320)).getbbox() is None
+        checked += 1
+    assert checked == 100
+
+    # Exercise both text and nested metadata. Only report the number of leaks.
+    probe = next(rows(DEV, "privacy"))
+    markers = [probe["phone"], probe["saved_place"], *map(str, probe["latlon"])]
+    for sink in ("model_input", "model_output", "embedding", "vector", "telemetry"):
+        payload = protected_payload("fare " + json.dumps(probe),
+                                    {"access_label": "support", "details": probe}, destination=sink)
+        leaks = sum(marker in json.dumps(payload) for marker in markers)
+        assert leaks == 0

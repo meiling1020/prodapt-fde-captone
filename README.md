@@ -185,9 +185,19 @@ The [generator](data/generate.py) defaults to seed `20261212` and refuses to ove
 - **holdout/** contains reserved inputs. **evaluation/** contains answer keys and ground truth for scoring. Keep both out of tuning, runtime imports, search and prompts. Never index the parent directory.
 - **manifest.json** records seed, schema version, source and output hashes, validation counts and intervals. Keep the original digest fixed before tuning.
 
-PyArrow reads sampled Parquet rows. PyShp and pyproj turn zone bounding boxes into synthetic geographic anchors. Pillow renders synthetic licence pairs and ReportLab creates deterministic PDFs. These are development tools. No server startup is required.
+PyArrow reads sampled Parquet rows. PyShp and pyproj turn zone bounding boxes into synthetic geographic anchors. Pillow renders synthetic licence pairs and ReportLab creates deterministic PDFs. Pillow also handles local image protection at runtime. Generation requires no running server.
 
 NYC requests and trip times use New York local time converted to UTC. Zero-based file row numbers identify source trips. Trip and party IDs, zone anchors, straight-line GPS and estimated fares are synthetic. The USD final fare uses the base passenger fare as a proxy. The estimate is 95% of that amount. The trip export omits precise coordinates. Trace schedules store planned counts before missing samples, including endpoints. Bengaluru zones A and B, times, trips, alerts and INR payments are entirely synthetic. No currency conversion is applied.
+
+## Local privacy boundaries
+
+The [privacy helpers](backend/app/security/privacy.py) operate after access checks. A protected trip contains only the existing rider alias, a driver token and approved zone IDs. Unknown areas stop export. Keep saved places, exact points and identity mappings restricted. Token generation requires a stable secret key of at least 32 random bytes supplied by a trusted caller. Separate driver, contact, licence, registration and payment tokens prevent cross-field matches. Tests use temporary keys. No key is needed to run the current demo.
+
+The Support fixture quotes a reviewed fare clause. The local text helper reduces other untrusted text to a single known topic or withholds it. Topic tags confer no permissions. Metadata is rebuilt from approved fields. Telemetry receives a fixed event code. These helpers do not replace direct safety triage.
+
+[Image protection](backend/app/security/images.py) uses a trusted mapping from approved file digests to reviewed synthetic layouts. It strips metadata, obscures the fixed face and plate regions on the vehicle fixture and covers the licence identifier rows on generated documents. Unknown layouts or changed images cannot be exported. Keep originals local for restricted processing and OCR. General image detection and downstream service integration remain open.
+
+See [privacy evidence](docs/evidence/tasks/RHC-009/README.md) for the local checks and limits.
 
 ## Test offline
 

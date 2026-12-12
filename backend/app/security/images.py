@@ -1,0 +1,51 @@
+"""Mask reviewed synthetic PNGs locally before any downstream use."""
+
+from hashlib import sha256
+from io import BytesIO
+from warnings import catch_warnings, simplefilter
+
+from PIL import Image, ImageFilter
+
+from .privacy import PrivacyError
+
+
+def protected_png(raw: bytes, *, reviewed: dict[str, str]) -> bytes:
+    """The restricted processor supplies a reviewed layout and trusted file digest."""
+    # Never infer mask locations from the filename or accept end-user rectangles.
+    if not isinstance(raw, bytes) or len(raw) > 2_000_000:
+        raise PrivacyError()
+    # Bind each reviewed file to its layout. A same-size image may need a
+    # completely different mask, so dimensions alone cannot select the layout.
+    layout = reviewed.get(sha256(raw).hexdigest())
+    if layout not in ("vehicle-v1", "licence-v1"):
+        raise PrivacyError()
+    try:
+        with catch_warnings():
+            simplefilter("error", Image.DecompressionBombWarning)
+            with Image.open(BytesIO(raw), formats=["PNG"]) as source:
+                source.verify()
+        with Image.open(BytesIO(raw), formats=["PNG"]) as source:
+            if (source.mode != "RGB" or source.is_animated
+                    or source.size != (800, 320) or source.getexif().get(274, 1) != 1):
+                raise PrivacyError()
+            # A new canvas drops EXIF, comments, profiles and other hidden metadata.
+            clean = Image.new("RGB", source.size)
+            clean.paste(source)
+    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError,
+            Image.DecompressionBombWarning):
+        raise PrivacyError() from None
+
+    if layout == "licence-v1":
+        # The generated licences have a public header and two restricted text rows.
+        clean.paste("black", (0, 80, 800, 320))
+    else:
+        # Both regions are fixed by the synthetic fixture. Reduce each region
+        # to its blurred mean colour so even large characters lose their shape.
+        for box in ((40, 40, 260, 280), (400, 180, 760, 280)):
+            region = clean.crop(box).filter(ImageFilter.GaussianBlur(24))
+            colour = region.resize((1, 1), Image.Resampling.BOX).getpixel((0, 0))
+            clean.paste(colour, box)
+
+    output = BytesIO()
+    clean.save(output, format="PNG")
+    return output.getvalue()

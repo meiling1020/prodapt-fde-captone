@@ -3,6 +3,8 @@
 from dataclasses import dataclass
 from decimal import Decimal
 
+from ..security.privacy import FARE_SUMMARY, protected_text
+
 
 @dataclass(frozen=True)
 class Route:
@@ -98,6 +100,6 @@ def analyse_dispute(case_id: str, evidence: FareEvidence | None) -> dict:
         "recommendation": "refund" if amount else "no_refund",
         "amount": f"{amount:.2f}", "currency": "INR", "explanation": explanation,
         "evidence": [evidence.trip_id, evidence.policy],
-        "policy_summary": "Cover verified detour overcharges after prior corrections, up to the refundable balance.",
+        "policy_summary": protected_text(FARE_SUMMARY, clause=True),
         "next_step": "Submit for independent refund approval" if amount else "No further refund due",
     }

@@ -26,6 +26,8 @@ For each ticket, update EV-01 with its requirement IDs, changed files, replay st
 
 **RHC-008 checkpoint · 12 December 2026.** Approximately six minutes (0.1 h) including dependency installation and two full runs. [Seven dataset checks, 90 regression tests and local smoke passed](evidence/tasks/RHC-008/README.md). The 99,559-record v1 sample is frozen. Remaining baseline is 33.5 hours plus two provisional panel hours. Capacity remains unconfirmed. At eight hours a day reserve five more working days and keep the Day 4 review. Next is RHC-009 for privacy controls.
 
+**RHC-009 checkpoint · 12 December 2026.** Approximately three minutes (0.05 h) for implementation and local verification. [19 privacy tests, four dataset checks, 109 regression tests and local smoke passed](evidence/tasks/RHC-009/README.md). The regression total includes the privacy tests. Remaining baseline is 32.5 hours plus two provisional panel hours. Capacity remains unconfirmed. At eight hours per day reserve five working days and keep the Day 4 review. RHC-008A remains separately pending. Next is RHC-010 using frozen v1.
+
 ## M0 · First protected case
 
 | Ticket | Block | Hours | After | PRD references | Objective and likely files | Acceptance test and evidence | Status |
@@ -74,7 +76,7 @@ These follow-ups remain open within the existing ticket sequence. Record regress
 | RHC-007 | B | 1 | 002 | FR-18 BR-10 SEC-04 | Define trip, case and action contracts and four agent tool allowlists. `models.py`, `security/scopes.py`, `tests/test_contracts.py` | Validate §8.1 types, UTC, money and labels. Reject cross-case reads and keep evaluation labels inaccessible. Define [denial events](#b-missing-access-denial-audits) and [pending safety assignment](#c-s1-delivery-depends-on-one-reviewer). | [Done locally](evidence/tasks/RHC-007/README.md) |
 | RHC-008 | B | 1.5 | 007 | FR-11 FR-18 SEC-03 | Build seeded public-data sampler and synthetic generator. Freeze holdouts before tuning. `data/generate.py`, `tests/test_data.py` | Same seed reproduces counts, provenance and labels. Check §8 targets, five incidents and trace intervals. Flag unavailable sources. | [Done locally](evidence/tasks/RHC-008/README.md) |
 | RHC-008A | On receipt | TBD | 008 | FR-11 FR-18 SEC-03 | Apply [A-24](CLIENTS.md) in a separate v2 dataset. Use 10,000 trips each from Oct 2025, Jan, Apr and Jul 2026 for development and 10,000 Oct 2026 trips for testing. | Verify source months, separate IDs by month, freeze before temporal testing, prevent holdout leakage and preserve frozen v1. Continue RHC-009 and RHC-010 on v1. | Pending downloads |
-| RHC-009 | B | 1 | 007 | SEC-01 SEC-02 SEC-03 SEC-06 | Protect originals, blur faces and plates locally and sanitise tool text and outbound metadata. `security/privacy.py`, `tests/test_privacy.py` | Inspect masked synthetic image regions and assert seeded values absent from protected outputs. Reject unsafe transformations. | Todo |
+| RHC-009 | B | 1 | 007 | SEC-01 SEC-02 SEC-03 SEC-06 | Protect originals, blur faces and plates locally and sanitise tool text and outbound metadata. `security/privacy.py`, `tests/test_privacy.py` | Inspect masked synthetic image regions and assert seeded values absent from protected outputs. Reject unsafe transformations. | [Done locally](evidence/tasks/RHC-009/README.md) |
 
 ## M2 · Ingestion and incident correlation
 
