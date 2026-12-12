@@ -22,6 +22,8 @@ For each ticket, update EV-01 with its requirement IDs, changed files, replay st
 
 **RHC-022 checkpoint · 12 December 2026.** About nine minutes elapsed including dependency setup, local approvals and browser checks. [The UI build, Chrome scenario, 39 backend tests and smoke check passed locally](evidence/tasks/RHC-022/README.md). Hosted CI is untested. Block A is complete locally. The remaining baseline is 36 hours plus the provisional two-hour panel allowance. At eight hours per day, plan for five more working days and retain the Day 4 checkpoint. Daily capacity remains unconfirmed. Next is RHC-007 for data contracts and tool permissions.
 
+**RHC-007 checkpoint · 12 December 2026.** Approximately three minutes (0.05 h) for local implementation and checks. [46 focused tests, 86 backend tests and the smoke drill passed](evidence/tasks/RHC-007/README.md). Remaining baseline is 35 hours plus two provisional panel hours. Daily capacity remains unconfirmed. At eight hours per day, reserve five more working days and retain the Day 4 review. Next is RHC-008 for reproducible samples and holdouts.
+
 ## M0 · First protected case
 
 | Ticket | Block | Hours | After | PRD references | Objective and likely files | Acceptance test and evidence | Status |
@@ -49,7 +51,7 @@ These follow-ups remain open within the existing ticket sequence. Record regress
 
 #### B. Missing access denial audits
 
-**RHC-007** · Define a denial event that works without a case ID. The [current event](../backend/app/models.py) requires one. Capture UTC time, opaque actor ID when known, action, resource type, permitted reference and reason code. Exclude credentials, session tokens, raw questions and locations.
+**RHC-007** · [Defined a denial event](../backend/app/contracts.py) that works without a case ID. The [current event](../backend/app/models.py) requires one. Capture UTC time, opaque actor ID when known, action, resource type, permitted reference and reason code. Exclude credentials, session tokens, raw questions and locations.
 
 **RHC-026** · Use one audit service for permission, assignment and revoked-session denials. The review observed HTTP 403 with no new audit event for Support reading the safety queue. Code inspection also found no denial recording in [session and assignment checks](../backend/app/security/access.py). Preserve the existing home-address refusal and avoid duplicate events.
 
@@ -57,7 +59,7 @@ These follow-ups remain open within the existing ticket sequence. Record regress
 
 #### C. S1 delivery depends on one reviewer
 
-**RHC-007** · Allow restricted cases to await assignment without granting general access. [Current intake](../backend/app/services/intake.py) requires ADM-01 to hold the safety grant before a report can be saved.
+**RHC-007** · [The case contract](../backend/app/contracts.py) allows restricted cases to await assignment without granting general access. [Current intake](../backend/app/services/intake.py) requires ADM-01 to hold the safety grant before a report can be saved.
 
 **RHC-010** · Persist the restricted S1 case, deadline, queue receipt and audit atomically even if no reviewer is available. Alert operations and leave assignment pending. Update the [existing failure test](../tests/test_reports.py) to distinguish reviewer absence from storage failure. A failed write must still roll back without a receipt.
 
@@ -67,7 +69,7 @@ These follow-ups remain open within the existing ticket sequence. Record regress
 
 | Ticket | Block | Hours | After | PRD references | Objective and likely files | Acceptance test and evidence | Status |
 | --- | --- | ---: | --- | --- | --- | --- | --- |
-| RHC-007 | B | 1 | 002 | FR-18 BR-10 SEC-04 | Define trip, case and action contracts and four agent tool allowlists. `models.py`, `security/scopes.py`, `tests/test_contracts.py` | Validate §8.1 types, UTC, money and labels. Reject cross-case reads and keep evaluation labels inaccessible. Define [denial events](#b-missing-access-denial-audits) and [pending safety assignment](#c-s1-delivery-depends-on-one-reviewer). | Todo |
+| RHC-007 | B | 1 | 002 | FR-18 BR-10 SEC-04 | Define trip, case and action contracts and four agent tool allowlists. `models.py`, `security/scopes.py`, `tests/test_contracts.py` | Validate §8.1 types, UTC, money and labels. Reject cross-case reads and keep evaluation labels inaccessible. Define [denial events](#b-missing-access-denial-audits) and [pending safety assignment](#c-s1-delivery-depends-on-one-reviewer). | [Done locally](evidence/tasks/RHC-007/README.md) |
 | RHC-008 | B | 1.5 | 007 | FR-11 FR-18 SEC-03 | Build seeded public-data sampler and synthetic generator. Freeze holdouts before tuning. `data/generate.py`, `tests/test_data.py` | Same seed reproduces counts, provenance and labels. Check §8 targets, five incidents and trace intervals. Flag unavailable sources. | Todo |
 | RHC-009 | B | 1 | 007 | SEC-01 SEC-02 SEC-03 SEC-06 | Protect originals, blur faces and plates locally and sanitise tool text and outbound metadata. `security/privacy.py`, `tests/test_privacy.py` | Inspect masked synthetic image regions and assert seeded values absent from protected outputs. Reject unsafe transformations. | Todo |
 

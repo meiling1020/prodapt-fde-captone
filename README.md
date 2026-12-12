@@ -145,6 +145,21 @@ For the privacy check, use the same session and header with `POST /chat`.
 
 Expect HTTP 403 and a restricted-location denial event without the question text. Only the fixed “Analyse dispute” command and its US spelling are supported in this increment. Other questions are denied by default.
 
+## Data contracts and agent permissions
+
+The [RHC-007 contracts](backend/app/contracts.py) validate internal records before ingestion. The existing Rider form shares the case type. These contracts add no public endpoint or database migration.
+
+| Record | Rules and extensions to PRD §8.1 |
+| --- | --- |
+| Trip | Supply pseudonymous party IDs, currency, provenance and evidence version. Use offset-aware timestamps and decimal strings for money. Times normalise to UTC. Monetary amounts retain their currency and allow up to two decimal places. Normal exports omit precise coordinate pairs. |
+| Case | Use the routed type and access label. Keep the original description restricted. Include assignment, evidence version and an optional policy version. A missing trip needs follow-up. Safety cases can await severity review or assignment. An unassigned case grants no tool access. Live intake still requires a reviewer until RHC-010. |
+| Action | Link a UUID to a case and include impact, policy clause and version. Refunds require positive money and currency. A temporary suspension uses `deactivate_driver`. Approved and subsequent successful states require a different approver. Only the production disclosure contract requires a legal reference. Validation cannot approve or execute an action. |
+| Denial | Record UTC time, action, resource type and reason code. Omit unknown actors and unauthorised references. An optional opaque resource UUID allows a denial without a case. RHC-026 will connect this contract to audit storage. |
+
+Use `validate_links` on a complete record set to check unique IDs and trip and case references. Keep evaluation answers in separate offline fixtures. Unknown fields are rejected. Keep raw inputs and detailed validation errors out of logs.
+
+The [read permissions](backend/app/security/scopes.py) check the current account, assignment, specialist, task, case, evidence version and related resource. The backend supplies these bindings. Support can use fare, route, trip, payment and policy tools. Fraud receives only a delegated GPS investigation. Safety reviews restricted cases. Driver Compliance reads bound driver profiles and protected licence findings. [The role map](docs/USER_JOURNEYS_AND_DATA.md#use-case-guide) shows the planned MCP calls. Direct safety escalation stays independent of those tools.
+
 ## Test offline
 
 After setup, run the in-process tests from the capstone directory. No server needs to be running.

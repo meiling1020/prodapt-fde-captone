@@ -5,7 +5,7 @@
 ## Scope and decisions
 
 - Read the [approved PRD](docs/PRD.md), [architecture and ADRs](docs/ARCHITECTURES.md) and [decision log](docs/CLIENTS.md). Use the [user journeys](docs/USER_JOURNEYS_AND_DATA.md) for synthetic acceptance examples and the [assignment](AI-Powered_Ride-Hailing_Trust_Safety_and_Support_Copilot.pdf) for assessment requirements.
-- Work on the requested task only. Follow the [prompt sequence](docs/PROMPTS.md) one phase at a time. Preserve unrelated work and training materials. Do not commit, push, deploy or send external messages without user authorisation.
+- Work on the requested task only. Follow the [prompt sequence](docs/PROMPTS.md) one phase at a time. Preserve unrelated work and training materials. Before starting each next task, review, stage and commit the completed task and its evidence locally. Keep unrelated changes out of the commit. Do not push, deploy or send external messages without user authorisation.
 - Within the approved 4–7 day plan, start with one cited fare dispute and direct safety routing. Add one tested workflow at a time. Reserve time for mandatory evidence and recovery. Keep PostgreSQL and distributed scaling in the production design. Canary rollout is low priority. The bad-release drill remains mandatory.
 
 ## Planned layout and tooling

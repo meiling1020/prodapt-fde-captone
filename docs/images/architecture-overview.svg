@@ -1,0 +1,110 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="1550" viewBox="0 0 1440 1550" role="img" aria-labelledby="title desc">
+<title id="title">RideDesk architecture from intake to human decisions</title>
+<desc id="desc">React connects to one FastAPI process with SQLite. Every report goes through direct safety rules. Four agents use protected evidence and read-only tools. Search and model fallback operate independently. Separate human approval gates simulated actions. Production isolates safety failover from regional event processing.</desc>
+<rect width="1440" height="1550" fill="#f4f7fb"/><g font-family="Arial,sans-serif">
+<text x="30" y="54" font-size="42" fill="#132b45" font-weight="700">RideDesk architecture</text>
+<text x="1064" y="49" font-size="21" fill="#546980" font-weight="700">APPROVED DESIGN   /   LOCAL</text>
+<rect x="30" y="82" width="390" height="125" rx="14" fill="white"/>
+<text x="49" y="116" font-size="24" fill="#18559b" font-weight="700">React console</text>
+<text x="49" y="148" font-size="21" fill="#34485f" font-weight="400">Simulated Rider report or</text>
+<text x="49" y="175" font-size="21" fill="#34485f" font-weight="400">signed-in workspace</text>
+<path d="M435 143h48m-10 -9 10 9-10 9" stroke="#546980" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="426" y="121" font-size="17" fill="#546980" font-weight="700">HTTPS</text>
+<rect x="500" y="82" width="910" height="125" rx="14" fill="white"/>
+<text x="519" y="116" font-size="24" fill="#18559b" font-weight="700">One FastAPI application</text>
+<text x="519" y="148" font-size="21" fill="#34485f" font-weight="400">Validate input and enforce identity, ownership and current permissions.</text>
+<text x="519" y="175" font-size="21" fill="#34485f" font-weight="400">Route reports, case reviews and approval requests to separate handlers.</text>
+<text x="30" y="254" font-size="26" fill="#aa352c" font-weight="700">01   Every report goes through safety rules first</text>
+<rect x="30" y="280" width="400" height="176" rx="14" fill="#ffede9"/>
+<text x="49" y="314" font-size="24" fill="#aa352c" font-weight="700">Direct triage</text>
+<text x="49" y="346" font-size="21" fill="#34485f" font-weight="400">Check for danger immediately,</text>
+<text x="49" y="373" font-size="21" fill="#34485f" font-weight="400">even without a trip, model,</text>
+<text x="49" y="400" font-size="21" fill="#34485f" font-weight="400">MCP connection or search.</text>
+<path d="M430 368H465V320H482 M465 368V416H482" stroke="#546980" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M480 320h22m-10 -9 10 9-10 9" stroke="#aa352c" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M480 416h22m-10 -9 10 9-10 9" stroke="#18559b" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="513" y="280" width="897" height="80" rx="14" fill="#ffede9"/>
+<text x="533" y="312" font-size="23" fill="#aa352c" font-weight="700">Safety report  →  Restricted human queue</text>
+<text x="533" y="342" font-size="21" fill="#34485f" font-weight="400">S1 receipt within 60 seconds of validation. Track acknowledgement separately.</text>
+<rect x="513" y="376" width="897" height="80" rx="14" fill="#e4efff"/>
+<text x="533" y="408" font-size="23" fill="#18559b" font-weight="700">Ordinary report  →  Support case</text>
+<text x="533" y="438" font-size="21" fill="#34485f" font-weight="400">After commit, Safety can flag implicit danger for review without MCP.</text>
+<rect x="30" y="477" width="1380" height="114" rx="14" fill="#132b45"/>
+<text x="50" y="512" font-size="24" fill="white" font-weight="700">Shared local storage   /   SQLite + SQLAlchemy</text>
+<text x="50" y="545" font-size="21" fill="white" font-weight="400">Commit receipts, cases, approvals and audit events. Process routine events in small, replayable batches.</text>
+<text x="50" y="573" font-size="21" fill="white" font-weight="400">Keep originals restricted. Blur faces and plates, replace identifiers, remove saved places and coarsen locations.</text>
+<text x="30" y="638" font-size="26" fill="#18559b" font-weight="700">02   An authorised case review selects the relevant specialist</text>
+<rect x="30" y="662" width="316" height="126" rx="14" fill="#e4efff"/>
+<text x="49" y="696" font-size="24" fill="#18559b" font-weight="700">Support</text>
+<text x="49" y="728" font-size="21" fill="#34485f" font-weight="400">Explain fare disputes</text>
+<text x="49" y="755" font-size="21" fill="#34485f" font-weight="400">and cite policy.</text>
+<path d="M355 722h48m-10 -9 10 9-10 9" stroke="#18559b" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="359" y="701" font-size="18" fill="#18559b" font-weight="700">GPS</text>
+<rect x="416" y="662" width="291" height="126" rx="14" fill="#e4efff"/>
+<text x="435" y="696" font-size="24" fill="#18559b" font-weight="700">Fraud</text>
+<text x="435" y="728" font-size="21" fill="#34485f" font-weight="400">Return GPS reliability</text>
+<text x="435" y="755" font-size="21" fill="#34485f" font-weight="400">to Support.</text>
+<rect x="726" y="662" width="309" height="126" rx="14" fill="#ffede9"/>
+<text x="745" y="696" font-size="24" fill="#aa352c" font-weight="700">Safety</text>
+<text x="745" y="728" font-size="21" fill="#34485f" font-weight="400">Explain urgency and</text>
+<text x="745" y="755" font-size="21" fill="#34485f" font-weight="400">the next 15 minutes.</text>
+<rect x="1054" y="662" width="356" height="126" rx="14" fill="#eee9fa"/>
+<text x="1073" y="696" font-size="24" fill="#614399" font-weight="700">Driver Compliance</text>
+<text x="1073" y="728" font-size="21" fill="#34485f" font-weight="400">Compare protected OCR</text>
+<text x="1073" y="755" font-size="21" fill="#34485f" font-weight="400">from both licences.</text>
+<path d="M188 788v23" stroke="#546980" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M561 788v23" stroke="#546980" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M880 788v23" stroke="#546980" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1232 788v23" stroke="#546980" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="30" y="811" width="1380" height="82" rx="14" fill="#d9f1ec"/>
+<text x="50" y="844" font-size="24" fill="#08695f" font-weight="700">Shared read-only MCP server</text>
+<text x="50" y="875" font-size="21" fill="#34485f" font-weight="400">Check user and agent permissions, case binding and evidence version before each lookup. Tools cannot approve or write.</text>
+<path d="M225 893v26m-9 -9 9 9 9-9" stroke="#08695f" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="30" y="930" width="425" height="151" rx="14" fill="white"/>
+<text x="49" y="964" font-size="24" fill="#08695f" font-weight="700">Evidence and policy search</text>
+<text x="49" y="996" font-size="21" fill="#34485f" font-weight="400">Filter permitted records first.</text>
+<text x="49" y="1023" font-size="21" fill="#34485f" font-weight="400">ChromaDB + BM25 → RRF</text>
+<text x="49" y="1050" font-size="21" fill="#34485f" font-weight="400">Vector outage → BM25 alone</text>
+<path d="M465 1005h36m-10 -9 10 9-10 9" stroke="#546980" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="512" y="930" width="415" height="151" rx="14" fill="white"/>
+<text x="531" y="964" font-size="24" fill="#08695f" font-weight="700">Protected model input</text>
+<text x="531" y="996" font-size="21" fill="#34485f" font-weight="400">OpenAI → local SLM on outage</text>
+<text x="531" y="1023" font-size="21" fill="#34485f" font-weight="400">Both unavailable → rules only</text>
+<text x="531" y="1050" font-size="21" fill="#34485f" font-weight="400">Access denial stops the request.</text>
+<path d="M937 1005h36m-10 -9 10 9-10 9" stroke="#546980" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="984" y="930" width="426" height="151" rx="14" fill="white"/>
+<text x="1003" y="964" font-size="24" fill="#08695f" font-weight="700">Return to the console</text>
+<text x="1003" y="996" font-size="21" fill="#34485f" font-weight="400">Recheck access and citations.</text>
+<text x="1003" y="1023" font-size="21" fill="#34485f" font-weight="400">Show findings and uncertainty.</text>
+<text x="1003" y="1050" font-size="21" fill="#34485f" font-weight="400">Flag evidence gaps for review.</text>
+<text x="30" y="1129" font-size="26" fill="#614399" font-weight="700">03   Refunds and temporary suspensions require a separate decision</text>
+<rect x="30" y="1153" width="425" height="121" rx="14" fill="#eee9fa"/>
+<text x="49" y="1187" font-size="24" fill="#614399" font-weight="700">Human proposal</text>
+<text x="49" y="1219" font-size="21" fill="#34485f" font-weight="400">Attach evidence, impact and</text>
+<text x="49" y="1246" font-size="21" fill="#34485f" font-weight="400">the relevant policy clause.</text>
+<path d="M465 1214h36m-10 -9 10 9-10 9" stroke="#546980" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="512" y="1153" width="415" height="121" rx="14" fill="#eee9fa"/>
+<text x="531" y="1187" font-size="24" fill="#614399" font-weight="700">Independent review</text>
+<text x="531" y="1219" font-size="21" fill="#34485f" font-weight="400">A different authorised person</text>
+<text x="531" y="1246" font-size="21" fill="#34485f" font-weight="400">approves or rejects the request.</text>
+<path d="M937 1214h36m-10 -9 10 9-10 9" stroke="#546980" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="984" y="1153" width="426" height="121" rx="14" fill="#eee9fa"/>
+<text x="1003" y="1187" font-size="24" fill="#614399" font-weight="700">Only after approval</text>
+<text x="1003" y="1219" font-size="21" fill="#34485f" font-weight="400">Recheck grants and version.</text>
+<text x="1003" y="1246" font-size="21" fill="#34485f" font-weight="400">Simulate once, verify and audit.</text>
+<rect x="30" y="1304" width="1380" height="220" rx="14" fill="#132b45"/>
+<text x="51" y="1344" font-size="29" fill="white" font-weight="700">Production target</text>
+<text x="324" y="1343" font-size="22" fill="#c4d8ed" font-weight="400">Regional services with separate capacity for urgent reports</text>
+<text x="51" y="1393" font-size="23" fill="#8be5ce" font-weight="700">Safety</text>
+<text x="51" y="1428" font-size="21" fill="white" font-weight="400">Direct regional rules → restricted</text>
+<text x="51" y="1456" font-size="21" fill="white" font-weight="400">replicated PostgreSQL queue</text>
+<text x="51" y="1484" font-size="21" fill="white" font-weight="400">with independent failover.</text>
+<text x="511" y="1393" font-size="23" fill="#8be5ce" font-weight="700">Operational events</text>
+<text x="511" y="1428" font-size="21" fill="white" font-weight="400">Partition by trip → workers →</text>
+<text x="511" y="1456" font-size="21" fill="white" font-weight="400">zone and city summaries →</text>
+<text x="511" y="1484" font-size="21" fill="white" font-weight="400">PostgreSQL cases and outbox.</text>
+<text x="972" y="1393" font-size="23" fill="#8be5ce" font-weight="700">Console and decisions</text>
+<text x="972" y="1428" font-size="21" fill="white" font-weight="400">Regional indexes and MCP tools,</text>
+<text x="972" y="1456" font-size="21" fill="white" font-weight="400">controlled model access and</text>
+<text x="972" y="1484" font-size="21" fill="white" font-weight="400">audited action services.</text>
+</g></svg>

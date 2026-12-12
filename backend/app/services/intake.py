@@ -1,7 +1,6 @@
 """Validate demo reports and store the case, restricted original and audit together."""
 
 from datetime import datetime, timezone
-from typing import Literal
 from uuid import NAMESPACE_URL, uuid4, uuid5
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StrictBool
@@ -9,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.orm import Session
 
+from ..contracts import CaseType
 from ..models import Account, AuditEvent, Case, ReportOriginal, Role
 from ..security.access import permissions
 from ..security.privacy import rider_alias
@@ -28,7 +28,7 @@ class RiderReport(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     rider_id: str = Field(pattern=r"^R-[A-Za-z0-9_-]{1,48}$")
     trip_id: str | None = Field(default=None, pattern=r"^T-[A-Za-z0-9_-]{1,48}$")
-    type: Literal["fare_dispute", "route", "lost_item", "payment", "safety"]
+    type: CaseType
     description: str = Field(min_length=1, max_length=2000, repr=False)
     reported_at: AwareDatetime
     safety_indicators: SafetyIndicators = Field(default_factory=SafetyIndicators)
