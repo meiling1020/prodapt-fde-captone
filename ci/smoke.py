@@ -14,6 +14,7 @@ def main() -> int:
     version = tomllib.loads(manifest.read_text())["project"]["version"]
     inputs = [manifest, ROOT / "backend/uv.lock", Path(__file__).resolve()]
     inputs.append(ROOT / "scripts/generate_data.py")
+    inputs.append(ROOT / "scripts/enrich_data.py")
     for directory in ("backend/app", "tests"):
         inputs.extend(sorted((ROOT / directory).rglob("*.py")))
 

@@ -18,6 +18,7 @@ FROZEN = {
     "v1": "476fb266048cf83a9e669b140a983cb5039e9c7906498dbc7b37a4b254ec639f",
     "v2": "c753d25ccd99dea05ee192d95391da4a05c438720bb269e9a4bd571dd4412e7d",
     "v3": "0c8354604aa20c436742160ac63fa5ab24c93109e43ef9b01879d9a948b0775e",
+    "v4": "acf487b25c61159804661ac35d7bccc395d2b130f2bf5a95ac5f93adb4ca9444",
 }
 
 
@@ -55,11 +56,13 @@ def test_frozen_files_and_record_budget(version):
             for record in rows(folder, file.stem):
                 # Support records carry an empty severity field from CaseRecord.
                 unexpected = {"gt_decision", "cause", "issue", "answerable"} & record.keys()
+                if version == "v4":
+                    unexpected |= {"scenario", "justified", "anomaly", "gt_amount"} & record.keys()
                 has_severity = record.get("severity") is not None
                 assert not unexpected and not has_severity
                 counts[file.stem] += 1
     assert counts == meta["counts"]
-    assert counts.total() == meta["total"] == {"v1": 99559, "v2": 109495, "v3": 109258}[version]
+    assert counts.total() == meta["total"] == {"v1": 99559, "v2": 109495, "v3": 109258, "v4": 112901}[version]
     assert counts["zones"] == 265 and counts["documents"] == 200 and counts["policies"] == 20
     assert counts["trips"] == (40003 if version == "v1" else 50003) and counts["tickets"] == 20000 and counts["safety"] == 300
     for folder in (dev, held):
@@ -139,7 +142,7 @@ def test_v1_development_privacy_boundary():
         assert leaks == 0
 
 
-@pytest.mark.parametrize("version", ["v2", "v3"])
+@pytest.mark.parametrize("version", ["v2", "v3", "v4"])
 def test_months_and_identity_isolation(version):
     seen = {field: set() for field in ("trip_id", "rider_id", "driver_id", "provenance")}
     for split, months in MONTHS.items():
@@ -193,8 +196,109 @@ def test_v3_exported_monthly_quotas():
 
 
 def test_cross_version_isolation():
-    # This check intentionally needs all three versions. Single-version runs
+    # This check intentionally needs the original three versions. Single-version runs
     # select only the applicable tests with pytest -k v1, -k v2 or -k v3.
     assert manifest("v3")["sources"] == manifest("v2")["sources"]
     old_test = {r["provenance"] for v in ("v1", "v2") for r in rows(ROOT / v / "holdout", "trips")}
     assert old_test.isdisjoint(r["provenance"] for r in rows(ROOT / "v3/development", "trips"))
+
+
+def test_v4_replay_and_lineage(tmp_path):
+    from scripts.enrich_data import enrich
+
+    meta = manifest("v4")
+    parent = manifest("v3")
+    assert meta["parent_sha256"] == FROZEN["v3"]
+    for key in ("sampling", "sources", "temporal_split", "stratification"):
+        assert meta[key] == parent[key]
+    for split in MONTHS:
+        key = split + "/trips.jsonl"
+        assert meta["hashes"][key] == parent["hashes"][key]
+    replay = tmp_path / "replay"
+    assert enrich(replay) == meta
+    assert digest(replay / "manifest.json") == FROZEN["v4"]
+
+
+def reconstruct(trip, plan, samples, fare, events):
+    """Read only runtime evidence. Measure each leg independently of the simulation."""
+    from pyproj import Geod
+
+    earth = Geod(ellps="WGS84")
+    samples.sort(key=lambda p: p["occurred_at"])
+    times = [datetime.fromisoformat(p["occurred_at"]) for p in samples]
+    assert times[0] == datetime.fromisoformat(trip["pickup_time"])
+    assert times[-1] == datetime.fromisoformat(trip["dropoff_time"])
+    duration = (times[-1]-times[0]).total_seconds()
+    step = plan["interval_seconds"]
+    assert plan["expected"] == 1 + (duration+step-1)//step
+    assert all((t-times[0]).total_seconds() == min(duration, p["sequence"]*step)
+               for t, p in zip(times, samples))
+    gaps = [(b-a).total_seconds() for a, b in zip(times, times[1:])]
+    assert min(gaps) > 0
+    legs = [earth.inv(a["lon"], a["lat"], b["lon"], b["lat"])[2]
+            for a, b in zip(samples, samples[1:])]
+    jump = any(m/s > 100 for m, s in zip(legs, gaps))
+    missing = len(samples) < .8*plan["expected"] or max(gaps) > 60
+    delay = duration-plan["planned_seconds"] > max(300, .3*plan["planned_seconds"])
+    settled = [e for e in events if e["status"] == "settled"]
+    assert all(e["currency"] == fare["currency"] == trip["currency"] == "USD" for e in events)
+    assert len({e["event_id"] for e in events}) == len(events)
+    assert len({e["obligation"] for e in events}) == 1
+    assert all(datetime.fromisoformat(e["occurred_at"]) >= times[-1] for e in events)
+    fixed, rate = fare["fixed_cents"], fare["cents_per_100m"]
+    assert fixed >= 0 and rate > 0
+    assert fixed + rate*fare["billed_units"] == Decimal(trip["final_fare"])*100
+    if jump or missing or delay or not settled:
+        return "needs_review", None
+    payment, = settled
+    paid = int(Decimal(payment["amount"])*100)
+    assert paid == fixed+rate*fare["billed_units"]
+    actual = round(sum(legs))
+    assert (actual+50)//100 == fare["billed_units"]
+    expected = plan.get("verified_change", {}).get("distance_metres", plan["planned_metres"])
+    allowed = expected if actual-expected > max(1000, .2*expected) else actual
+    credits = sum(int(Decimal(e["amount"])*100) for e in events if e["status"] == "correction")
+    due = fixed + rate*((allowed+50)//100)
+    cents = min(payment["refundable_cents"], max(0, paid-due-credits))
+    return ("refund", f"{cents/100:.2f}") if cents else ("no_refund", None)
+
+
+@pytest.mark.parametrize("split", MONTHS)
+def test_v4_evidence(split):
+    from app.contracts import CaseRecord
+
+    base = ROOT / "v4"
+    folder = base / split
+    cases = [CaseRecord.model_validate(r) for r in rows(folder, "disputes")]
+    ids = {c.trip_id for c in cases}
+    assert len(ids) == len(cases) == (10 if split == "development" else 50)
+    assert ids.isdisjoint(s["trip_id"] for s in rows(folder, "safety"))
+    if split == "holdout":
+        assert ids == {c["trip_id"] for c in rows(ROOT / "v3/holdout", "disputes")}
+    linked = {}
+    for name in ("trips", "traces", "points", "payments", "fares"):
+        linked[name] = defaultdict(list)
+        for r in rows(folder, name):
+            if r["trip_id"] in ids:
+                linked[name][r["trip_id"]].append(r)
+        assert set(linked[name]) == ids
+    policies = list(rows(base / "development", "policies"))
+    predictions = {}
+    for case in cases:
+        ref = case.trip_id
+        trip, = linked["trips"][ref]
+        plan, = linked["traces"][ref]
+        fare, = linked["fares"][ref]
+        assert case.evidence_version == trip["evidence_version"]
+        assert case.access_label == "support"
+        assert [p["policy_id"] for p in policies if p["city"] == fare["city"] == "NYC"
+                and p["category"] == "fare" and p["effective_from"] <= trip["pickup_time"]
+                < p["effective_to"]] == [fare["policy_id"]]
+        predictions[case.case_id] = reconstruct(trip, plan, linked["points"][ref],
+                                               fare, linked["payments"][ref])
+    # Open the answer key only after every prediction is fixed.
+    key = "disputes" if split == "holdout" else "development_disputes"
+    labels = list(rows(base / "evaluation", key))
+    assert len(predictions) == len(labels) == len(cases)
+    assert len({a["scenario"] for a in labels}) == 10
+    assert predictions == {a["case_id"]: (a["gt_decision"], a["amount"]) for a in labels}

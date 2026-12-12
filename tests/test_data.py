@@ -141,3 +141,53 @@ def test_joint_strata_and_boundary_values(tmp_path):
     assert Counter(t.trip_miles for t in trips) == {1.9: 7, 2: 2, 8: 1}
     assert draw(42) == (trips, stats)
     assert draw(43)[0] != trips
+
+
+def test_enrichment_never_overwrites_or_writes_inside_frozen_data(tmp_path):
+    from scripts.enrich_data import ROOT, enrich
+
+    with pytest.raises(DatasetError, match="destination"):
+        enrich(tmp_path)
+    for version in ("v1", "v2", "v3", "v4"):
+        with pytest.raises(DatasetError, match="destination"):
+            enrich(ROOT / version / "nested")
+
+
+def test_enrichment_policy_boundary_and_ambiguity():
+    from scripts.enrich_data import policy_for
+
+    old = dict(city="NYC", category="fare", policy_id="old",
+               effective_from="2025-01-01T00:00:00Z", effective_to="2026-01-01T00:00:00Z")
+    new = dict(old, policy_id="new", effective_from=old["effective_to"],
+               effective_to="2027-01-01T00:00:00Z")
+    instant = "2025-12-31T19:00:00-05:00"
+    assert policy_for([old, new], instant) == "new"
+    for policies in ([old], [new, new], [dict(new, city="Bengaluru")], [dict(new, category="payment")]):
+        with pytest.raises(DatasetError, match="policy"):
+            policy_for(policies, instant)
+
+
+def test_enrichment_return_trip_and_missing_samples():
+    from scripts.enrich_data import route
+
+    trip = dict(trip_id="T-1", pickup_zone="1", dropoff_zone="1",
+                pickup_time="2026-01-01T12:00:00Z", dropoff_time="2026-01-01T12:10:00Z")
+    anchors = {"1": (40.7, -74.0)}
+    plan, points, metres = route(trip, anchors, "gap", 4)
+    assert plan["planned_metres"] == metres == 1000
+    assert plan["expected"] == 151 and len(points) == 136
+    assert points[0]["lat"] == points[-1]["lat"]
+    assert len({p["lat"] for p in points}) + len({p["lon"] for p in points}) > 2
+    assert points[1]["sequence"] > points[2]["sequence"]
+
+
+def test_enrichment_corrections_and_pending_settlement():
+    from scripts.enrich_data import bill
+
+    trip = dict(trip_id="T-1", dropoff_time="2026-01-01T12:00:00Z", final_fare="20.00")
+    for scenario, expected in (("corrected", "1.00"), ("capped", "1.00"), ("pending", None)):
+        fare, ledger, label = bill(trip, scenario, 5000, 7000, "policy")
+        assert label["amount"] == expected
+        assert not any({"scenario", "justified", "gt_decision"} & r.keys() for r in [fare, *ledger])
+        if scenario == "pending":
+            assert ledger[0]["refundable_cents"] == 0 and label["gt_decision"] == "needs_review"

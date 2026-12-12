@@ -222,15 +222,34 @@ PYTHONPATH=backend backend/.venv/bin/python scripts/generate_data.py --version v
 
 See [v3 evidence and verification](docs/evidence/tasks/RHC-008B/README.md) for the monthly results. The default command still produces v1.
 
+### Evidence-linked disputes (v4)
+
+With verified v3 and the same taxi zone files present, run this once from the capstone directory. The [enrichment script](scripts/enrich_data.py) refuses an existing destination. If v4 already exists, use the verifier below.
+
+```sh
+PYTHONPATH=backend backend/.venv/bin/python -m scripts.enrich_data
+```
+
+Keep `data/generated/v4/` local. Import only `development/` during development. Reserve `holdout/` for offline tests and keep `evaluation/` out of application inputs, retrieval and model prompts. The 10 development and 50 test disputes link by trip ID within their split. The policy library in development is shared. See [verification results](docs/evidence/tasks/RHC-008C/README.md).
+
+| JSONL file | Evidence available to an authorised processor |
+| --- | --- |
+| `disputes` and `trips` | Case ID, access scope and trip reference. The unchanged NYC trip provides timestamps, source miles, zones and the original USD fare proxy. |
+| `traces` and `points` | Dispute schedules add planned metres, seconds and any confirmed rider or dispatch change. Order restricted GPS by event time. Use expected counts before gaps. |
+| `fares` and `policies` | Fixed cents plus billed units at cents per 100 m. Resolve the NYC fare PDF by ID and check pickup time against its inclusive start and exclusive end. |
+| `payments` | Match payment and obligation IDs, check settlement and subtract corrections once. The refundable balance is a current cap in cents. Event amounts are decimal currency strings. |
+
+The synthetic routes use zone centres and a midpoint. Same-zone trips use a one-kilometre return route. Source miles describe the public record. Use simulated GPS to reconstruct the exercise distance. The synthetic tariff reconciles to the original fare proxy. Scenarios cover normal travel, detours, a delay, rider and dispatch changes, jumps, gaps, pending settlement, a prior correction and a refund cap. Each appears once in development and five times in testing. Only the offline answer files contain scenario names and expected decisions. The running Support demo still uses its separate INR fixture.
+
 ### Verify frozen datasets
 
-Run the [local verifier](tests/verify_dataset.py) from the capstone directory to check all three frozen datasets, including cross-version holdout isolation.
+Run the [local verifier](tests/verify_dataset.py) from the capstone directory to check all four frozen datasets, including cross-version holdout isolation.
 
 ```sh
 backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/verify_dataset.py -q -W error --tb=short
 ```
 
-For one version, append `-k v1`, `-k v2` or `-k v3`. This omits the cross-version check. The v2 check also reads the raw source files to verify their hashes. The [small generator tests](tests/test_data.py) remain part of normal CI and require no downloads.
+For one version, append `-k v1`, `-k v2`, `-k v3` or `-k v4`. The v4 replay also needs v3 and the NYC zone files. The v2 check also reads the raw source files to verify their hashes. The [small generator tests](tests/test_data.py) remain part of normal CI and require no downloads.
 
 ## Local privacy boundaries
 

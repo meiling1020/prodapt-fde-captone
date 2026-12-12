@@ -15,6 +15,7 @@ Use the [task list](../TASKS.md) and [PRD](../PRD.md) to trace each entry. Outco
 | RHC-008 | FR-11, FR-18, SEC-03 | Seeded public sampling, synthetic exercises and frozen holdouts | Passed locally | [Generation evidence](tasks/RHC-008/README.md) |
 | RHC-008A | FR-11, FR-18, SEC-03 | Five monthly files, chronological split and holdout isolation | Passed locally | [Temporal sample](tasks/RHC-008A/README.md) |
 | RHC-008B | FR-11, FR-18, SEC-03 | Monthly stratification, sampling quotas and frozen versions | Passed locally | [V3 sampling](tasks/RHC-008B/README.md) |
+| RHC-008C | FR-03, FR-11, FR-18, SEC-03, BR-02, BR-04, BR-06, BR-07 | Evidence reconstruction and frozen v1–v4 verification | Passed locally | [V4 disputes](tasks/RHC-008C/README.md) |
 | RHC-009 | SEC-01, SEC-02, SEC-03, SEC-06 | Local aliases, tool text, metadata and image protection | Passed locally | [Privacy checks](tasks/RHC-009/README.md) |
 | RHC-022 | FR-09, FR-12, FR-13, SEC-04 | Browser receipts, login, role navigation and protected fare recommendation | Passed locally | [React workflow](tasks/RHC-022/README.md) |
 | RHC-030 | EV-03 | Functional, security and AI promotion gates | Untested | Scheduled in [M6](../TASKS.md#m6--evaluation-and-release-gates) |
