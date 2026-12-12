@@ -1,0 +1,80 @@
+"""Minimal identity and case records for the first protected workflow."""
+
+from enum import StrEnum
+
+from sqlalchemy import JSON, ForeignKey
+from sqlalchemy.ext.mutable import MutableList
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class Role(StrEnum):
+    """These are human login roles. The four software agents do not sign in."""
+    SUPPORT = "Support Agent"
+    ADMIN = "Admin"
+    DRIVER = "Driver"
+
+
+class Account(Base):
+    __tablename__ = "accounts"
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    password_hash: Mapped[str]
+    role: Mapped[str]
+    # MutableList lets SQLAlchemy detect edits such as removing one grant in place.
+    grants: Mapped[list[str]] = mapped_column(MutableList.as_mutable(JSON), default=list)
+    active: Mapped[bool] = mapped_column(default=True)
+
+
+class LoginSession(Base):
+    """Each row represents one signed-in session. Deleting it invalidates its cookie."""
+    __tablename__ = "login_sessions"
+
+    token_hash: Mapped[str] = mapped_column(primary_key=True)
+    account_id: Mapped[str] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"))
+    expires_at: Mapped[int]
+
+
+class Case(Base):
+    """The access label limits the audience and assigned_to identifies the case owner."""
+    __tablename__ = "cases"
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    access_label: Mapped[str]
+    assigned_to: Mapped[str] = mapped_column(ForeignKey("accounts.id"))
+    category: Mapped[str]
+
+
+class RiderAlias(Base):
+    """Only restricted intake can link a synthetic rider reference to its alias."""
+    __tablename__ = "restricted_rider_aliases"
+
+    reference: Mapped[str] = mapped_column(primary_key=True)
+    alias: Mapped[str] = mapped_column(unique=True)
+
+
+class ReportOriginal(Base):
+    """Keep the untrusted narrative separate from case summaries and audit data."""
+    __tablename__ = "restricted_reports"
+
+    case_id: Mapped[str] = mapped_column(ForeignKey("cases.id"), primary_key=True)
+    rider_alias: Mapped[str] = mapped_column(ForeignKey("restricted_rider_aliases.alias"))
+    trip_id: Mapped[str | None]
+    submitted_type: Mapped[str]
+    needs_trip_follow_up: Mapped[bool]
+    description: Mapped[str]
+    reported_at: Mapped[str]
+    indicators: Mapped[dict] = mapped_column(JSON)
+
+
+class AuditEvent(Base):
+    """Record the event without copying the Rider's text or identifiers."""
+    __tablename__ = "audit_events"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    case_id: Mapped[str] = mapped_column(ForeignKey("cases.id"))
+    event: Mapped[str]
+    occurred_at: Mapped[str]

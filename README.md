@@ -1,6 +1,6 @@
 # Ride-hailing copilot
 
-The first increment provides a local FastAPI liveness check. It requires no model credentials, database, dataset or external API calls. A healthy response means the API process is running. Business workflows are still planned.
+The local FastAPI backend supports sign-in, session checks and simulated Rider reports with protected case creation. SQLAlchemy creates the SQLite tables at startup. The public health check needs no credentials. No model or external service is required.
 
 ## Run locally
 
@@ -18,6 +18,59 @@ curl --fail --silent --show-error --max-time 5 http://127.0.0.1:8765/health
 ```
 
 Expect `{"status":"ok"}`. Press Ctrl+C in the server terminal to stop it.
+
+## Try the protected case
+
+From the capstone directory, set four distinct 12–256 character passwords in your shell environment through your local secret manager. No default passwords are provided. The seed command creates C-101 and the following synthetic accounts.
+
+| Account | Password variable | Access to C-101 |
+| --- | --- | --- |
+| OP-01 | `COPILOT_SUPPORT_PASSWORD` | Assigned Support Agent, 200 |
+| OP-02 | `COPILOT_SECOND_SUPPORT_PASSWORD` | Unassigned Support Agent, 404 |
+| ADM-01 | `COPILOT_ADMIN_PASSWORD` | Admin with safety-team access only, 403 |
+| D-100 | `COPILOT_DRIVER_PASSWORD` | Driver, 403 |
+
+Run once with the backend stopped. The command refuses to overwrite existing demo records. The default database is `.runtime/copilot.sqlite3`. To isolate a run, set `COPILOT_DB_PATH` to the same absolute SQLite file path for setup and startup.
+
+```sh
+(cd backend && .venv/bin/python -m app.seed)
+```
+
+Only the seed command needs those variables. Remove them from the server environment after provisioning. Argon2id protects stored passwords. For authentication, use HTTPS instead of the HTTP health-only example above. For local development, create a temporary certificate in the ignored runtime directory with OpenSSL and start the service.
+
+```sh
+mkdir -p .runtime
+openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost -addext 'subjectAltName=IP:127.0.0.1' -keyout .runtime/local.key -out .runtime/local.crt
+backend/.venv/bin/python -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8765 --ssl-keyfile .runtime/local.key --ssl-certfile .runtime/local.crt --no-access-log
+```
+
+Use a cookie-preserving API client at `https://127.0.0.1:8765` that trusts the generated certificate for this test. Send `X-Copilot-Request: 1` on both POST requests. If an Origin is present it must match the API origin.
+
+1. POST `/auth/login` with JSON fields `account_id` and `password`. The server sets a one-hour Secure, HttpOnly, SameSite=Strict cookie. The caller cannot supply roles or grants.
+2. GET `/auth/me` to see the effective permissions, then GET `/cases/C-101` to check assignment. The response contains only the case ID and type.
+3. POST `/auth/logout` to invalidate the session. Another protected read returns 401.
+
+The server stores only a digest of the session token. Changes to an account’s role, grants, active status or password hash invalidate its sessions in SQLite. No public account management endpoint is provided.
+
+## Simulate a Rider report
+
+Use synthetic data only. Start the seeded HTTPS service above and send JSON to `POST /reports` with `X-Copilot-Request: 1`. No Rider account is needed. Try this request in your API client without signing in.
+
+```json
+{"fixture":"C-101"}
+```
+
+The response is `{"case_id":"C-101","message":"We received your fare complaint."}`. A receipt grants no case access. Replay either built-in example (`C-101` or `C-202`) by name or exact form content to reuse its case and audit event. On an older seeded database, replay C-101 once to add the missing intake details.
+
+For a custom report, sign in as an operator with Support permission, such as OP-01. Start with the [fare example](docs/USER_JOURNEYS_AND_DATA.md#report-a-longer-route-and-higher-fare) and change the description. Each custom submission creates a new case. Use these fields.
+
+- Supply a synthetic `rider_id` beginning with `R-` and an optional `trip_id` beginning with `T-`. Each suffix allows 1–48 letters, digits, underscores or hyphens.
+- Choose `type` from `fare_dispute`, `route`, `lost_item`, `payment` or `safety`. Include a `description` of 1–2,000 characters and a timezone-aware `reported_at` timestamp.
+- Optional `safety_indicators` fields are `immediate_danger`, `ongoing` and `injury`. Use true, false or null. Omitted answers stay unknown.
+
+Ordinary cases go to OP-01. A safety category, positive indicator or recognised danger phrase restricts the case to the safety workflow assigned to ADM-01. C-202 demonstrates a mislabelled fare complaint without a trip. If the required reviewer is unavailable, the API returns 503 without creating a case. Timed escalation is pending RHC-004.
+
+SQLite stores the original text, submitted category, missing-trip follow-up flag, trip reference, report time and indicators separately from the case summary. A random Rider alias links to a separate reference table. The audit stores the case ID, event and server time. These are application-level controls. Anyone with direct access to the database file can read the originals.
 
 ## Test offline
 
