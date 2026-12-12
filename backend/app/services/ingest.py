@@ -1,0 +1,324 @@
+"""Restricted event intake and replay for the local v4 workflow."""
+
+import hashlib
+import json
+import logging
+from collections import Counter
+from datetime import datetime, timezone
+from typing import Literal
+
+from pydantic import Field, StrictInt
+from sqlalchemy import insert, select
+from sqlalchemy.orm import Session
+
+from ..contracts import CaseRecord, Contract, Currency, Money, Text, Timestamp, Trip
+from ..models import SourceEvent
+from .intake import RiderReport, record_report
+from .triage import assess
+
+
+class Alert(Contract):
+    event_id: Text
+    city: Text
+    zone: Text
+    service: Text
+    error_family: Text
+    occurred_at: Timestamp
+
+
+class Ticket(Contract):
+    ticket_id: Text
+    channel: Literal["chat", "ticket"]
+    text: Text = Field(max_length=2000)
+    bitext_row: StrictInt
+    trip_id: Text
+    city: Text
+    zone: Text
+    service: Text
+    error_family: Text
+    occurred_at: Timestamp
+
+
+class Payment(Contract):
+    event_id: Text
+    payment_id: Text
+    obligation: Text
+    trip_id: Text
+    currency: Currency
+    amount: Money
+    occurred_at: Timestamp
+    status: Literal["pending", "settled", "correction"]
+    refundable_cents: StrictInt | None = Field(default=None, ge=0)
+
+
+class Change(Contract):
+    source: Literal["rider", "dispatch"]
+    occurred_at: Timestamp
+    distance_metres: StrictInt = Field(gt=0)
+
+
+class Trace(Contract):
+    trip_id: Text
+    expected: StrictInt = Field(ge=2)
+    interval_seconds: StrictInt = Field(gt=0)
+    planned_metres: StrictInt | None = Field(default=None, gt=0)
+    planned_seconds: StrictInt | None = Field(default=None, gt=0)
+    verified_change: Change | None = None
+
+
+class TripLink(Contract):
+    """A stream needs only these fields from a previously validated trip."""
+    pickup_time: Timestamp
+    dropoff_time: Timestamp
+    currency: Currency
+
+
+class Point(Contract):
+    trip_id: Text
+    sequence: StrictInt = Field(ge=0)
+    lat: float = Field(strict=True, ge=-90, le=90)
+    lon: float = Field(strict=True, ge=-180, le=180)
+    occurred_at: Timestamp
+
+
+class Policy(Contract):
+    policy_id: Text
+    file: Text
+    category: Text
+    city: Text
+    version: StrictInt = Field(gt=0)
+    effective_from: Timestamp
+    effective_to: Timestamp
+    clauses: list[Text] = Field(min_length=1)
+
+
+class Fare(Contract):
+    trip_id: Text
+    policy_id: Text
+    city: Text
+    currency: Currency
+    fixed_cents: StrictInt = Field(ge=0)
+    cents_per_100m: StrictInt = Field(gt=0)
+    billed_units: StrictInt = Field(gt=0)
+
+
+class SafetyForm(Contract):
+    case_id: Text
+    trip_id: Text | None = None
+    description: Text = Field(max_length=2000)
+    type: Literal["safety"]
+    reported_at: Timestamp
+
+
+class Zone(Contract):
+    LocationID: Text
+    Borough: str
+    Zone: str
+    service_zone: str
+
+
+SCHEMAS = {
+    "zones": (Zone, "LocationID"), "trips": (Trip, "trip_id"),
+    "policies": (Policy, "policy_id"), "traces": (Trace, "trip_id"),
+    "points": (Point, "trip_id"), "payments": (Payment, "event_id"),
+    "alerts": (Alert, "event_id"), "tickets": (Ticket, "ticket_id"),
+    "fares": (Fare, "trip_id"), "disputes": (CaseRecord, "case_id"),
+    "safety": (SafetyForm, "case_id"),
+}
+
+
+def now():
+    return datetime.now(timezone.utc)
+
+
+def evidence(db, source, trip_id):
+    """Only for restricted processors. New late points change the version on read."""
+    records = db.scalars(select(SourceEvent).where(
+        SourceEvent.source == source, SourceEvent.trip_id == trip_id,
+        SourceEvent.processed_at.is_not(None)
+    ).order_by(SourceEvent.event_time, SourceEvent.reference)).all()
+    version = hashlib.sha256("".join(r.fingerprint for r in records).encode()).hexdigest()
+    return version, [r.payload for r in records]
+
+
+def drain(engine, size=250):
+    """Publish one small group at a time. An interrupted transaction stays pending."""
+    if size < 1:
+        raise ValueError("invalid batch size")
+    processed = 0
+    while True:
+        with engine.begin() as db:
+            # The ledger itself is the evidence store. Publish visibility atomically.
+            result = db.exec_driver_sql("""
+                UPDATE restricted_source_events SET processed_at=?
+                WHERE rowid IN (SELECT rowid FROM restricted_source_events
+                                WHERE processed_at IS NULL ORDER BY rowid LIMIT ?)
+            """, (now().isoformat(), size))
+            processed += result.rowcount
+        if result.rowcount < size:
+            return processed
+
+
+class Reject(ValueError):
+    """Fixed reason codes only. Never include an untrusted field in telemetry."""
+
+
+class Importer:
+    def __init__(self, engine, anchors=None):
+        self.engine = engine
+        self.anchors = anchors or {}
+        self.trips = {}
+        self.policies = {}
+        self.traces = {}
+
+    def load_links(self, trip_ids):
+        # Online batches may refer only to previously published development trips.
+        with Session(self.engine) as db:
+            rows = db.scalars(select(SourceEvent).where(
+                SourceEvent.source.in_(("trips", "traces")), SourceEvent.reference.in_(trip_ids),
+                SourceEvent.processed_at.is_not(None)))
+            for row in rows:
+                if row.source == "traces":
+                    self.traces[row.reference] = Trace.model_validate(row.payload)
+                else:
+                    data = row.payload
+                    self.trips[row.reference] = TripLink(**{k: data[k] for k in TripLink.model_fields})
+
+    def validate(self, source, raw):
+        schema, key = SCHEMAS[source]
+        original = raw
+        if source == "trips":
+            # Exact endpoints are needed by Trip validation only, never exported.
+            start = self.anchors.get(raw.get("pickup_zone"))
+            end = self.anchors.get(raw.get("dropoff_zone"))
+            if not start or not end:
+                raise Reject("unknown_zone")
+            if "pickup_latlon" in raw or "dropoff_latlon" in raw:
+                raise Reject("unexpected_coordinates")
+            raw = dict(raw, pickup_latlon=start, dropoff_latlon=end)
+        item = schema.model_validate(raw)
+        ref = getattr(item, key)
+        trip_id = getattr(item, "trip_id", None)
+        trip = self.trips.get(trip_id)
+        report = None
+        event_time = getattr(item, "occurred_at", None)
+        payload = item.model_dump(mode="json", exclude_none=True)
+        if source == "policies" and item.effective_from >= item.effective_to:
+            raise Reject("policy_window")
+        if source in ("tickets", "disputes", "safety"):
+            # Resolve the rider from trusted trip data. A missing trip must never
+            # prevent restricted intake. Do not invent a link to another rider.
+            event_time = item.occurred_at if source == "tickets" else (
+                item.reported_at if source == "safety" else (trip.dropoff_time if trip else now()))
+            candidate = RiderReport(
+                rider_id=trip.rider_id if trip else "R-unknown-"+hashlib.sha256(ref.encode()).hexdigest()[:24],
+                trip_id=trip_id if trip else None,
+                type="route" if source == "tickets" else item.type,
+                description=item.text if source == "tickets" else item.description,
+                reported_at=event_time,
+            )
+            dangerous = assess(candidate) is not None
+            if dangerous or source == "disputes":
+                report = candidate
+                trip_id = candidate.trip_id
+                payload = dict(case_id="C-"+ref if source == "tickets" else ref,
+                               evidence_version=trip.evidence_version if trip else "v4",
+                               access_label="safety" if dangerous else "support")
+            if not dangerous and source == "disputes" and (
+                item.type != "fare_dispute" or item.access_label != "support"
+                or item.assigned_to != "OP-01" or (trip and item.evidence_version != trip.evidence_version)
+            ):
+                raise Reject("invalid_case")
+        if source in ("tickets", "disputes", "fares", "payments", "points", "traces") and not trip:
+            if not report or payload["access_label"] != "safety":
+                raise Reject("unknown_trip")
+        if source == "traces":
+            seconds = int((trip.dropoff_time-trip.pickup_time).total_seconds())
+            if item.expected != 1 + (seconds+item.interval_seconds-1)//item.interval_seconds:
+                raise Reject("invalid_schedule")
+        if source == "points":
+            plan = self.traces.get(trip_id)
+            if not plan or item.sequence >= plan.expected:
+                raise Reject("unknown_sample")
+            elapsed = (item.occurred_at-trip.pickup_time).total_seconds()
+            if elapsed != min(item.sequence*plan.interval_seconds,
+                              (trip.dropoff_time-trip.pickup_time).total_seconds()):
+                raise Reject("invalid_sample_time")
+            ref = f"{trip_id}/{item.sequence}"
+        if source in ("payments", "fares") and item.currency != trip.currency:
+            raise Reject("currency_mismatch")
+        if source == "fares":
+            policy = self.policies.get(item.policy_id)
+            if not policy or policy.category != "fare" or policy.city != item.city or not (
+                policy.effective_from <= trip.pickup_time < policy.effective_to
+            ):
+                raise Reject("invalid_policy")
+            if item.fixed_cents + item.cents_per_100m*item.billed_units != trip.final_fare*100:
+                raise Reject("fare_mismatch")
+        # Include the original narrative in the digest, never in the queue summary.
+        fingerprint = hashlib.sha256(json.dumps(original, sort_keys=True, allow_nan=False).encode()).hexdigest()
+        row = dict(source=source, reference=ref, fingerprint=fingerprint, trip_id=trip_id,
+                   event_time=event_time.isoformat() if event_time else None, payload=payload,
+                   received_at=now().isoformat(), processed_at=None)
+        return row, item, report
+
+    def save(self, source, batch, counts):
+        if not batch:
+            return
+        deadline = None
+        # Serialise the ID check and insert across concurrent SQLite writers.
+        with Session(self.engine) as db, db.begin():
+            db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+            refs = [row["reference"] for row, _, _ in batch]
+            seen = dict(db.execute(select(SourceEvent.reference, SourceEvent.fingerprint).where(
+                SourceEvent.source == source, SourceEvent.reference.in_(refs)
+            )).all())
+            fresh, linked = [], {}
+            for row, item, report in batch:
+                ref, fingerprint = row["reference"], row["fingerprint"]
+                if ref in seen:
+                    if seen[ref] != fingerprint:
+                        counts["rejected"] += 1
+                        counts["id_conflict"] += 1
+                        continue
+                    counts["duplicate"] += 1
+                else:
+                    seen[ref] = fingerprint
+                    if report:
+                        # Commit the case, receipt, audit and source ID together.
+                        _, _, deadline = record_report(db, report, source_case_id=row["payload"]["case_id"],
+                                                       validated_at=datetime.fromisoformat(row["received_at"]))
+                        row["processed_at"] = now().isoformat()
+                    fresh.append(row)
+                linked[ref] = item
+            if fresh:
+                db.execute(insert(SourceEvent.__table__), fresh)
+        counts["accepted"] += len(fresh)
+        if deadline and now() > deadline:
+            logging.getLogger(__name__).error("Safety receipt deadline missed")
+        # Rebuild lookup tables on replay too, using only matching committed IDs.
+        if source in ("trips", "policies", "traces"):
+            getattr(self, source).update(linked)
+
+    def ingest(self, source, records):
+        counts = Counter(accepted=0, duplicate=0, rejected=0)
+        batch = []
+        for raw in records:
+            try:
+                if not isinstance(raw, dict):
+                    raise Reject("invalid_record")
+                entry = self.validate(source, raw)
+            except (ValueError, TypeError) as exc:
+                counts["rejected"] += 1
+                counts[str(exc) if isinstance(exc, Reject) else "invalid_record"] += 1
+                continue
+            if entry[2]:
+                # Do not wait for ordinary records to fill or flush their batch.
+                self.save(source, [entry], counts)
+            else:
+                batch.append(entry)
+                if len(batch) == 250:
+                    self.save(source, batch, counts)
+                    batch = []
+        self.save(source, batch, counts)
+        return dict(counts)

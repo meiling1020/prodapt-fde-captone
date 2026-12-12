@@ -109,13 +109,13 @@ For a custom report, sign in as an operator with Support permission, such as OP-
 - Choose `type` from `fare_dispute`, `route`, `lost_item`, `payment` or `safety`. Include a `description` of 1–2,000 characters and a timezone-aware `reported_at` timestamp.
 - Optional `safety_indicators` fields are `immediate_danger`, `ongoing` and `injury`. Use true, false or null. Omitted answers stay unknown.
 
-Ordinary cases go to OP-01. A safety category, positive indicator or recognised danger phrase restricts the case to the safety workflow assigned to ADM-01. C-202 demonstrates a mislabelled fare complaint without a trip. If the required reviewer is unavailable, the API returns 503 without creating a case. If a write fails, retain the original input and retry with the same fixture or key once storage is available.
+Ordinary cases go to OP-01. A safety category, positive indicator or recognised danger phrase restricts the case to the safety workflow assigned to ADM-01. C-202 demonstrates a mislabelled fare complaint without a trip. If ADM-01 is missing, inactive or lacks the safety grant, intake records the restricted case with assignment pending and logs a coverage alert. Ordinary intake still requires OP-01. Storage failures return 503. If a write fails, retain the original input and retry with the same fixture or key once storage is available.
 
 ## Try immediate safety escalation
 
 1. Submit `{"fixture":"C-202"}` to `POST /reports` using the HTTPS setup and request header above. Repeat the request. Both responses contain only a receipt.
 2. Sign in as ADM-01 and call `GET /safety`. Find one C-202 entry with S1 severity, a missing-trip flag and a deadline 60 seconds after server validation. The checklist is local. Opening the queue leaves `human_acknowledged_at` empty.
-3. Sign in as OP-01. The queue returns 403 and `GET /cases/C-202` returns 404. Only an active Admin with the safety-team grant and the case assignment can see the queue entry.
+3. Sign in as OP-01. The queue returns 403 and `GET /cases/C-202` returns 404. Only active Admins with the safety-team grant see unassigned queue entries. Once assigned, only the assigned Safety Admin sees the entry.
 
 The demo treats an immediate-danger answer, recognised urgent language such as being unable to exit, or an ongoing incident with injury as S1. These are provisional rules. Other safety concerns stay restricted for prompt review with severity unset until RHC-018. Ordinary complaints receive no severity.
 
@@ -240,6 +240,28 @@ Keep `data/generated/v4/` local. Import only `development/` during development. 
 | `payments` | Match payment and obligation IDs, check settlement and subtract corrections once. The refundable balance is a current cap in cents. Event amounts are decimal currency strings. |
 
 The synthetic routes use zone centres and a midpoint. Same-zone trips use a one-kilometre return route. Source miles describe the public record. Use simulated GPS to reconstruct the exercise distance. The synthetic tariff reconciles to the original fare proxy. Scenarios cover normal travel, detours, a delay, rider and dispatch changes, jumps, gaps, pending settlement, a prior correction and a refund cap. Each appears once in development and five times in testing. Only the offline answer files contain scenario names and expected decisions. The running Support demo still uses its separate INR fixture.
+
+## Import v4 development data
+
+Use the locked environment above, seed the demo accounts once and keep the [v4 export](#evidence-linked-disputes-v4) and original NYC zone files in place. The offline loader uses pypdf to extract searchable text from the synthetic policy PDFs. Run from the capstone directory.
+
+```sh
+PYTHONPATH=backend backend/.venv/bin/python -m scripts.ingest_data
+```
+
+The command writes to the same SQLite store as the app, selected by `COPILOT_DB_PATH` or the default `.runtime/copilot.sqlite3`. The first open upgrades the earlier case table to permit a pending safety assignment. Keep this local database private. It contains restricted evidence including exact GPS points and untrusted text.
+
+The loader verifies the pinned manifest, selected development files and zone inputs. It stages the v4 trip sample as temporary CSV and restores zone anchors for internal validation only. It streams JSON GPS points and validates the schedule, ticket links, payments, fare items, dispute cases and policy windows. Safety forms receive a server-controlled label and evidence version. They and flagged ticket or dispute narratives go through direct protected intake. A missing trip is marked for follow-up. A present refusal to allow exit triggers S1. Repeated requests to stop or a past incident reported as resolved go to restricted review unless another urgent signal applies.
+
+Each source reports `accepted`, `duplicate` and `rejected` totals with additional rejection reason counts. Source and reference identify an event. A GPS reference combines trip and sequence. Changed content under a known ID yields `id_conflict`. Pending records become visible in batches of up to 250. Restarting the backend or replaying the command resumes pending publication. Repeating the same file after a storage failure retains committed rows and retries the rest. The [local verification](docs/evidence/tasks/RHC-010/README.md) shows the expected counts. The existing Support analysis still uses C-101 until RHC-014.
+
+For optional HTTPS streaming, configure a separate random `COPILOT_INGEST_TOKEN` of at least 32 characters in the backend environment. The endpoint stays disabled by default. `POST /events` requires that bearer token and a JSON object with `version` set to `v4`, a `source` of `points`, `alerts` or `payments`, and `records` containing 1–250 source objects. GPS and payment events must reference published trips. Read GPS in event-time order and recheck the evidence version after late arrivals. Human sessions cannot authorise this endpoint.
+
+To check the complete import twice in a disposable database without changing the demo, run
+
+```sh
+backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/verify_ingest.py -qs -W error --tb=short
+```
 
 ### Verify frozen datasets
 

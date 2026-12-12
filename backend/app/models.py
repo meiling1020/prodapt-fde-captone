@@ -44,7 +44,7 @@ class Case(Base):
 
     id: Mapped[str] = mapped_column(primary_key=True)
     access_label: Mapped[str]
-    assigned_to: Mapped[str] = mapped_column(ForeignKey("accounts.id"))
+    assigned_to: Mapped[str | None] = mapped_column(ForeignKey("accounts.id"))
     category: Mapped[str]
 
 
@@ -92,3 +92,17 @@ class SafetyQueueItem(Base):
     queue_deadline: Mapped[str | None]
     # Opening the queue does not mean a person has acknowledged the case.
     human_acknowledged_at: Mapped[str | None]
+
+
+class SourceEvent(Base):
+    """Restricted input ledger. Only processed rows are available as evidence."""
+    __tablename__ = "restricted_source_events"
+
+    source: Mapped[str] = mapped_column(primary_key=True)
+    reference: Mapped[str] = mapped_column(primary_key=True)
+    fingerprint: Mapped[str]
+    trip_id: Mapped[str | None] = mapped_column(index=True)
+    event_time: Mapped[str | None]
+    payload: Mapped[dict] = mapped_column(JSON)
+    received_at: Mapped[str]
+    processed_at: Mapped[str | None] = mapped_column(index=True)

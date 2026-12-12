@@ -1,5 +1,6 @@
 """Validate demo reports and store the case, restricted original and audit together."""
 
+import logging
 from datetime import datetime, timezone
 from uuid import NAMESPACE_URL, uuid4, uuid5
 
@@ -65,7 +66,7 @@ def sample_id(report: RiderReport) -> str | None:
 
 def record_report(
     db: Session, report: RiderReport, *, validated_at: datetime | None = None,
-    replay_key: str | None = None,
+    replay_key: str | None = None, source_case_id: str | None = None,
 ) -> tuple[str, str, datetime | None]:
     """Stage a report in the caller's transaction. The caller commits before replying."""
     validated_at = validated_at or datetime.now(timezone.utc)
@@ -77,14 +78,18 @@ def record_report(
     owner = db.get(Account, "ADM-01" if restricted else "OP-01")
     grant = "safety_team" if restricted else "support"
     if not owner or grant not in permissions(owner) or (restricted and owner.role != Role.ADMIN):
-        raise IntakeUnavailable
+        if not restricted:
+            raise IntakeUnavailable
+        # The queue can receive a case even when nobody can claim it yet.
+        owner = None
+    owner_id = owner.id if owner else None
 
     # A retry key is scoped to the submitting operator by the router.
     reference = uuid5(NAMESPACE_URL, replay_key) if replay_key else uuid4()
-    case_id = sample_id(report) or f"C-{reference.hex}"
+    case_id = source_case_id or sample_id(report) or f"C-{reference.hex}"
     # A previous setup may already have the C-101 case but no intake details.
     db.execute(insert(Case).values(
-        id=case_id, assigned_to=owner.id, category=category, access_label=label
+        id=case_id, assigned_to=owner_id, category=category, access_label=label
     ).on_conflict_do_nothing(index_elements=["id"]))
     case = db.get(Case, case_id)
     original = db.get(ReportOriginal, case_id)
@@ -96,10 +101,17 @@ def record_report(
     )
     if original and any(getattr(original, key) != value for key, value in fields.items()):
         raise ReplayConflict
-    if (case.assigned_to, case.category, case.access_label) != (owner.id, category, label):
+    # A replay must not change a pending or subsequently claimed assignment.
+    if (case.category, case.access_label) != (category, label) or (
+        not restricted and case.assigned_to != owner_id
+    ):
         raise IntakeUnavailable
 
     if original is None:
+        if owner is None:
+            logging.getLogger(__name__).error("Safety queue needs reviewer coverage")
+            db.add(AuditEvent(case_id=case_id, event="safety_assignment_pending",
+                              occurred_at=validated_at.isoformat()))
         db.add(ReportOriginal(case_id=case_id, needs_trip_follow_up=report.trip_id is None, **fields))
         db.add(AuditEvent(case_id=case_id, event="report_received",
                           occurred_at=validated_at.isoformat()))

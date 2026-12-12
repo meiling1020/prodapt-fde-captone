@@ -26,6 +26,31 @@ def open_database(path: Path | None = None):
         # SQLite needs this setting on each connection to enforce record relationships.
         connection.execute("PRAGMA foreign_keys=ON")
 
+    with engine.connect() as connection:
+        # Existing demo databases require an owner. SQLite needs a table copy
+        # to relax that constraint while preserving cases and their child rows.
+        columns = connection.exec_driver_sql("PRAGMA table_info(cases)").all()
+        if any(c.name == "assigned_to" and c[3] for c in columns):
+            connection.exec_driver_sql("PRAGMA foreign_keys=OFF")
+            try:
+                connection.exec_driver_sql("BEGIN IMMEDIATE")
+                connection.exec_driver_sql("""
+                    CREATE TABLE cases_new (
+                        id VARCHAR PRIMARY KEY NOT NULL, access_label VARCHAR NOT NULL,
+                        assigned_to VARCHAR REFERENCES accounts(id), category VARCHAR NOT NULL)
+                """)
+                connection.exec_driver_sql("""
+                    INSERT INTO cases_new SELECT id, access_label, assigned_to, category FROM cases
+                """)
+                connection.exec_driver_sql("DROP TABLE cases")
+                connection.exec_driver_sql("ALTER TABLE cases_new RENAME TO cases")
+                if connection.exec_driver_sql("PRAGMA foreign_key_check").first():
+                    raise RuntimeError("Case migration failed integrity checks")
+                connection.commit()
+            finally:
+                connection.rollback()
+                connection.exec_driver_sql("PRAGMA foreign_keys=ON")
+
     with engine.begin() as connection:
         # Write-ahead logging lets readers keep working while a write is in progress.
         connection.exec_driver_sql("PRAGMA journal_mode=WAL")

@@ -1,4 +1,4 @@
-"""Protected queue for the assigned safety reviewer."""
+"""Restricted queue for assigned reviewers and cases awaiting assignment."""
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
@@ -19,18 +19,20 @@ def safety_queue(account: Account = Depends(current_account), db: Session = Depe
 
     # Select only the missing-trip flag from the original, never the complaint.
     rows = db.execute(
-        select(SafetyQueueItem, ReportOriginal.needs_trip_follow_up)
+        select(SafetyQueueItem, ReportOriginal.needs_trip_follow_up, Case.assigned_to)
         .join(Case, SafetyQueueItem.case_id == Case.id)
         .join(ReportOriginal, ReportOriginal.case_id == Case.id)
-        .where(Case.access_label == "safety", Case.assigned_to == account.id)
+        .where(Case.access_label == "safety", (Case.assigned_to == account.id) | Case.assigned_to.is_(None))
         .order_by(SafetyQueueItem.queue_deadline.asc().nulls_last(), SafetyQueueItem.validated_at)
     )
     items = []
-    for item, missing_trip in rows:
+    for item, missing_trip, owner in rows:
         # Local instructions remain available even if optional guidance is offline.
         actions = ["Start urgent safety review immediately." if item.severity == "S1"
                    else "Review promptly to determine severity.",
                    "Record human acknowledgement separately."]
+        if owner is None:
+            actions.append("Assignment pending. Alert the safety lead.")
         if missing_trip:
             actions.append("Follow up on the missing trip reference without delaying review.")
         items.append({

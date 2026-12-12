@@ -167,3 +167,25 @@ async def test_delayed_commit_alert_keeps_urgent_case(access, monkeypatch, caplo
     assert "deadline_missed=True" in caplog.text
     with Session(engine) as db:
         assert db.get(SafetyQueueItem, "C-202").severity == "S1"
+
+
+@pytest.mark.parametrize("description,severity", [
+    ("The driver is refusing to let me out right now.", "S1"),
+    ("The driver keeps driving even though I have repeatedly asked him to stop.", None),
+    ("I was trapped earlier but I am safe now.", None),
+    ("I was trapped earlier but I am safe now. I cannot exit right now.", "S1"),
+])
+async def test_mislabelled_regressions(access, description, severity):
+    client, engine, _ = access
+    await login(access, "OP-01")
+    body = SAMPLES["C-101"].model_dump(mode="json")
+    body.update(description=description, safety_indicators={"immediate_danger": False})
+    response = await client.post("/reports", headers=HEADERS, json=body)
+    assert response.status_code == 200
+    ref = response.json()["case_id"]
+    assert (await client.get("/cases/"+ref)).status_code == 404
+    with Session(engine) as db:
+        item = db.get(SafetyQueueItem, ref)
+        assert item.severity == severity and item.human_acknowledged_at is None
+        if severity:
+            assert item.queue_received_at <= item.queue_deadline

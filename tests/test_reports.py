@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import Account, AuditEvent, Case, ReportOriginal, RiderAlias
+from app.models import SafetyQueueItem, Account, AuditEvent, Case, ReportOriginal, RiderAlias
 from app.services.intake import SAMPLES
 
 pytestmark = pytest.mark.anyio
@@ -122,13 +122,46 @@ async def test_guarded_and_bounded_input(access):
         assert db.scalars(select(Case.id)).all() == ["C-101"]
 
 
-async def test_no_support_fallback_or_partial_case_on_failure(access):
+@pytest.mark.parametrize("state", ["absent", "inactive", "revoked"])
+async def test_pending_safety_assignment(access, state, caplog):
     client, engine, _ = access
     with Session(engine) as db:
-        db.get(Account, "ADM-01").grants = []
+        admin = db.get(Account, "ADM-01")
+        if state == "absent":
+            db.delete(admin)
+        elif state == "inactive":
+            admin.active = False
+        else:
+            admin.grants = []
         db.commit()
     response = await client.post("/reports", json={"fixture": "C-202"}, headers=HEADERS)
-    assert response.status_code == 503
+    assert response.status_code == 200
+    assert "needs reviewer coverage" in caplog.text
+    with Session(engine) as db:
+        case = db.get(Case, "C-202")
+        assert case.access_label == "safety" and case.assigned_to is None
+        item = db.get(SafetyQueueItem, case.id)
+        assert item.severity == "S1" and item.human_acknowledged_at is None
+        deadline = item.queue_deadline
+        assert item.queue_received_at <= deadline
+        if state != "absent":
+            admin = db.get(Account, "ADM-01")
+            admin.active, admin.grants = True, ["safety_team"]
+            db.commit()
+    await sign_in(access)
+    assert (await client.get("/cases/C-202")).status_code == 404
+    assert (await client.get("/safety")).status_code == 403
+    assert (await client.post("/reports", json={"fixture": "C-202"}, headers=HEADERS)).status_code == 200
+    with Session(engine) as db:
+        assert db.scalars(select(SafetyQueueItem)).one().queue_deadline == deadline
+        assert len(db.scalars(select(AuditEvent).where(AuditEvent.case_id == "C-202")).all()) == 3
+    if state != "absent":
+        await sign_in(access, "ADM-01")
+        assert (await client.get("/safety")).json()["items"][0]["case_id"] == "C-202"
+
+
+async def test_no_partial_case_on_storage_failure(access):
+    client, engine, _ = access
     await sign_in(access)
     # Force the final audit write to fail inside this test database only.
     with engine.begin() as connection:

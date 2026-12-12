@@ -19,11 +19,17 @@ def assess(report: "RiderReport") -> str | None:
     # A conflicting checkbox or fare category cannot cancel a clear danger signal.
     if signals.immediate_danger:
         return "immediate_danger"
+    # A past incident can still need review. Remove only the resolved phrase
+    # so a separate current threat in the same report still triggers S1.
+    current = text
+    if re.search(r"\b(?:i am|i'm|im) safe now\b", text):
+        current = re.sub(r"\bwas (?:trapped|locked in|in danger)\b", "", text)
     if re.search(
         r"\b(?:(?:cannot|can't|can not|unable to) (?:get out|exit|leave)|"
-        r"(?:won't|will not|refuses to) let me (?:out|leave|exit)|"
-        r"trapped|locked in|(?:in |immediate )danger|in immediate danger|being attacked|"
-        r"(?:unsafe|not safe) right now)\b", text
+        r"(?:won't|will not|refusing to|refuses to) let me (?:out|leave|exit)|"
+        r"refuses to stop and i am still inside|trapped|locked in|"
+        r"(?:in |immediate )danger|in immediate danger|being attacked|"
+        r"(?:unsafe|not safe) right now)\b", current
     ):
         return "danger_in_text"
     if signals.ongoing and signals.injury:
@@ -32,6 +38,7 @@ def assess(report: "RiderReport") -> str | None:
     # Uncertain safety reports stay restricted until a person can assess them.
     if report.type == "safety" or any(signals.model_dump().values()) or re.search(
         r"\b(?:unsafe|safety|danger|injur\w*|hurt|accident|crash\w*|assault\w*|"
+        r"trapped|locked in|asked (?:him|her|them|the driver) to stop|keeps driving|"
         r"harass\w*|threat\w*|scared|not safe)\b", text
     ):
         return "needs_review"

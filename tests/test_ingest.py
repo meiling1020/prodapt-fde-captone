@@ -1,0 +1,167 @@
+"""Small synthetic replay checks for CI, independent of the local downloads."""
+
+import secrets
+import sqlite3
+from datetime import timedelta
+
+import pytest
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.database import open_database
+from app.models import AuditEvent, Case, ReportOriginal, SafetyQueueItem, SourceEvent
+from app.services.ingest import Importer, drain, evidence
+from scripts.generate_data import bengaluru
+from scripts.ingest_data import sampled_csv
+
+pytestmark = pytest.mark.anyio
+
+
+def example(engine):
+    importer = Importer(engine, {"A": (12.95, 77.58), "B": (12.97, 77.59)})
+    trip = next(bengaluru())
+    rows = sampled_csv(iter([trip.model_dump(mode="json")]))
+    assert importer.ingest("trips", rows)["accepted"] == 1
+    plan = dict(trip_id=trip.trip_id, interval_seconds=4, expected=151)
+    assert importer.ingest("traces", [plan])["accepted"] == 1
+    return importer, trip
+
+
+def point(trip, seq):
+    return dict(trip_id=trip.trip_id, sequence=seq, lat=12.95, lon=77.58,
+                occurred_at=(trip.pickup_time+timedelta(seconds=4*seq)).isoformat())
+
+
+async def test_late_stream_and_identity(access, monkeypatch):
+    client, engine, _ = access
+    _, trip = example(engine)
+    assert drain(engine) == 2
+    batch = dict(version="v4", source="points", records=[point(trip, 2), point(trip, 0)])
+    monkeypatch.delenv("COPILOT_INGEST_TOKEN", raising=False)
+    assert (await client.post("/events", json=batch)).status_code == 401
+    key = secrets.token_urlsafe(32)
+    monkeypatch.setenv("COPILOT_INGEST_TOKEN", key)
+    headers = {"Authorization": "Bearer "+key}
+    assert (await client.post("/events", json=batch)).status_code == 401
+    assert (await client.post("http://test/events", headers=headers, json=batch)).status_code == 403
+    for extra in (dict(version="v3"), dict(source="evaluation"), dict(records=[{}]*251)):
+        assert (await client.post("/events", headers=headers, json=dict(batch, **extra))).status_code == 422
+    assert (await client.post("/events", headers=headers, json=batch)).json()["accepted"] == 2
+    with Session(engine) as db:
+        old, _ = evidence(db, "points", trip.trip_id)
+    batch["records"] = [point(trip, 1), point(trip, 2), dict(point(trip, 2), lon=77.7),
+                        dict(point(trip, 0), trip_id="missing"), dict(point(trip, 0), gt_decision=True)]
+    result = await client.post("/events", headers=headers, json=batch)
+    assert result.json() == dict(accepted=1, duplicate=1, rejected=3,
+                                 unknown_trip=1, id_conflict=1, invalid_record=1)
+    with Session(engine) as db:
+        new, rows = evidence(db, "points", trip.trip_id)
+        assert new != old and [r["sequence"] for r in rows] == [0, 1, 2]
+        assert "pickup_latlon" not in db.get(SourceEvent, ("trips", trip.trip_id)).payload
+
+
+async def test_pending_recovery_and_conflict(access):
+    _, engine, _ = access
+    importer, trip = example(engine)
+    row = point(trip, 0)
+    assert importer.ingest("points", [row, row]) == dict(accepted=1, duplicate=1, rejected=0)
+    with engine.begin() as db:
+        db.exec_driver_sql("""CREATE TRIGGER fail_publish BEFORE UPDATE ON restricted_source_events
+                              BEGIN SELECT RAISE(ABORT, 'simulated interruption'); END""")
+    with pytest.raises(IntegrityError):
+        drain(engine)
+    engine.dispose()
+    with Session(engine) as db:
+        assert evidence(db, "points", trip.trip_id)[1] == []
+    with engine.begin() as db:
+        db.exec_driver_sql("DROP TRIGGER fail_publish")
+    assert drain(engine, size=1) == 3
+    assert drain(engine) == 0
+    assert importer.ingest("points", [dict(row, lon=1)])["id_conflict"] == 1
+
+
+async def test_source_safety_bypasses_backlog_and_rolls_back(access, caplog):
+    _, engine, _ = access
+    importer, _ = example(engine)
+    form = dict(case_id="C-S-unknown", type="safety", trip_id="T-unknown",
+                description="I cannot exit safely. Restricted marker.",
+                reported_at="2026-12-12T12:30:00Z")
+    with engine.begin() as db:
+        db.exec_driver_sql("""CREATE TRIGGER fail_receipt BEFORE INSERT ON safety_queue
+                              BEGIN SELECT RAISE(ABORT, 'simulated interruption'); END""")
+    with pytest.raises(IntegrityError):
+        importer.ingest("safety", [form])
+    with Session(engine) as db:
+        assert db.get(SourceEvent, ("safety", form["case_id"])) is None
+        assert db.get(Case, form["case_id"]) is None
+    with engine.begin() as db:
+        db.exec_driver_sql("DROP TRIGGER fail_receipt")
+    assert importer.ingest("safety", [form, form]) == dict(accepted=1, duplicate=1, rejected=0)
+    with Session(engine) as db:
+        key = form["case_id"]
+        event = db.get(SourceEvent, ("safety", key))
+        assert event.processed_at and event.payload["access_label"] == "safety"
+        assert db.get(ReportOriginal, key).needs_trip_follow_up
+        assert db.get(SafetyQueueItem, key).severity == "S1"
+        assert db.scalar(select(SourceEvent).where(SourceEvent.processed_at.is_(None)))
+        assert "Restricted marker" not in str(event.payload) + caplog.text
+
+
+async def test_link_and_schema_denials(access):
+    _, engine, _ = access
+    importer, trip = example(engine)
+    bad = dict(trip.model_dump(mode="json"), pickup_zone="unknown")
+    assert importer.ingest("trips", [bad])["unknown_zone"] == 1
+    assert importer.ingest("points", [point(trip, 151)])["unknown_sample"] == 1
+    assert importer.ingest("points", [dict(point(trip, 1), sequence=0)])["invalid_sample_time"] == 1
+    assert importer.ingest("safety", [{"access_label": "support"}])["invalid_record"] == 1
+    assert importer.ingest("traces", [dict(trip_id=trip.trip_id, expected=2,
+                                          interval_seconds=4)])["invalid_schedule"] == 1
+
+
+async def test_legacy_case_migration_preserves_children(tmp_path):
+    path = tmp_path / "legacy.sqlite3"
+    with sqlite3.connect(path) as conn:
+        conn.executescript("""
+            CREATE TABLE cases (id VARCHAR PRIMARY KEY, access_label VARCHAR NOT NULL,
+                assigned_to VARCHAR NOT NULL REFERENCES accounts(id), category VARCHAR NOT NULL);
+        """)
+    conn.close()
+    # Simulate an existing populated installation with a referencing audit row.
+    from app.models import Account, Base
+    from sqlalchemy import create_engine
+    legacy = create_engine(f"sqlite:///{path}")
+    Base.metadata.create_all(legacy)
+    with Session(legacy) as db:
+        db.add(Account(id="OP-01", role="Support Agent", password_hash="", grants=[]))
+        db.add(Case(id="C-old", category="route", assigned_to="OP-01", access_label="support"))
+        db.add(AuditEvent(case_id="C-old", event="report_received", occurred_at="2026-12-12T12:30:00Z"))
+        db.commit()
+    legacy.dispose()
+    engine = open_database(path)
+    with Session(engine) as db:
+        assert db.get(Case, "C-old").assigned_to == "OP-01"
+        assert db.scalars(select(AuditEvent)).one().case_id == "C-old"
+        db.add(Case(id="C-new", category="safety", access_label="safety"))
+        db.commit()
+        assert db.connection().exec_driver_sql("PRAGMA foreign_keys").scalar() == 1
+    engine.dispose()
+
+
+async def test_ticket_safety_commits_before_stream_continues(access):
+    _, engine, _ = access
+    importer, trip = example(engine)
+    ticket = dict(ticket_id="K-1", channel="chat", text="Payment timeout", bitext_row=1,
+                  trip_id=trip.trip_id, city="Bengaluru", zone="A", service="payments",
+                  error_family="timeout", occurred_at=trip.dropoff_time.isoformat())
+
+    def stream():
+        yield ticket
+        yield dict(ticket, ticket_id="K-2", text="The driver is refusing to let me out right now.")
+        with Session(engine) as db:
+            assert db.get(SafetyQueueItem, "C-K-2").severity == "S1"
+            assert db.get(SourceEvent, ("tickets", "K-1")) is None
+            assert "text" not in db.get(SourceEvent, ("tickets", "K-2")).payload
+
+    assert importer.ingest("tickets", stream())["accepted"] == 2

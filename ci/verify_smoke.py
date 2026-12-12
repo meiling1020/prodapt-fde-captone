@@ -30,6 +30,7 @@ def main() -> None:
         files = ["ci/smoke.py", "backend/pyproject.toml", "backend/uv.lock"]
         files.append("scripts/generate_data.py")
         files.append("scripts/enrich_data.py")
+        files.append("scripts/ingest_data.py")
         for directory in ("backend/app", "tests"):
             files.extend(p.relative_to(ROOT) for p in (ROOT / directory).rglob("*.py"))
         for name in files:
