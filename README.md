@@ -189,6 +189,19 @@ PyArrow reads sampled Parquet rows. PyShp and pyproj turn zone bounding boxes in
 
 NYC requests and trip times use New York local time converted to UTC. Zero-based file row numbers identify source trips. Trip and party IDs, zone anchors, straight-line GPS and estimated fares are synthetic. The USD final fare uses the base passenger fare as a proxy. The estimate is 95% of that amount. The trip export omits precise coordinates. Trace schedules store planned counts before missing samples, including endpoints. Bengaluru zones A and B, times, trips, alerts and INR payments are entirely synthetic. No currency conversion is applied.
 
+### Five-month NYC sample (v2)
+
+Keep the v1 sources above. In the same `data/raw/nyc_tlc/` directory add the four HVFHV Parquet files named `fhvhv_tripdata_YYYY-MM.parquet` for 2025-10, 2026-04, 2026-07 and 2026-10. The [A-24 split](docs/CLIENTS.md) uses 10,000 NYC trips from each month, including January 2026. Use only the first four months for development. Reserve October 2026 for temporal testing. Freeze rules, prompts and retrieval settings before scoring. Keep the three synthetic Bengaluru trips outside NYC comparisons.
+
+From the capstone directory, skip the first command if `data/generated/v2` already exists. The second command verifies both frozen versions against the original source snapshot.
+
+```sh
+PYTHONPATH=backend backend/.venv/bin/python scripts/generate_data.py --version v2
+backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/test_data.py tests/verify_temporal.py tests/verify_dataset.py -q -W error --tb=short
+```
+
+The default CLI still builds v1. V2 uses the same record schema with month-qualified NYC trip and party IDs. The [v2 validation record](docs/evidence/tasks/RHC-008A/README.md) explains the split, file hashes and test coverage. Never combine the two versions into a single training or evaluation corpus.
+
 ## Local privacy boundaries
 
 The [privacy helpers](backend/app/security/privacy.py) operate after access checks. A protected trip contains only the existing rider alias, a driver token and approved zone IDs. Unknown areas stop export. Keep saved places, exact points and identity mappings restricted. Token generation requires a stable secret key of at least 32 random bytes supplied by a trusted caller. Separate driver, contact, licence, registration and payment tokens prevent cross-field matches. Tests use temporary keys. No key is needed to run the current demo.

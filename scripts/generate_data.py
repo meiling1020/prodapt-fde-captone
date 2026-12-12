@@ -29,6 +29,9 @@ START = datetime(2026, 12, 12, 12, 30, tzinfo=timezone.utc)
 COLUMNS = ["request_datetime", "pickup_datetime", "dropoff_datetime", "PULocationID",
            "DOLocationID", "base_passenger_fare", "trip_time", "trip_miles"]
 TARGET = 100_000
+DEV_MONTHS = ("2025-10", "2026-01", "2026-04", "2026-07")
+TEST_MONTH = "2026-10"
+PER_MONTH = 10_000
 
 
 def digest(path):
@@ -47,10 +50,16 @@ class DatasetError(ValueError):
     """Only safe, fixed diagnostics may reach the command line."""
 
 
-def sources(raw):
+def sources(raw, version="v1"):
+    if version not in ("v1", "v2"):
+        raise DatasetError("unsupported dataset version")
     paths = {}
+    trips = {"trips": "nyc_tlc/fhvhv_tripdata_2026-01.parquet"}
+    if version == "v2":
+        trips = {month: f"nyc_tlc/fhvhv_tripdata_{month}.parquet"
+                 for month in (*DEV_MONTHS, TEST_MONTH)}
     for name, pattern in {
-        "trips": "nyc_tlc/fhvhv_tripdata_2026-01.parquet",
+        **trips,
         "zones": "nyc_tlc/taxi_zone_lookup.csv", "bitext": "bitext/Bitext*.csv",
         **{ext: f"nyc_tlc/taxi_zones/taxi_zones.{ext}" for ext in ("shp", "shx", "dbf", "prj")},
     }.items():
@@ -79,8 +88,10 @@ def zones(paths):
     return rows, anchors
 
 
-def sample_trips(path, anchors, rng, size):
+def sample_trips(path, anchors, rng, size, *, month=None):
     source = pq.ParquetFile(path)
+    if not set(COLUMNS).issubset(source.schema_arrow.names):
+        raise DatasetError("missing required TLC columns")
     # Pick row numbers across the whole month. Read one group at a time and
     # convert only selected rows to Python. Reserve extra rows for rejected trips.
     n = source.metadata.num_rows
@@ -105,14 +116,20 @@ def sample_trips(path, anchors, rng, size):
                     rejected["no_shape"] += 1
                     continue
                 times = [row[key].replace(tzinfo=NY) for key in COLUMNS[:3]]
+                # TLC uses New York wall time. A late pickup may be next month in UTC.
+                if month and times[1].strftime("%Y-%m") != month:
+                    rejected["wrong_month"] += 1
+                    continue
                 duration = int((times[2] - times[1]).total_seconds())
                 if not (times[0] <= times[1] and duration > 0 and row["trip_time"] > 0
                         and row["trip_miles"] >= 0 and row["base_passenger_fare"] > 0):
                     rejected["invalid_time_or_value"] += 1
                     continue
                 fare = Decimal(str(row["base_passenger_fare"])).quantize(Decimal(".01"))
+                # Row numbers restart in every source file.
+                ref = f"{month}-{index}" if month else str(index)
                 valid.append(Trip(
-                    trip_id=f"T-NY-{index}", rider_id=f"R-NY-{index}", driver_id=f"D-NY-{index}",
+                    trip_id=f"T-NY-{ref}", rider_id=f"R-NY-{ref}", driver_id=f"D-NY-{ref}",
                     request_time=times[0], pickup_time=times[1], dropoff_time=times[2],
                     pickup_zone=pickup, dropoff_zone=dropoff, pickup_latlon=anchors[pickup],
                     dropoff_latlon=anchors[dropoff], trip_miles=row["trip_miles"],
@@ -371,16 +388,36 @@ def disputes(holdout, labels, rng, trips):
     write_rows(labels / "disputes.jsonl", answers)
 
 
-def build(raw, output, seed):
-    files = sources(raw)
+def temporal_split(files, anchors, seed):
+    training, stats = [], {}
+    # Each month gets an independent random stream. Filtering the test month
+    # cannot affect which trips or linked records are selected for development.
+    for month in (*DEV_MONTHS, TEST_MONTH):
+        trips, stats[month] = sample_trips(files[month], anchors, random.Random(f"{seed}:{month}"),
+                                           PER_MONTH, month=month)
+        if month == TEST_MONTH:
+            evaluation = trips
+        else:
+            training.extend(trips)
+    # Mix development months before selecting GPS traces, incidents and tickets.
+    random.Random(f"{seed}:development").shuffle(training)
+    return training, evaluation, stats
+
+
+def build(raw, output, seed, version="v1"):
+    files = sources(raw, version)
     rng = random.Random(seed)
     lookup, anchors = zones(files)
     if len(lookup) != 265:
         raise DatasetError("expected 265 TLC lookup entries")
-    nyc, sampling = sample_trips(files["trips"], anchors, rng, 40_000)
-    # Split by trip before generating linked evidence. The last 150 trips
-    # belong only to the frozen dispute and safety exercises.
-    training, evaluation = nyc[:-150], nyc[-150:]
+    if version == "v2":
+        training, evaluation, sampling = temporal_split(files, anchors, seed)
+        # The additional test trips have a separate budget from development GPS.
+        target = TARGET + PER_MONTH
+    else:
+        nyc, sampling = sample_trips(files["trips"], anchors, rng, 40_000)
+        training, evaluation = nyc[:-150], nyc[-150:]
+        target = TARGET
     dev, held, labels = (output / name for name in ("development", "holdout", "evaluation"))
     for folder in (dev, held, labels):
         folder.mkdir(mode=0o700)
@@ -390,7 +427,7 @@ def build(raw, output, seed):
     alerts = incidents(dev, labels, training)
     write_rows(dev / "tickets.jsonl", tickets(files["bitext"], rng, training, alerts))
     safety(dev, labels, rng, training[-200:], False)
-    safety(held, labels, rng, evaluation[50:], True)
+    safety(held, labels, rng, evaluation[50:150], True)
     disputes(held, labels, rng, evaluation[:50])
     licences(dev, labels, rng, False)
     licences(held, labels, rng, True)
@@ -408,7 +445,7 @@ def build(raw, output, seed):
     selected = [t for t in training if 180 <= duration(t) <= 1200][:2000]
     if len(selected) != 2000:
         raise DatasetError("insufficient trips for GPS coverage")
-    plans, points = traces(selected, TARGET - counts.total() - len(selected))
+    plans, points = traces(selected, target - counts.total() - len(selected))
     # Link the anomaly, missing samples and clean controls to fare disputes.
     write_rows(dev / "disputes.jsonl", [
         dict(case_id="C-F-"+t.trip_id, trip_id=t.trip_id, type="fare_dispute",
@@ -421,10 +458,10 @@ def build(raw, output, seed):
     write_rows(labels / "gps.jsonl", [dict(trip_id=selected[i].trip_id, anomaly=kind)
                                       for i, kind in enumerate(("jump", "gap", "clean", "clean"))])
     counts.update(traces=len(plans), points=len(points))
-    if abs(counts.total()-TARGET) > TARGET * .05:
+    if abs(counts.total()-target) > target * .05:
         raise DatasetError("record budget outside five percent tolerance")
     manifest = dict(
-        seed=seed, schema="v1", counts=dict(counts), total=counts.total(), variance=counts.total()-TARGET,
+        seed=seed, schema="v1", counts=dict(counts), total=counts.total(), variance=counts.total()-target,
         intervals=dict(Counter(str(t["interval_seconds"]) for t in plans)), sampling=sampling,
         sources={str(path.relative_to(raw)): digest(path) for path in files.values()},
         attribution=["NYC TLC HVFHV January 2026 and taxi zones",
@@ -434,11 +471,18 @@ def build(raw, output, seed):
         holdout=dict(disputes=50, safety=100, documents=50, answerable=50, unsupported=20),
         hashes={str(p.relative_to(output)): digest(p) for p in sorted(output.rglob("*")) if p.is_file()},
     )
+    if version == "v2":
+        manifest["dataset_version"] = version
+        manifest["attribution"][0] = "NYC TLC HVFHV monthly files and taxi zones"
+        manifest["temporal_split"] = dict(
+            development_months=DEV_MONTHS, holdout_month=TEST_MONTH, trips_per_month=PER_MONTH,
+            time_basis="pickup_time in America/New_York", target_records=target,
+            excluded_from_split="Synthetic Bengaluru fixtures")
     (output / "manifest.json").write_text(json.dumps(manifest, sort_keys=True, indent=2)+"\n")
     return manifest
 
 
-def generate(raw, output, seed):
+def generate(raw, output, seed, *, version="v1"):
     # Never replace a frozen split or publish a partial dataset after a failed run.
     if output.exists():
         raise DatasetError("destination already exists")
@@ -446,7 +490,7 @@ def generate(raw, output, seed):
     with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
         stage = Path(tmp) / "dataset"
         stage.mkdir(mode=0o700)
-        result = build(raw, stage, seed)
+        result = build(raw, stage, seed, version)
         stage.rename(output)
     return result
 
@@ -454,13 +498,15 @@ def generate(raw, output, seed):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--seed", type=int, default=20261212)
-    parser.add_argument("--output", type=Path, default=DATA_DIR / "generated" / "v1")
+    parser.add_argument("--version", choices=("v1", "v2"), default="v1")
+    parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     try:
-        report = generate(DATA_DIR / "raw", args.output, args.seed)
+        output = args.output or DATA_DIR / "generated" / args.version
+        report = generate(DATA_DIR / "raw", output, args.seed, version=args.version)
     except (ValueError, OSError, KeyError, TypeError, csv.Error, shapefile.ShapefileException) as error:
         # Avoid echoing source records or validation payloads on failure.
         message = str(error) if isinstance(error, DatasetError) else "invalid source data"
         parser.exit(1, message+"\n")
     print(json.dumps({k: report[k] for k in ("counts", "total", "sampling", "intervals")}))
-    print("manifest_sha256", digest(args.output / "manifest.json"))
+    print("manifest_sha256", digest(output / "manifest.json"))

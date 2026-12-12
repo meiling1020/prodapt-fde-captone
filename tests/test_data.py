@@ -69,3 +69,32 @@ def test_incident_membership_is_separate(tmp_path):
     groups = [json.loads(line) for line in (labels / "incidents.jsonl").read_text().splitlines()]
     assert len({g["cause"] for g in groups}) == 5
     assert all(len(g["alert_ids"]) == 120 for g in groups)
+
+
+def test_local_month_is_checked_before_utc_conversion(tmp_path):
+    # In UTC this New York pickup is already November.
+    row = dict(request_datetime=datetime(2026, 10, 31, 23, 45),
+               pickup_datetime=datetime(2026, 10, 31, 23, 50),
+               dropoff_datetime=datetime(2026, 11, 1, 0, 2),
+               PULocationID=1, DOLocationID=2, base_passenger_fare=10.25,
+               trip_time=720, trip_miles=3.5)
+    path = tmp_path / "month.parquet"
+    pq.write_table(pa.Table.from_pylist([row]), path)
+    anchors = {"1": (40, -73), "2": (41, -74)}
+    selected, _ = sample_trips(path, anchors, random.Random(1), 1, month="2026-10")
+    assert selected[0].pickup_time.month == 11
+    assert selected[0].trip_id == "T-NY-2026-10-0"
+    with pytest.raises(DatasetError, match="insufficient"):
+        sample_trips(path, anchors, random.Random(1), 1, month="2026-11")
+
+
+def test_temporal_holdout_is_required(tmp_path):
+    from scripts.generate_data import DEV_MONTHS
+
+    folder = tmp_path / "nyc_tlc"
+    folder.mkdir()
+    for month in DEV_MONTHS:
+        (folder / f"fhvhv_tripdata_{month}.parquet").touch()
+    with pytest.raises(DatasetError, match="2026-10"):
+        generate(tmp_path, tmp_path / "output", 42, version="v2")
+    assert not (tmp_path / "output").exists()
