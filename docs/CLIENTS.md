@@ -1,0 +1,88 @@
+# Client decisions and clarifications
+
+## Status and authority
+
+Gate 0 approved on 2026-12-11. See [approved discovery](DISCOVERY.md), [prompt workflow](PROMPTS.md) and [assignment](../AI-Powered_Ride-Hailing_Trust_Safety_and_Support_Copilot.pdf).
+
+The user requested Prompt 1, reviewed the discovery proposal, asked where its roles came from and then replied: “okay understood approved”. This approves the discovery scope and proposed defaults following the role clarification. It does not supply unanswered policy values, approve a technology stack or prove implementation. No trainer clarification or seed pack has been received in this chat.
+
+Latest scheduling clarification (2026-12-11): the user said not to assume one week, initially suggested three days, then corrected this to “sorry 4 days”. Use a provisional four-day planning budget. This supersedes the earlier one-week planning assumption, not the PDF's stated requirements. Calendar dates and available working hours remain unconfirmed. No scope reduction is implicitly approved by this correction.
+
+## Role provenance clarification
+
+| Role/persona | Evidence and status |
+| --- | --- |
+| Support agent/general support | Explicit in sample queries and access tests, assignment pages 1–2 |
+| Safety team | Explicit restricted audience on page 2; “safety specialist” is a proposed persona name |
+| Trust and safety lead | Explicit deactivation approver on page 3 |
+| Legal approver | Page 3 requires legal approval and a valid disclosure request reference; the persona name is an interpretation |
+| Driver | Explicit cross-driver access test on page 2; does not mandate a full driver UI |
+| Driver compliance reviewer | Proposed persona derived from document verification/human review; not a prescribed role |
+| Refund approver | Proposed entitlement; page 3 requires an authorised approver but does not name a refund role |
+
+The assignment does not define a complete role matrix. These personas describe duties and their source. The current prototype account model is recorded below.
+
+## Approved assumptions and scope decisions
+
+These remain learner/project assumptions, now approved by the user; they are not claimed as trainer-confirmed business rules.
+
+| ID | Decision/default | Rationale and acceptance example |
+| --- | --- | --- |
+| A-01 | Local prototype with a provisional four-day planning budget; no full rider-facing application | Latest user correction supersedes the one-week budget; focus on operational journeys and evidence, with simulated rider notifications |
+| A-02 | Policies are the fourth core ingestion source alongside trips, GPS and tickets | Refund explanations require policy evidence; image blurring still works independently of OCR coverage |
+| A-03 | Implement driver deactivation and refund issuance as the two sensitive actions | Covers intervention and corrective refunds; actions execute only in a simulator |
+| A-04 | All prototype refunds require independent human approval | Safe simplification while the production threshold remains unspecified; a proposed refund cannot execute before approval |
+| A-05 | Resolve policy applicability by event-time effective policy with relevant city/category | Missing or conflicting applicable policies result in manual review, not an invented refund |
+| A-06 | Configurable 30-minute incident windows, supported by city/service/error evidence | Fits the payment example; unrelated tickets and window-boundary cases must be tested |
+| A-07 | Explicitly synthetic S1–S4 policy with conservative escalation of uncertain high-risk cases | Enables labelled evaluation; exact severity definitions and timelines still need specification |
+| A-08 | Deny access/unmask by default unless explicitly entitled | Support cannot retrieve home/history or safety details; persona names alone grant no privileges |
+| A-09 | Configurable distance/time deviation rules with exceptions and an insufficient-data outcome | GPS gaps or legitimate stops must not automatically imply a refund; numeric thresholds remain open |
+| A-10 | Deterministic offline tests and explicitly configured live evaluation using protected data | Reproducible checks do not depend on network access; offline results are not represented as live-model quality |
+| A-11 | Limited synthetic-document OCR, expiry and prior-document comparison | A mismatch is flagged for review, not declared forgery; unfinished coverage is disclosed |
+| A-12 | Preserve NYC provenance; separately label synthetic Bengaluru zones/routes and INR fares | Never claim NYC coordinates or source fares are Bengaluru observations |
+| A-13 | Measure latency from validated acceptance to persisted outcome/completed response; safety ends at human-queue receipt | Reports expose timing boundaries; escalation latency is not the duration of human investigation |
+| A-14 | Use Support Agent, Admin and Driver as early prototype account roles. Consolidate the five internal personas as Admin duties | Grant safety-team access, trust and safety lead authority, compliance access, refund approval and UI unmasking explicitly. An Admin without the relevant grant is denied. Use distinct requester and approver identities. Carry legal approval and a valid disclosure reference in production design |
+| A-15 | Rider is a persona without a login. Use a simulated report or fixture and simulate acknowledgement and outcome. | Apply the same routing to both paths. Safety signals override a conflicting complaint category. |
+| A-16 | Deactivating D-55120 temporarily suspends new trips pending investigation | A different Admin with lead authority approves. Verify the simulated block and preserve history. |
+| A-17 | Support and Fraud share one read-only MCP server with Safety and Driver Compliance under A-22. Support asks Fraud to investigate one GPS anomaly and uses the result in the dispute. | Use an internal handoff with case and tool permissions. Full A2A and additional fraud scenarios remain open as time permits. |
+| A-18 | The backend runs deterministic safety checks directly at intake. Shared MCP exposes read-only review for authorised safety Admins. | S1 reaches the restricted queue within 60 seconds even during simultaneous LLM and MCP failure. Rechecks cannot duplicate escalation or change deadlines. |
+| A-19 | Group incidents locally by city, zone, service and time window. Combine zones only for an evidenced common cause. | Separate unrelated local map errors. Reconcile city-wide payment totals without double counting. Window boundary details remain proposed. |
+| A-20 | Apply one proposal contract to refunds and suspensions | Require target, requester, reason, evidence, expected impact and policy clause. Reject incomplete proposals and verify independently approved simulated effects. |
+| A-21 | Preserve the four-day budget. The incident-board operations panel remains a Should. A-22 supersedes the earlier optional priority for licence checks. | Image blurring, privacy tests, traces, audit and metrics remain mandatory. Record deferred scope explicitly. |
+| A-22 | Implement Support, Safety, Driver Compliance and Fraud with permission-filtered shared case context in one backend. This supersedes the earlier two-agent limit. | Demonstrate the GPS handoff, post-routing safety guidance and a working synthetic licence check. Preserve A-18, one shared read-only MCP server, independent approval and the four-day budget. Full A2A and additional fraud scenarios remain open as time permits. |
+| A-23 | Start with one working case and add one tested workflow at a time. Keep every production design topic open for implementation as time permits. | Preserve the four-agent baseline, required evidence and four-day budget. Select feasible extensions by value, dependencies and effort. Report actual coverage at release. |
+
+The [PRD](PRD.md) records target formats and minimum schemas in §8.1, including README documentation of extensions. Its §4.1 matrix tracks production coverage for each advanced capability. Keep policy search, the five console views and authorised lookups in the planned prototype. A-23 supersedes earlier implementation cutoffs. Required production design coverage still applies.
+
+## Open questions and dependencies
+
+Approval does not answer these details. Resolve them through explicit decisions or labelled assumptions during PRD/design work.
+
+| ID | Priority | Open item | Current position |
+| --- | --- | --- | --- |
+| Q-01 | High | Panel seed-pack delivery location and date | Not present at discovery; required remediation cannot be claimed complete |
+| Q-02 | High | Refund calculation, production approval threshold and approver assignment | All prototype refunds require approval; no formula or numeric threshold supplied |
+| Q-03 | High | S1–S4 definitions, response timelines and labelled examples | Synthetic policy approach approved; detailed policy not yet written/approved |
+| Q-04 | High | Exact Admin permission assignments, raw-evidence access and UI unmask entitlements | Shared Admin role approved for the prototype. Safety access, approval authority and unmasking remain separately granted and denied by default |
+| Q-05 | High | Route distance/time thresholds and traffic, stops and GPS-gap treatment | Configurable-rule approach approved; numeric criteria unresolved |
+| Q-06 | High | Permitted model/provider, credentials provisioning and budget | Offline test/live evaluation distinction approved; no provider or stack selected |
+| Q-07 | Medium | Policy version/effective-date ties, precedence and exceptions | Event-time applicability and manual review for conflicts approved |
+| Q-08 | Medium | Incident window boundary, late-event and multi-window behavior | Thirty-minute configurable default approved; detailed semantics remain open |
+| Q-09 | Medium | Overall severity-accuracy and citation-faithfulness gate thresholds, holdout size and document precision | Assignment requires gates; only dispute agreement >=80% and zero missed highest-severity cases have supplied accuracy targets |
+| Q-10 | Medium | Dataset access/terms, local capacity and CI execution environment | Must be checked during implementation; no measured capacity or pipeline evidence yet |
+| Q-11 | High | Calendar deadline, available hours and feasibility within four days | Plan provisionally for four days; propose any scope reduction explicitly in the PRD/task review, preserving required evidence and recording gaps |
+
+## Approval history
+
+| Date | Event | Effect |
+| --- | --- | --- |
+| 2026-12-11 | Discovery proposal presented under Prompt 1 | Scope, defaults, risks and unanswered decisions available for review |
+| 2026-12-11 | User asked where the roles came from | Explicit PDF roles/permissions distinguished from proposed personas |
+| 2026-12-11 | User: “okay understood approved” | Gate 0 approved; discovery and decision records may be saved |
+| 2026-12-11 | User rejected the one-week assumption and corrected the shorter budget to “sorry 4 days” | Use four days provisionally; retain mandatory requirements and surface feasibility risks |
+| 2026-12-12 | User requested a shared Admin role for the five internal personas | Update discovery and the PRD. Preserve role-specific permissions and independent approval |
+| 2026-12-12 | User confirmed simulated intake, temporary suspension, the two-agent scope, shared MCP and independent safety escalation, then requested the alignment updates | Apply A-15 through A-21 within the four-day budget |
+| 2026-12-12 | User selected implementation of all four specialist agents with shared case context | A-22 replaces the two-agent scope. The original budget still applies. |
+| 2026-12-12 | User requested incremental delivery and maximum feasible coverage | A-23 keeps further implementation open as time permits. |
+
+The [PRD review draft](PRD.md) incorporates A-14 through A-23. Gate 1 remains pending. The individual scope decisions above do not resolve external dependencies or the proposed numeric business rules.
