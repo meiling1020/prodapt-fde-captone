@@ -90,6 +90,7 @@ Approval does not answer these details. Resolve them through explicit decisions 
 | 2026-12-12 | User approved the simplified Gate 2 architecture and project structure, keeping agent handoff and production scalability | Use one modular FastAPI backend, React, one SQLite database, batch event processing and structured logs with an audit view. Preserve the four agents, typed Support–Fraud handoff, shared MCP and direct safety routing. Keep PostgreSQL and distributed scaling in the production design. |
 | 2026-12-12 | User requested explicit privacy boundaries and selected OpenAI with local SLM backup | Apply the same controls to both paths. Keep direct safety triage independent of both models and MCP. |
 | 2026-12-12 | User approved GPS downsampling for the prototype and assigned lower priority to canary releases | Downsample routine trips, retain four-second samples for selected investigations and run scaled GPS replay separately. Keep the bad-release drill mandatory. Canary rollout is an optional extension after required work. |
+| 2026-12-12 | User approved [AGENTS.md](../AGENTS.md) and requested Prompt 5 | [Four-day plan](PLANS.md) and [task list](TASKS.md) are Gate 3 drafts for review. |
 
 ### Open refinements after Gate 1
 
