@@ -3,13 +3,15 @@
 import json
 import random
 from collections import Counter
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
-from scripts.generate_data import DatasetError, bengaluru, generate, incidents, sample_trips, traces
+from scripts.generate_data import (
+    DatasetError, allocate, bengaluru, generate, incidents, sample_trips, traces,
+)
 
 
 def test_missing_input_and_existing_output(tmp_path):
@@ -98,3 +100,44 @@ def test_temporal_holdout_is_required(tmp_path):
     with pytest.raises(DatasetError, match="2026-10"):
         generate(tmp_path, tmp_path / "output", 42, version="v2")
     assert not (tmp_path / "output").exists()
+
+
+def test_proportional_allocation_protects_rare_cells():
+    assert allocate({1: 98, 2: 1, 3: 1}, 10) == {1: 8, 2: 1, 3: 1}
+    assert allocate({2: 30, 1: 70}, 15) == {1: 11, 2: 4}
+    for size in (1, 101):
+        with pytest.raises(DatasetError):
+            allocate({1: 80, 2: 20}, size)
+
+
+def test_joint_strata_and_boundary_values(tmp_path):
+    def record(day, hour, zone, miles, fare):
+        pickup = datetime(2026, 1, day, hour)
+        return dict(request_datetime=pickup-timedelta(minutes=1), pickup_datetime=pickup,
+                    dropoff_datetime=pickup+timedelta(minutes=2), PULocationID=zone, DOLocationID=1,
+                    base_passenger_fare=fare, trip_time=120, trip_miles=miles)
+
+    # Friday morning, Saturday at the end of morning peak and Sunday evening.
+    first = record(2, 7, 1, 1.9, 14.99)
+    rows = ([first]*70 + [record(3, 10, 2, 2.0, 15.0)]*29 +
+            [record(4, 18, 2, 8.0, 35.0), record(4, 19, 3, 8.0, 35.0),
+             first | {"base_passenger_fare": None}, first | {"trip_miles": float("nan")},
+             first | {"pickup_datetime": datetime(2025, 12, 1)}])
+    path = tmp_path / "example.parquet"
+    pq.write_table(pa.Table.from_pylist(rows), path, row_group_size=17)
+    anchors = {"1": (40, -73), "2": (41, -74)}
+
+    def draw(seed):
+        return sample_trips(path, anchors, random.Random(seed), 10, month="2026-01", stratified=True)
+
+    trips, stats = draw(42)
+    assert stats["eligible"] == 100 and stats["excluded"] == 4
+    assert stats["cells"] == {
+        "high/peak/weekday/short/low": {"population": 70, "selected": 7},
+        "lower/off_peak/weekend/medium/mid": {"population": 29, "selected": 2},
+        "lower/peak/weekend/long/high": {"population": 1, "selected": 1},
+    }
+    assert len({t.trip_id for t in trips}) == 10
+    assert Counter(t.trip_miles for t in trips) == {1.9: 7, 2: 2, 8: 1}
+    assert draw(42) == (trips, stats)
+    assert draw(43)[0] != trips

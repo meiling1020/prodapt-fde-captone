@@ -14,6 +14,8 @@ from decimal import Decimal
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+import pyarrow as pa
+import pyarrow.compute as pc
 import pyarrow.parquet as pq
 import shapefile
 from PIL import Image, ImageDraw, ImageFont
@@ -51,11 +53,11 @@ class DatasetError(ValueError):
 
 
 def sources(raw, version="v1"):
-    if version not in ("v1", "v2"):
+    if version not in ("v1", "v2", "v3"):
         raise DatasetError("unsupported dataset version")
     paths = {}
     trips = {"trips": "nyc_tlc/fhvhv_tripdata_2026-01.parquet"}
-    if version == "v2":
+    if version in ("v2", "v3"):
         trips = {month: f"nyc_tlc/fhvhv_tripdata_{month}.parquet"
                  for month in (*DEV_MONTHS, TEST_MONTH)}
     for name, pattern in {
@@ -88,14 +90,128 @@ def zones(paths):
     return rows, anchors
 
 
-def sample_trips(path, anchors, rng, size, *, month=None):
+# Local sampling choices, not pricing or fraud rules. Each month has at most
+# 2 time bands x 2 day types x 2 demand bands x 3 distances x 3 fare bands.
+STRATA = {
+    "peak_hours_local": [7, 8, 9, 16, 17, 18],
+    "weekend": ["Saturday", "Sunday"],
+    "high_demand": "top quarter of active pickup zones by eligible trips, ties by zone ID",
+    "distance_miles": [2, 8],
+    "base_fare_usd": [15, 35],
+    "allocation": "proportional by joint cell, minimum one per nonempty cell",
+}
+
+
+def allocate(counts, size):
+    """Round proportional quotas to exactly size, protecting rare combinations."""
+    total = sum(counts.values())
+    if not counts or size < len(counts) or size > total:
+        raise DatasetError("insufficient capacity for stratified sample")
+    quota = {k: max(1, n * size // total) for k, n in counts.items()}
+    # Add to the most under-represented cell or remove from the most
+    # over-represented one. Integer arithmetic makes ties reproducible.
+    while sum(quota.values()) != size:
+        step = 1 if sum(quota.values()) < size else -1
+        eligible = [k for k in counts if 1 <= quota[k] + step <= counts[k]]
+        chosen = max(eligible, key=lambda k: (step * (counts[k]*size - quota[k]*total), -k))
+        quota[chosen] += step
+    return quota
+
+
+def cell_name(code):
+    """Decode the compact key for the manifest, in the same order as the encoder."""
+    demand, rest = divmod(code - 1, 36)
+    peak, rest = divmod(rest, 18)
+    weekend, rest = divmod(rest, 9)
+    distance, fare = divmod(rest, 3)
+    return "/".join([("lower", "high")[demand], ("off_peak", "peak")[peak],
+                     ("weekday", "weekend")[weekend], ("short", "medium", "long")[distance],
+                     ("low", "mid", "high")[fare]])
+
+
+def monthly_codes(source, anchors, month):
+    """Keep a small numeric key per row while scanning the full eligible population."""
+    start = datetime.strptime(month, "%Y-%m")
+    end = (start + timedelta(days=32)).replace(day=1)
+    known = pa.array([int(z) for z in anchors])
+    hours = pa.array(STRATA["peak_hours_local"])
+    codes = []
+    for batch in source.iter_batches(batch_size=262144, columns=COLUMNS):
+        pickup = batch["pickup_datetime"]
+        miles, fare = batch["trip_miles"], batch["base_passenger_fare"]
+        zone = batch["PULocationID"]
+        # Apply the same eligibility rules before measuring demand and drawing rows.
+        valid = pc.and_(pc.greater_equal(pickup, start), pc.less(pickup, end))
+        for check in (pc.less_equal(batch["request_datetime"], pickup),
+                      pc.greater_equal(pc.subtract(batch["dropoff_datetime"], pickup),
+                                       timedelta(seconds=1)),
+                      pc.greater(batch["trip_time"], 0), pc.is_finite(miles),
+                      pc.greater_equal(miles, 0), pc.is_finite(fare), pc.greater(fare, 0),
+                      pc.is_in(zone, value_set=known),
+                      pc.is_in(batch["DOLocationID"], value_set=known)):
+            valid = pc.and_(valid, check)
+
+        # The low 36 combinations record time, day, distance and fare. Preserve
+        # the zone number until all its pickup counts are known. Zero means invalid.
+        code = pc.multiply(zone, 36)
+        for flag, weight in [(pc.is_in(pc.hour(pickup), value_set=hours), 18),
+                             (pc.greater_equal(pc.day_of_week(pickup), 5), 9)]:
+            code = pc.add(code, pc.if_else(flag, weight, 0))
+        for column, bounds, weight in [(miles, STRATA["distance_miles"], 3),
+                                       (fare, STRATA["base_fare_usd"], 1)]:
+            for bound in bounds:
+                code = pc.add(code, pc.if_else(pc.greater_equal(column, bound), weight, 0))
+        codes.append(pc.cast(pc.if_else(pc.fill_null(valid, False), code, 0), pa.uint16()))
+
+    zone_totals = Counter()
+    keys = pa.chunked_array(codes, type=pa.uint16())
+    for row in pc.value_counts(keys).to_pylist():
+        if row["values"]:
+            zone_totals[row["values"] // 36] += row["counts"]
+    ranked = sorted(zone_totals, key=lambda z: (-zone_totals[z], z))
+    high = set(ranked[:math.ceil(len(ranked)/4)])
+    # A lookup table turns zone numbers into two local demand bands.
+    lookup = [0] * (36 * (max(zone_totals, default=0) + 1))
+    for zone_id in ranked:
+        for band in range(36):
+            lookup[zone_id*36 + band] = 1 + band + (36 if zone_id in high else 0)
+    cells = pc.take(pa.array(lookup, type=pa.uint8()), keys)
+    return cells, sorted(high)
+
+
+def stratified_indices(source, anchors, month, rng, size):
+    cells, high = monthly_codes(source, anchors, month)
+    counts = {item["values"]: item["counts"] for item in pc.value_counts(cells).to_pylist()}
+    excluded = counts.pop(0, 0)
+    quotas = allocate(counts, size)
+    # Sort row references only. Sample distinct positions within each cell,
+    # then return to file order for the existing Parquet reader.
+    order = pc.sort_indices(cells)
+    positions = []
+    start = excluded
+    for cell in sorted(counts):
+        end = start + counts[cell]
+        positions.extend(rng.sample(range(start, end), quotas[cell]))
+        start = end
+    selected = sorted(pc.take(order, positions).to_pylist())
+    stats = dict(eligible=sum(counts.values()), excluded=excluded, high_demand_zones=high,
+                 cells={cell_name(k): dict(population=n, selected=quotas[k])
+                        for k, n in counts.items()})
+    return selected, stats
+
+
+def sample_trips(path, anchors, rng, size, *, month=None, stratified=False):
     source = pq.ParquetFile(path)
     if not set(COLUMNS).issubset(source.schema_arrow.names):
         raise DatasetError("missing required TLC columns")
     # Pick row numbers across the whole month. Read one group at a time and
     # convert only selected rows to Python. Reserve extra rows for rejected trips.
     n = source.metadata.num_rows
-    candidates = sorted(rng.sample(range(n), min(n, size + size // 5)))
+    strata = {}
+    if stratified:
+        candidates, strata = stratified_indices(source, anchors, month, rng, size)
+    else:
+        candidates = sorted(rng.sample(range(n), min(n, size + size // 5)))
     offset = cursor = 0
     valid, rejected = [], Counter()
     for group in range(source.num_row_groups):
@@ -141,7 +257,7 @@ def sample_trips(path, anchors, rng, size, *, month=None):
     if len(valid) < size:
         raise DatasetError("insufficient valid TLC trips")
     return valid[:size], dict(source_rows=n, candidates=len(candidates), rejected=dict(rejected),
-                              unused_valid=len(valid)-size)
+                              unused_valid=len(valid)-size, **strata)
 
 
 def bengaluru():
@@ -388,13 +504,13 @@ def disputes(holdout, labels, rng, trips):
     write_rows(labels / "disputes.jsonl", answers)
 
 
-def temporal_split(files, anchors, seed):
+def temporal_split(files, anchors, seed, *, stratified=False):
     training, stats = [], {}
     # Each month gets an independent random stream. Filtering the test month
     # cannot affect which trips or linked records are selected for development.
     for month in (*DEV_MONTHS, TEST_MONTH):
         trips, stats[month] = sample_trips(files[month], anchors, random.Random(f"{seed}:{month}"),
-                                           PER_MONTH, month=month)
+                                           PER_MONTH, month=month, stratified=stratified)
         if month == TEST_MONTH:
             evaluation = trips
         else:
@@ -410,8 +526,8 @@ def build(raw, output, seed, version="v1"):
     lookup, anchors = zones(files)
     if len(lookup) != 265:
         raise DatasetError("expected 265 TLC lookup entries")
-    if version == "v2":
-        training, evaluation, sampling = temporal_split(files, anchors, seed)
+    if version in ("v2", "v3"):
+        training, evaluation, sampling = temporal_split(files, anchors, seed, stratified=version == "v3")
         # The additional test trips have a separate budget from development GPS.
         target = TARGET + PER_MONTH
     else:
@@ -471,13 +587,15 @@ def build(raw, output, seed, version="v1"):
         holdout=dict(disputes=50, safety=100, documents=50, answerable=50, unsupported=20),
         hashes={str(p.relative_to(output)): digest(p) for p in sorted(output.rglob("*")) if p.is_file()},
     )
-    if version == "v2":
+    if version in ("v2", "v3"):
         manifest["dataset_version"] = version
         manifest["attribution"][0] = "NYC TLC HVFHV monthly files and taxi zones"
         manifest["temporal_split"] = dict(
             development_months=DEV_MONTHS, holdout_month=TEST_MONTH, trips_per_month=PER_MONTH,
             time_basis="pickup_time in America/New_York", target_records=target,
             excluded_from_split="Synthetic Bengaluru fixtures")
+    if version == "v3":
+        manifest["stratification"] = STRATA
     (output / "manifest.json").write_text(json.dumps(manifest, sort_keys=True, indent=2)+"\n")
     return manifest
 
@@ -498,7 +616,7 @@ def generate(raw, output, seed, *, version="v1"):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--seed", type=int, default=20261212)
-    parser.add_argument("--version", choices=("v1", "v2"), default="v1")
+    parser.add_argument("--version", choices=("v1", "v2", "v3"), default="v1")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     try:
@@ -508,5 +626,9 @@ if __name__ == "__main__":
         # Avoid echoing source records or validation payloads on failure.
         message = str(error) if isinstance(error, DatasetError) else "invalid source data"
         parser.exit(1, message+"\n")
-    print(json.dumps({k: report[k] for k in ("counts", "total", "sampling", "intervals")}))
+    # V3 has 360 quota rows. Keep those in the manifest and the CLI concise.
+    keys = ["counts", "total", "sampling", "intervals"]
+    if args.version == "v3":
+        keys.remove("sampling")
+    print(json.dumps({k: report[k] for k in keys}))
     print("manifest_sha256", digest(output / "manifest.json"))

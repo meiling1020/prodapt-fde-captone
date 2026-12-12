@@ -202,6 +202,26 @@ backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/test_data.py 
 
 The default CLI still builds v1. V2 uses the same record schema with month-qualified NYC trip and party IDs. The [v2 validation record](docs/evidence/tasks/RHC-008A/README.md) explains the split, file hashes and test coverage. Never combine the two versions into a single training or evaluation corpus.
 
+### Stratified NYC sample (v3)
+
+V3 uses the same five files and chronological split as v2. It draws 10,000 distinct trips per month. The generator counts all eligible records in each combination, gives each nonempty combination at least one place and rounds proportional quotas to exactly 10,000. It samples randomly within each combination using a separate seeded stream per month.
+
+| Dimension | Prototype grouping |
+| --- | --- |
+| Pickup hour in New York | Peak from 07:00 to before 10:00 and 16:00 to before 19:00 every day. All other times are off-peak. |
+| Day | Monday through Friday or Saturday and Sunday |
+| Pickup demand | High for the top quarter of active zones by monthly eligible pickups, rounding up and breaking ties by ascending zone ID. Remaining zones form the lower-demand group. |
+| Trip miles | Under 2, 2 to under 8, or 8 and above |
+| Base passenger fare in USD | Under 15, 15 to under 35, or 35 and above |
+
+These are sampling choices. Each month determines its own zone ranking. Keep October 2026 out of development and retrieval. Existing v1 and v2 remain frozen. Use the following command only for an unused v3 destination.
+
+```sh
+PYTHONPATH=backend backend/.venv/bin/python scripts/generate_data.py --version v3
+```
+
+See [v3 evidence and verification](docs/evidence/tasks/RHC-008B/README.md) for the monthly results. The default command still produces v1.
+
 ## Local privacy boundaries
 
 The [privacy helpers](backend/app/security/privacy.py) operate after access checks. A protected trip contains only the existing rider alias, a driver token and approved zone IDs. Unknown areas stop export. Keep saved places, exact points and identity mappings restricted. Token generation requires a stable secret key of at least 32 random bytes supplied by a trusted caller. Separate driver, contact, licence, registration and payment tokens prevent cross-field matches. Tests use temporary keys. No key is needed to run the current demo.
