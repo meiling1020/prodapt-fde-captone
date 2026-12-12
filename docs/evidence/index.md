@@ -8,6 +8,7 @@ Use the [task list](../TASKS.md) and [PRD](../PRD.md) to trace each entry. Outco
 | RHC-002 | FR-13, BR-13, SEC-04, SEC-07 | Role authentication, assignment, session invalidation and HTTPS lifecycle | Passed locally | [Access checks](tasks/RHC-002/README.md) |
 | RHC-003 | FR-12, BR-12, BR-14, SEC-01, SEC-09 | Simulated intake, restricted routing, receipt privacy, audit and rollback | Passed locally | [Intake checks](tasks/RHC-003/README.md) |
 | RHC-004 | FR-05, BR-08, NFR-02, SEC-09 | Offline S1 receipt, deadline, queue visibility, retries and rollback | Passed locally | [S1 checks](tasks/RHC-004/README.md) |
+| RHC-005 | FR-03, FR-04, BR-02, NEG-01 | Cited fare recommendation, missing evidence, correction cap and audited refusals | Passed locally | [Dispute checks](tasks/RHC-005/README.md) |
 | RHC-006 | EV-01, EV-03, SEC-08 | Broken health response, then restored response. Check process exits, build identity and suppression of fixture output. | Passed locally, including an expected failing run | [Replay steps](tasks/RHC-006/README.md) and [captured results](tasks/RHC-006/local-runs.txt) |
 | RHC-006 | EV-03 | Hosted workflow invocation | Untested | [Workflow](../../../.github/workflows/capstone-smoke.yml) |
 | RHC-030 | EV-03 | Functional, security and AI promotion gates | Untested | Scheduled in [M6](../TASKS.md#m6--evaluation-and-release-gates) |

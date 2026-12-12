@@ -9,7 +9,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from .database import open_database
-from .routers import auth, reports, safety
+from .routers import auth, cases, reports, safety
 
 
 def create_app(database_path: Path | None = None) -> FastAPI:
@@ -28,7 +28,7 @@ def create_app(database_path: Path | None = None) -> FastAPI:
     @api.middleware("http")
     async def protect_session(request: Request, call_next):
         request.state.ingress = monotonic()
-        if request.url.path.startswith(("/auth/", "/cases/", "/reports", "/safety")) and request.url.scheme != "https":
+        if request.url.path.startswith(("/auth/", "/cases/", "/chat", "/reports", "/safety")) and request.url.scheme != "https":
             return JSONResponse({"detail": "HTTPS required"}, status_code=403,
                                 headers={"Cache-Control": "no-store"})
         response = await call_next(request)
@@ -47,6 +47,7 @@ def create_app(database_path: Path | None = None) -> FastAPI:
         return {"status": "ok"}
 
     api.include_router(auth.router)
+    api.include_router(cases.router)
     api.include_router(reports.router)
     api.include_router(safety.router)
     return api

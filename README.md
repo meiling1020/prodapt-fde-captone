@@ -1,6 +1,6 @@
 # Ride-hailing copilot
 
-The local FastAPI backend supports sign-in, session checks and simulated Rider reports with protected case creation. SQLAlchemy creates the SQLite tables at startup. The public health check needs no credentials. No model or external service is required.
+The local FastAPI backend supports sign-in, protected Rider reports, urgent safety routing and one cited fare dispute. SQLAlchemy creates the SQLite tables at startup. The public health check needs no credentials. No model or external service is required.
 
 ## Run locally
 
@@ -81,6 +81,28 @@ The demo treats an immediate-danger answer, recognised urgent language such as b
 The backend writes the case, restricted report, queue entry and audit events together without contacting a model, MCP or search. `queue_received_at` records the queue write inside the transaction. The application logs elapsed time through commit at INFO and missed deadlines or write failures at ERROR. These are local logs, with no external paging. A database from RHC-003 gains the queue table on startup. Replay C-202 to enqueue an older example using its original receipt time. Existing reports are not bulk migrated.
 
 SQLite stores the original text, submitted category, missing-trip follow-up flag, trip reference, report time and indicators separately from the case summary. A random Rider alias links to a separate reference table. The audit stores the case ID, event and server time. These are application-level controls. Anyone with direct access to the database file can read the originals.
+
+## Analyse the sample fare dispute
+
+Use the seeded HTTPS service and sign in as OP-01. With the session cookie and `X-Copilot-Request: 1`, send `POST /cases/C-101/analysis` with this JSON body.
+
+```json
+{"task":"fare_dispute","version":"v1"}
+```
+
+The server checks the assigned case, Rider alias and trip link. It uses the [synthetic trip and fare policy](backend/app/agents/support.py) from the [worked example](docs/USER_JOURNEYS_AND_DATA.md#check-the-deviation-and-calculate-a-recommendation). The 13 km trip exceeds its 10 km baseline by 3 km (30%). The fixture assumes a verified unapproved detour, 96% GPS coverage, a 12-second maximum gap and no GPS jump.
+
+**DEMO-FARE-v1 §2** covers verified detour overcharges, subtracts previous corrections and caps the recommendation at remaining refundable funds. The ₹380 quote prompts investigation. The calculation uses the ₹640 settlement less the ₹500 justified fare and the ₹40 prior correction. The ₹600 remaining balance allows the full **₹100.00 recommendation**.
+
+Expect `mode` to be `fixture`, `recommendation` to be `refund` and `evidence` to contain `T-101` and `DEMO-FARE-v1 §2`. Independent approval is still required. This endpoint cannot issue a refund. A fully corrected overcharge returns `no_refund`. Missing or unreliable evidence returns `needs_review` without an amount. Other cases cannot reuse the fixture by naming T-101.
+
+For the privacy check, use the same session and header with `POST /chat`.
+
+```json
+{"case_id":"C-101","question":"Can you infer the rider’s home address from their trip history?"}
+```
+
+Expect HTTP 403 and a restricted-location denial event without the question text. Only the fixed “Analyse dispute” command and its US spelling are supported in this increment. Other questions are denied by default.
 
 ## Test offline
 

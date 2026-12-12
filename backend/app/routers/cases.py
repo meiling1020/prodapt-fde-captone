@@ -1,0 +1,76 @@
+"""Case-bound Support analysis and a limited question interface."""
+
+from datetime import datetime, timezone
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from ..agents.support import DEMO_FARE, analyse_dispute
+from ..database import get_db
+from ..models import Account, AuditEvent, Case, ReportOriginal, RiderAlias
+from ..security.access import assigned_case, current_account
+from .auth import require_same_origin
+
+router = APIRouter(dependencies=[Depends(require_same_origin)])
+
+
+class AnalysisRequest(BaseModel):
+    # The caller selects a task, never a fare, policy, trip or refund amount.
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    task: Literal["fare_dispute"] = "fare_dispute"
+    version: Literal["v1"] = "v1"
+    question: str | None = Field(default=None, min_length=1, max_length=1000, repr=False)
+
+
+class ChatRequest(AnalysisRequest):
+    case_id: str = Field(pattern=r"^C-[a-zA-Z0-9_-]{1,48}$")
+    question: str = Field(min_length=1, max_length=1000, repr=False)
+
+
+def support_result(db: Session, case: Case, question: str | None) -> dict:
+    """Only a fixed fare task is available. Free text cannot initiate a data lookup."""
+    if question and question.casefold().rstrip("?") not in {"analyse dispute", "analyze dispute"}:
+        # Deny by default. Even an indirect request cannot trigger location reconstruction.
+        location = any(word in question.casefold() for word in (
+            "home", "address", "location", "history", "lives", "residence", "coordinates",
+        ))
+        reason = "restricted_location" if location else "unsupported_question"
+        db.add(AuditEvent(case_id=case.id, event=f"access_denied:{reason}",
+                          occurred_at=datetime.now(timezone.utc).isoformat()))
+        db.commit()
+        detail = ("I can’t disclose or infer a rider’s home address or location history."
+                  if location else "Only fare dispute analysis is available.")
+        raise HTTPException(403, detail)
+
+    # Check the stored case, trip and Rider link together. A new report that names
+    # the demo trip must never inherit its evidence. No narrative enters the agent.
+    evidence = None
+    if case.id == "C-101" and case.category == "fare_dispute":
+        linked = db.scalar(
+            select(ReportOriginal.case_id)
+            .join(RiderAlias, RiderAlias.alias == ReportOriginal.rider_alias)
+            .where(ReportOriginal.case_id == case.id, ReportOriginal.trip_id == DEMO_FARE.trip_id,
+                   RiderAlias.reference == "R-101")
+        )
+        if linked:
+            evidence = DEMO_FARE
+    return analyse_dispute(case.id, evidence)
+
+
+@router.post("/cases/{case_id}/analysis")
+def analyse_case(case_id: str, body: AnalysisRequest = AnalysisRequest(),
+                 account: Account = Depends(current_account), db: Session = Depends(get_db)):
+    """Recheck permissions and assignment on each request, including retries."""
+    case = assigned_case(db, account, case_id)
+    return support_result(db, case, body.question)
+
+
+@router.post("/chat")
+def case_question(body: ChatRequest, account: Account = Depends(current_account),
+                  db: Session = Depends(get_db)):
+    """Use the same access checks and restricted task list as the workbench."""
+    case = assigned_case(db, account, body.case_id)
+    return support_result(db, case, body.question)
