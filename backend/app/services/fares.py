@@ -1,15 +1,22 @@
 """Reconcile a metered trip against its policy and published payment ledger."""
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime
 from decimal import Decimal
 from hashlib import sha256
 
-from .routes import EARTH, Route, reconstruct
+from ..security.privacy import FARE_SUMMARY
+from .routes import Route
 
 # Both frozen NYC PDFs have the same reviewed clauses after their title line.
 CLAUSES_SHA256 = "dcfad38ceba5c46fee4d6d1ae157c9c1b8c3411d12f3e0ffdcf9e38eb8feb4ef"
-FARE_POLICY = "DEMO-FARE-v1 §2"
+# Only reviewed policy versions can supply text or define a meter unit.
+# The trip, charge, rate and observed distance always come from published records.
+REVIEWED = {
+    "NYC-fare-v1": ("NYC", 1, "USD", 100, CLAUSES_SHA256, "§§1–5"),
+    "NYC-fare-v2": ("NYC", 2, "USD", 100, CLAUSES_SHA256, "§§1–5"),
+    "DEMO-FARE-v1": ("Demo", 1, "INR", 300, sha256(FARE_SUMMARY.encode()).hexdigest(), "§2"),
+}
 
 
 @dataclass(frozen=True)
@@ -24,25 +31,27 @@ class FareEvidence:
     policy: str
     currency: str
     components: dict
+    fixture: bool = False
 
 
 def tariff(trip, fare, policy):
-    """Only the two reviewed NYC tariff versions implement this formula."""
+    """Verify the stored policy and meter before exposing a citation."""
     pickup = datetime.fromisoformat(trip["pickup_time"])
     policy_id = policy["policy_id"]
     clauses = "\n".join(policy["clauses"][1:])
     start = datetime.fromisoformat(policy["effective_from"])
     end = datetime.fromisoformat(policy["effective_to"])
-    if (policy_id not in ("NYC-fare-v1", "NYC-fare-v2") or fare["policy_id"] != policy_id
-            or policy_id != f"NYC-fare-v{policy['version']}" or policy["category"] != "fare"
-            or not policy["city"] == fare["city"] == "NYC"
-            or not trip["currency"] == fare["currency"] == "USD"
-            or not start <= pickup < end or sha256(clauses.encode()).hexdigest() != CLAUSES_SHA256):
+    city, version, currency, unit, expected, sections = REVIEWED[policy_id]
+    # Older SQLite imports retain the original v4 rate field.
+    rate = fare.get("rate_cents", fare.get("cents_per_100m"))
+    if (fare["policy_id"] != policy_id or policy["version"] != version or policy["category"] != "fare"
+            or not policy["city"] == fare["city"] == city or not trip["currency"] == fare["currency"] == currency
+            or not start <= pickup < end or sha256(clauses.encode()).hexdigest() != expected
+            or fare.get("unit_metres", 100) != unit or not rate or rate < 0):
         raise ValueError("Inapplicable policy")
-    # Never copy arbitrary PDF text into the tool response.
-    return {**{k: fare[k] for k in ("fixed_cents", "cents_per_100m", "billed_units")},
-            "currency": "USD", "estimated_fare": trip["estimated_fare"],
-            "policy": policy_id + " §§1–5"}
+    return dict(fixed_cents=fare["fixed_cents"], rate_cents=rate, billed_units=fare["billed_units"],
+                unit_metres=unit, currency=currency, estimated_fare=trip["estimated_fare"],
+                policy=f"{policy_id} {sections}")
 
 
 def balance(events, currency):
@@ -74,10 +83,9 @@ def calculate(trip_id, trip, route: Route, fare, payment):
     """Rebuild both the billed and policy-eligible totals from protected tool results."""
     if not trip["currency"] == fare["currency"] == payment["currency"]:
         raise ValueError("Currency mismatch")
-    demo = fare["policy"] == FARE_POLICY
-    unit = 300 if demo else 100
+    unit = fare["unit_metres"]
     fixed = fare["fixed_cents"]
-    rate = fare["rate_per_300m"] if demo else fare["cents_per_100m"]
+    rate = fare["rate_cents"]
 
     def units(km):
         # Round to the nearest tariff unit, including exact half units.
@@ -94,28 +102,4 @@ def calculate(trip_id, trip, route: Route, fare, payment):
                       billed_units=billed, eligible_units=eligible)
     return FareEvidence(trip_id, route, Decimal(fare["estimated_fare"]), paid, justified,
                         Decimal(payment["previous_corrections"]), Decimal(payment["remaining"]),
-                        fare["policy"], trip["currency"], components)
-
-
-def demo_records():
-    """Separate INR regression. Generate the GPS observations from a synthetic drive."""
-    start = datetime.fromisoformat("2026-01-01T10:00:00+05:30")
-    trip = dict(trip_id="T-101", pickup_time=start.isoformat(), currency="INR",
-                dropoff_time=(start + timedelta(seconds=400)).isoformat(), final_fare="640.00")
-    plan = dict(trip_id="T-101", interval_seconds=4, expected=101,
-                planned_metres=10000, planned_seconds=400)
-    points = []
-    for i in range(101):
-        if i in (20, 21, 70, 71):
-            continue
-        lon, lat, _ = EARTH.fwd(0, 0, 90, i*130)
-        points.append(dict(trip_id="T-101", sequence=i, lon=lon, lat=lat,
-                           occurred_at=(start + timedelta(seconds=i*4)).isoformat()))
-    fare = dict(currency="INR", estimated_fare="380.00", fixed_cents=3800,
-                rate_per_300m=1400, billed_units=43, policy=FARE_POLICY)
-    charge = dict(payment_id="demo", obligation="ride", status="settled", currency="INR",
-                  amount="640.00", refundable_cents=60000)
-    ledger = balance([charge, dict(charge, status="correction", amount="40.00")], "INR")
-    return {"trip_summary": dict(currency="INR", fixture=True, final_fare=trip["final_fare"]),
-            "route_summary": reconstruct(trip, plan, points).summary(),
-            "fare_breakdown": fare, "payment_status": ledger}
+                        fare["policy"], trip["currency"], components, trip.get("fixture", False))

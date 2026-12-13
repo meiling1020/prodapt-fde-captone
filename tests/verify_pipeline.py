@@ -17,6 +17,11 @@ from app.services.payments import reconcile
 from scripts.ingest_data import V4, import_v4
 
 
+def development_cases():
+    # Use the frozen input manifest of disputes, never a naming convention or answer file.
+    return {json.loads(line)["case_id"] for line in (V4 / "development/disputes.jsonl").read_text().splitlines()}
+
+
 @pytest.fixture(scope="module")
 def pipeline(tmp_path_factory, seed_database):
     # Both checks use one development import. Only the replay check imports again.
@@ -44,11 +49,14 @@ def test_v4_import_and_replay(pipeline):
     replay = import_v4(engine)
     print(replay)
     assert replay["published"] == 0
-    assert totals == {k: v["accepted"] for k, v in first["sources"].items()}
-    assert totals == dict(zones=265, trips=40003, safety=200, policies=20, traces=2000,
+    # The local seed and the frozen import coexist. Score only the imported disputes.
+    seeded = Counter(trips=1, traces=1, points=97, policies=1, fares=1, payments=2, disputes=1)
+    imported = Counter({k: v["accepted"] for k, v in first["sources"].items()})
+    assert totals == imported + seeded
+    assert imported == dict(zones=265, trips=40003, safety=200, policies=20, traces=2000,
                           points=35838, alerts=600, tickets=20000, payments=16, fares=10, disputes=10)
     assert queue == {None: 150, "S1": 50}
-    assert first["published"] == sum(totals.values()) - 210
+    assert first["published"] == sum(imported.values()) - 210
     for source, result in first["sources"].items():
         assert result["rejected"] == 0
         assert result["duplicate"] == int(source == "payments")
@@ -109,7 +117,7 @@ def test_full_payment_ledger(pipeline):
         outage, = [item for item in correlate(db) if item.service == "payments"]
         scoped = reconcile(db, key, outage)
         assert db.scalar(select(func.count()).select_from(SourceEvent).where(
-            SourceEvent.source == "payments", SourceEvent.processed_at.is_not(None))) == 16
+            SourceEvent.source == "payments", SourceEvent.processed_at.is_not(None))) == 18
         assert full == scoped
         expected = {json.loads(line)["duplicate_trip"] for line in
                     (V4 / "evaluation/payments.jsonl").read_text().splitlines()}
@@ -131,7 +139,7 @@ async def test_v4_tool_reads(pipeline):
     cookie = secrets.token_urlsafe(32)
     with Session(engine) as db, db.begin():
         db.add(LoginSession(token_hash=digest(cookie), account_id="OP-01", expires_at=int(time.time())+300))
-        refs = db.scalars(select(SourceEvent.reference).where(SourceEvent.source == "disputes")).all()
+    refs = sorted(development_cases())
     assert len(refs) == 10
     for ref in refs:
         async with connect(engine, cookie, agent="support", task="fare_dispute", case_id=ref) as (mcp, args):
@@ -156,7 +164,7 @@ async def test_development_fares(pipeline, offline, monkeypatch, tmp_path):
     cookie = secrets.token_urlsafe(32)
     with Session(engine) as db, db.begin():
         db.add(LoginSession(token_hash=digest(cookie), account_id="OP-01", expires_at=int(time.time())+300))
-        refs = db.scalars(select(SourceEvent.reference).where(SourceEvent.source == "disputes")).all()
+    refs = sorted(development_cases())
 
     if offline:
         monkeypatch.setattr(search, "MODEL", tmp_path / "absent")
@@ -186,7 +194,8 @@ def test_unverified_fare_policy(pipeline):
 
     engine, _ = pipeline
     with Session(engine) as db:
-        fare = db.scalar(select(SourceEvent.payload).where(SourceEvent.source == "fares"))
+        fare = db.scalar(select(SourceEvent.payload).where(
+            SourceEvent.source == "fares", SourceEvent.payload["city"].as_string() == "NYC"))
         trip = db.get(SourceEvent, ("trips", fare["trip_id"])).payload
         policy = db.get(SourceEvent, ("policies", fare["policy_id"])).payload
         assert tariff(trip, fare, policy)["currency"] == "USD"
@@ -204,7 +213,7 @@ def test_scoped_related_evidence(pipeline):
     start = datetime(2025, 1, 1, tzinfo=timezone.utc)
     end = datetime(2027, 1, 1, tzinfo=timezone.utc)
     with Session(engine) as db:
-        allowed = set(db.scalars(select(SourceEvent.reference).where(SourceEvent.source == "disputes")))
+        allowed = development_cases()
         allowed.update(i.incident_id for i in correlate(db, record=False))
     hits = similar(engine, "OP-01", "NYC", "fare", start, end)
     assert hits and set(hits) <= allowed

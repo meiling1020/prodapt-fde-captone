@@ -42,7 +42,15 @@ Choose four distinct 12–256 character passwords. The seed command prompts priv
 | ADM-01 | `COPILOT_ADMIN_PASSWORD` | Admin with safety-team access only, 403 |
 | D-100 | `COPILOT_DRIVER_PASSWORD` | Driver, 403 |
 
-Run once with the backend stopped. The command refuses to overwrite existing demo records. The default database is `.runtime/copilot.sqlite3`. To isolate a run, set `COPILOT_DB_PATH` to the same absolute SQLite file path for setup and startup.
+Run `npm run seed` from `frontend/` with the backend stopped. Choose the step for your database.
+
+- **New database** — Run once to create the accounts, report and 104 SQLite evidence records. No dataset downloads are required.
+- **Older account-only setup with the original C-101 report** — Run once to add the missing ledger. Existing credentials and the original receipt are preserved.
+- **Already seeded** — Skip this command on later starts. It refuses to overwrite existing evidence or incomplete account sets.
+
+The [seed script](../backend/app/seed.py) loads the [bundled demo samples](DATA_GUIDE.md#bundled-demo-samples) and uses the same [validation](../backend/app/services/ingest.py) as imported trips.
+
+The default database is `.runtime/copilot.sqlite3`. To isolate a run, set `COPILOT_DB_PATH` to the same absolute SQLite file path for setup and startup. The following Python command is equivalent to the npm command.
 
 ```sh
 (cd backend && .venv/bin/python -m app.seed)
@@ -66,7 +74,7 @@ The server stores only a digest of the session token. Changes to an account’s 
 
 ## Run the React console
 
-After installing the backend dependencies, use Node.js 24 or 26, npm and OpenSSL. From `frontend/`, run `npm run seed` once for a new database with the API stopped. Skip seeding if you already created the [demo accounts](#try-the-protected-case). Start the backend with `npm run api` unless the HTTPS backend is already running on port 8765.
+After installing the backend dependencies, use Node.js 24 or 26, npm and OpenSSL. From `frontend/`, follow the [account and evidence setup](#try-the-protected-case). Start the backend with `npm run api` unless the HTTPS backend is already running on port 8765.
 
 Both `npm run api` and `npm run dev` reuse the same local HTTPS pair. If both files are absent they generate a 30-day self-signed pair in the ignored `.runtime/` directory. Existing certificates retain their original expiry. To renew an expired demo certificate, stop both servers, move the old pair to a private backup location and restart the API and frontend.
 
@@ -141,7 +149,7 @@ Use the seeded HTTPS service and sign in as OP-01. With the session cookie and `
 {"task":"fare_dispute","version":"v1"}
 ```
 
-The server checks the assignment, Rider alias and trip link on each MCP read. The [route service](../backend/app/services/routes.py) orders 97 synthetic observations across 101 scheduled positions at four-second intervals. The longest gap is 12 seconds and coverage is 96% rounded down. The measured 13 km exceeds the 10 km plan by 3 km (30%).
+Both seeded and imported disputes use the same SQLite ledger. The server checks the assignment, Rider alias and published dispute link on each MCP read. Missing evidence leads to review. See the [seed checks](evidence/tasks/RHC-016A/README.md). The [route service](../backend/app/services/routes.py) orders 97 synthetic observations across 101 scheduled positions at four-second intervals. The longest gap is 12 seconds and coverage is 96% rounded down. The measured 13 km exceeds the 10 km plan by 3 km (30%).
 
 **DEMO-FARE-v1 §2** uses a synthetic ₹38 base plus ₹14 per 300 metres rounded to the nearest unit. This prototype assumption reproduces the [worked example](USER_JOURNEYS_AND_DATA.md#check-the-deviation-and-calculate-a-recommendation). The [meter calculation](../backend/app/services/fares.py) gives ₹38 + 43 × ₹14 = ₹640 billed and ₹38 + 33 × ₹14 = ₹500 justified. Subtract the ₹40 prior correction from the ₹140 excess. The ₹600 remaining balance allows the full **₹100.00 recommendation**. The ₹380 estimate provides context only.
 
@@ -189,7 +197,7 @@ Chroma checks the MiniLM archive and extracts it into `.runtime/minilm/`. Expect
 
 Run [C-101](#analyse-the-sample-fare-dispute) and inspect the analysis response. With local weights and a working index, expect `retrieval_mode` to be `hybrid`. A missing model, vector error or five-second timeout yields `bm25_only`. The same access and citation checks apply in both modes.
 
-1. The Support Agent calls `policy_search` with the case ID and evidence version. The server derives the trip, city, category and event time. C-101 uses its own synthetic clause. Imported fares use the reviewed NYC clauses in force at pickup. Missing, ambiguous or unverified coverage requires manual review.
+1. The Support Agent calls `policy_search` with the case ID and evidence version. The server derives the trip, city, category and event time. The seeded trip resolves a synthetic clause for the Demo city through the same policy search. Imported fares use the reviewed NYC clauses in force at pickup. Missing, ambiguous or unverified coverage requires manual review.
 2. BM25 ranks keyword matches. ChromaDB ranks semantic matches using local MiniLM embeddings. Both use a fixed fare query and permitted clauses. Reciprocal Rank Fusion adds `1 / (60 + rank)` per branch, with up to 20 candidates each and five final clauses. Stable IDs break ties.
 3. The server rechecks the session, assignment and current policy before returning citations. The meter and policy must agree. Ranking never determines the refund amount.
 

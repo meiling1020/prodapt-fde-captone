@@ -17,8 +17,7 @@ from sqlalchemy.orm import Session, aliased
 
 from ..models import Account, Case, Role, SourceEvent
 from ..security.access import permissions
-from ..security.privacy import FARE_SUMMARY
-from .fares import FARE_POLICY, tariff
+from .fares import tariff
 from .incidents import correlate
 
 LOG = logging.getLogger(__name__)
@@ -125,8 +124,6 @@ def resolve(policies, city, category, when):
 
 def fare_source(db, scope):
     """Resolve from the bound trip. An overlapping publication also invalidates a read."""
-    if scope.case_id == "C-101":
-        return FARE_POLICY, [FARE_SUMMARY]
     row = db.get(SourceEvent, ("fares", scope.trip_id))
     if not row or not row.processed_at:
         return None
@@ -139,8 +136,10 @@ def fare_source(db, scope):
         return None
     # The meter adapter verifies the linked version and the reviewed PDF digest.
     citation = tariff(trip, fare, policy)["policy"]
-    lines = policy["clauses"]
-    return citation, [lines[1], lines[2], lines[3], lines[4] + " " + lines[5], lines[6]]
+    # Unwrap PDF continuation lines before ranking the reviewed fare clauses.
+    lines = policy["clauses"][1:]
+    clauses = re.split(r" (?=\d+\. )", " ".join(lines))
+    return citation, clauses[:5]
 
 
 def policy_search(db, scope):

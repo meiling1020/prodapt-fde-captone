@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.models import Account, Case, SourceEvent
 from app.security.access import COOKIE
+from app.security.privacy import FARE_SUMMARY
 from app.services import search
 from app.tools.mcp_server import connect
 
@@ -120,5 +121,5 @@ async def test_missing_model_still_returns_verified_citation(access, sign_in, tm
     await sign_in()
     result = (await client.post("/cases/C-101/analysis", headers=request_headers)).json()
     assert result["retrieval_mode"] == "bm25_only"
-    assert result["policy_clauses"] == [search.FARE_SUMMARY]
+    assert result["policy_clauses"] == [FARE_SUMMARY]
     assert result["amount"] == "100.00"

@@ -1,15 +1,18 @@
 """Provision synthetic accounts explicitly, without printing or storing clear passwords."""
 
+import json
 import os
 import sys
 from getpass import getpass
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .database import open_database
-from .models import Account, Case, Role
+from .models import Account, Case, ReportOriginal, Role, SourceEvent
 from .security.access import PASSWORDS
-from .services.intake import SAMPLES, record_report
+from .services.ingest import Importer, now
+from .services.intake import RiderReport, SAMPLE_DIR, SAMPLES, record_report
 
 DEMO_ACCOUNTS = {
     "OP-01": (Role.SUPPORT, [], "COPILOT_SUPPORT_PASSWORD"),
@@ -19,10 +22,8 @@ DEMO_ACCOUNTS = {
 }
 
 
-def seed(db: Session, *, interactive: bool = False) -> None:
-    """Create the demo accounts and assigned case together without overwriting existing data."""
-    if db.get(Case, "C-101") or any(db.get(Account, key) for key in DEMO_ACCOUNTS):
-        raise SystemExit("Demo records already exist. No changes made.")
+def seed_accounts(db: Session, *, interactive: bool = False) -> None:
+    """Create the local identities without committing a partial setup."""
     passwords = set()
     for key, (role, grants, variable) in DEMO_ACCOUNTS.items():
         value = os.environ.get(variable, "")
@@ -37,8 +38,59 @@ def seed(db: Session, *, interactive: bool = False) -> None:
         db.add(Account(id=key, role=role, grants=grants, password_hash=PASSWORDS.hash(value)))
     # Insert the accounts before the case references OP-01. Commit both steps together.
     db.flush()
-    # Seed through the same protection and audit path used by the Rider form.
-    record_report(db, SAMPLES["C-101"])
+
+
+def seed_evidence(db: Session, sample: dict, report: RiderReport) -> None:
+    """Stage validated observations and the protected report in one transaction."""
+    case_id = sample["case_id"]
+    ref = report.trip_id
+    trip = sample["trip"]
+    policy = sample["policy"]
+    loader = Importer(db.get_bind(), sample["anchors"])
+
+    def publish(source, **values):
+        # Reuse ingestion validation and fingerprints without opening a second transaction.
+        row, item, candidate = loader.validate(source, values)
+        if source in ("trips", "policies", "traces"):
+            getattr(loader, source)[row["reference"]] = item
+        if candidate:
+            record_report(db, candidate, source_case_id=case_id)
+        db.add(SourceEvent(**dict(row, processed_at=now().isoformat())))
+
+    # Link the sample to its Rider report once, then reuse the ID across all records.
+    publish("trips", trip_id=ref, rider_id=report.rider_id, **trip)
+    publish("traces", trip_id=ref, **sample["trace"])
+    for point in sample["points"]:
+        publish("points", trip_id=ref, **point)
+    publish("policies", **policy)
+    publish("fares", trip_id=ref, city=policy["city"], policy_id=policy["policy_id"],
+            currency=trip["currency"], **sample["fare"])
+    for payment in sample["payments"]:
+        publish("payments", event_id=f"{ref}-{payment['status']}", payment_id=f"P-{ref}",
+                obligation=f"O-{ref}", trip_id=ref, currency=trip["currency"], **payment)
+    publish("disputes", case_id=case_id, trip_id=ref, type=report.type, description=report.description,
+            access_label="support", assigned_to="OP-01", evidence_version=trip["evidence_version"])
+
+
+def seed(db: Session, *, interactive: bool = False) -> None:
+    """Provision a new demo or add evidence to an intact pre-evidence setup."""
+    sample = json.loads((SAMPLE_DIR / "fare.json").read_text(encoding="utf-8"))
+    case_id = sample["case_id"]
+    policy_id = sample["policy"]["policy_id"]
+    report = SAMPLES[case_id]
+    case = db.get(Case, case_id)
+    original = db.get(ReportOriginal, case_id)
+    accounts = [db.get(Account, key) for key in DEMO_ACCOUNTS]
+    # Never replace existing records or try to repair a partially populated ledger.
+    existing = db.scalar(select(SourceEvent.reference).where(
+        (SourceEvent.trip_id == report.trip_id) | (SourceEvent.reference.in_([case_id, policy_id]))))
+    new = not any(accounts) and not case
+    upgrade = all(accounts) and case and original and original.trip_id == report.trip_id
+    if existing or not (new or upgrade):
+        raise SystemExit("Demo records already exist. No changes made.")
+    if new:
+        seed_accounts(db, interactive=interactive)
+    seed_evidence(db, sample, report)
     db.commit()
 
 

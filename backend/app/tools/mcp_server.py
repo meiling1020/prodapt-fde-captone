@@ -13,15 +13,13 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from ..services.fares import balance, demo_records, tariff
+from ..services.fares import balance, tariff
 from ..services.ingest import evidence
 from ..services.routes import reconstruct
 from ..services.search import fare_source, policy_search
 from ..models import Case, DriverReview, ReportOriginal, RiderAlias, SourceEvent, ToolAudit
 from ..security.access import digest, permissions, session_account
 from ..security.scopes import TASKS, ToolRead, ToolScope, permits_read
-
-DEMO = demo_records()
 
 TOOLS = {
     "policy_search": "Find verified fare clauses applicable to the assigned case.",
@@ -60,27 +58,22 @@ def binding(db, account, agent, task, case_id):
                       .where(ReportOriginal.case_id == case_id)).one_or_none()
     if not link or not link.trip_id:
         raise PermissionError
-    if case_id == "C-101":
-        if (link.trip_id, link.reference) != ("T-101", "R-101"):
-            raise PermissionError
-        version = "v1"
-    else:
-        # A typed trip number on a report is not proof of an evidence link.
-        dispute = db.get(SourceEvent, ("disputes", case_id))
-        trip = db.get(SourceEvent, ("trips", link.trip_id))
-        if (not dispute or not trip or not dispute.processed_at or not trip.processed_at
-                or dispute.trip_id != link.trip_id or trip.payload["rider_id"] != link.reference
-                or dispute.payload.get("access_label") != "support"):
-            raise PermissionError
-        # A newly published point or correction invalidates the previous snapshot.
-        hashes = db.scalars(select(SourceEvent.fingerprint).where(
-            SourceEvent.trip_id == link.trip_id, SourceEvent.processed_at.is_not(None),
-            SourceEvent.source.in_(("trips", "traces", "points", "fares", "payments"))
-        ).order_by(SourceEvent.source, SourceEvent.reference))
-        fare = db.get(SourceEvent, ("fares", link.trip_id))
-        policy = db.get(SourceEvent, ("policies", fare.payload["policy_id"])) if fare and fare.processed_at else None
-        policy_hash = policy.fingerprint if policy and policy.processed_at else ""
-        version = digest(dispute.fingerprint + policy_hash + "".join(hashes))
+    # A typed trip number on a report is not proof of an evidence link.
+    dispute = db.get(SourceEvent, ("disputes", case_id))
+    trip = db.get(SourceEvent, ("trips", link.trip_id))
+    if (not dispute or not trip or not dispute.processed_at or not trip.processed_at
+            or dispute.trip_id != link.trip_id or trip.payload["rider_id"] != link.reference
+            or dispute.payload.get("access_label") != "support"):
+        raise PermissionError
+    # A newly published point or correction invalidates the previous snapshot.
+    hashes = db.scalars(select(SourceEvent.fingerprint).where(
+        SourceEvent.trip_id == link.trip_id, SourceEvent.processed_at.is_not(None),
+        SourceEvent.source.in_(("trips", "traces", "points", "fares", "payments"))
+    ).order_by(SourceEvent.source, SourceEvent.reference))
+    fare = db.get(SourceEvent, ("fares", link.trip_id))
+    policy = db.get(SourceEvent, ("policies", fare.payload["policy_id"])) if fare and fare.processed_at else None
+    policy_hash = policy.fingerprint if policy and policy.processed_at else ""
+    version = digest(dispute.fingerprint + policy_hash + "".join(hashes))
     return ToolScope(case_id=case_id, task=task, assigned_to=account.id, workspace="support",
                      trip_id=link.trip_id, evidence_version=version)
 
@@ -91,14 +84,10 @@ def project(db, scope, name):
         return policy_search(db, scope)
     if name == "driver_profile":
         return {"document_count": db.get(DriverReview, scope.case_id).document_count}
-    if scope.case_id == "C-101":
-        if name == "gps_consistency":
-            return {"status": "consistent"}
-        return DEMO[name]
-
     trip = db.get(SourceEvent, ("trips", scope.trip_id)).payload
     if name == "trip_summary":
-        return {k: trip[k] for k in ("pickup_zone", "dropoff_zone", "trip_time", "currency", "final_fare")}
+        summary = {k: trip[k] for k in ("pickup_zone", "dropoff_zone", "trip_time", "currency", "final_fare")}
+        return dict(summary, fixture=trip["provenance"].startswith("fixture:"))
     if name in ("route_summary", "gps_consistency"):
         plan = db.get(SourceEvent, ("traces", scope.trip_id))
         if plan and plan.processed_at:

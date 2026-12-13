@@ -11,6 +11,13 @@ The seeded demo runs without these downloads. For incident analysis, build [v3](
 - [Import and replay](#import-v4-development-data)
 - [Verify frozen versions](#verify-frozen-datasets)
 
+## Bundled demo samples
+
+- [reports.json](../data/samples/reports.json) holds the synthetic Rider reports for C-101 and C-202. Intake validates these examples at startup. C-202 enters the restricted queue only when submitted.
+- [fare.json](../data/samples/fare.json) links C-101 to its trip, sampling plan, 97 GPS observations, policy, tariff and payment events. Four missing observations are intentional. The recommendation is calculated from the evidence.
+
+Keep both JSON files with the project. Run the [one-command setup](DEVELOPER_GUIDE.md#try-the-protected-case) from `frontend/`. To try changed inputs, use a fresh SQLite path and restart the API with the same path. Existing evidence is never overwritten. Policy wording must still pass the reviewed clause checks.
+
 ## Generate the local dataset
 
 After [backend setup](DEVELOPER_GUIDE.md#run-locally), place these files under `data/raw/`. Keep originals, generated inputs and answers out of Git. The generator reads the files locally and stops if a required source is missing or ambiguous.
@@ -94,7 +101,7 @@ The synthetic routes use zone centres and a midpoint. Same-zone trips use a one-
 
 ## Import v4 development data
 
-Use the locked environment above, seed the demo accounts once and keep the [v4 export](#evidence-linked-disputes-v4) and original NYC zone files in place. The offline loader uses pypdf to extract searchable text from the synthetic policy PDFs. Run from the capstone directory.
+Use the locked environment above, [seed the demo accounts and evidence](DEVELOPER_GUIDE.md#try-the-protected-case) once and keep the [v4 export](#evidence-linked-disputes-v4) and original NYC zone files in place. The offline loader uses pypdf to extract searchable text from the synthetic policy PDFs. Run from the capstone directory.
 
 ```sh
 PYTHONPATH=backend backend/.venv/bin/python -m scripts.ingest_data
@@ -103,6 +110,8 @@ PYTHONPATH=backend backend/.venv/bin/python -m scripts.ingest_data
 The command writes to the same SQLite store as the app, selected by `COPILOT_DB_PATH` or the default `.runtime/copilot.sqlite3`. The first open upgrades the earlier case table to permit a pending safety assignment. Keep this local database private. It contains restricted evidence including exact GPS points and untrusted text.
 
 The loader verifies the pinned manifest, selected development files and zone inputs. It reads trips directly from the frozen JSONL sample and restores zone anchors for internal validation only. The [CSV reader test](../tests/test_ingest.py) exercises CSV input separately. It streams JSON GPS points and validates the schedule, ticket links, payments, fare items, dispute cases and policy windows. Safety forms receive a server-controlled label and evidence version. They and flagged ticket or dispute narratives go through direct protected intake. A missing trip is marked for follow-up. A present refusal to allow exit triggers S1. Repeated requests to stop or a past incident reported as resolved go to restricted review unless another urgent signal applies.
+
+The 104 seeded records are separate from v4 totals. The demo meter uses 300 m units. Frozen v4 rates use 100 m units. The importer records the unit and rate together and preserves the original fingerprint.
 
 Each source reports `accepted`, `duplicate` and `rejected` totals with additional rejection reason counts. Source and reference identify an event. A GPS reference combines trip and sequence. Changed content under a known ID yields `id_conflict`. Pending records become visible in batches of up to 250. Restarting the backend or replaying the command resumes pending publication. Repeating the same file after a storage failure retains committed rows and retries the rest. The [local verification](evidence/tasks/RHC-010/README.md) shows the expected counts. Support can now [analyse the imported fare disputes](DEVELOPER_GUIDE.md#reconstruct-an-imported-fare) separately from C-101.
 

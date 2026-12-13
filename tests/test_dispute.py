@@ -1,22 +1,17 @@
 """Offline checks for the first cited Support recommendation."""
 
+import json
 import logging
-from dataclasses import replace
-from decimal import Decimal
 from secrets import token_hex
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from app.agents.support import analyse_dispute
-from app.services.fares import calculate, demo_records
-from app.services.routes import Route
-from app.models import AuditEvent, Case, ReportOriginal
-from app.services.intake import SAMPLES
+from app.models import Account, AuditEvent, Case, ReportOriginal, SourceEvent
+from app.seed import seed, seed_evidence
+from app.services.intake import SAMPLE_DIR, SAMPLES
 
-TRIP, SUMMARY, FARE, PAYMENT = demo_records().values()
-DEMO_FARE = calculate("T-101", TRIP, Route.from_summary(SUMMARY), FARE, PAYMENT)
 pytestmark = pytest.mark.anyio
 ANALYSIS = "/cases/C-101/analysis"
 
@@ -121,29 +116,50 @@ async def test_restricted_location_denials_are_audited_without_question(access, 
         assert sum(event.event == "access_denied:unsupported_question" for event in events) == 1
 
 
-@pytest.mark.parametrize("changes", [
-    {"trip_id": "T-other"}, {"route": None}, {"settled": None}, {"correct_fare": None},
-    {"prior_corrections": None}, {"remaining_refundable": None},
-    {"policy": None}, {"policy": "obsolete"},
-    {"route": replace(DEMO_FARE.route, gps_jump=True)},
-    {"route": replace(DEMO_FARE.route, gps_coverage_pct=79)},
-    {"route": replace(DEMO_FARE.route, max_gap_seconds=61)},
-    {"route": replace(DEMO_FARE.route, actual_km=Decimal("12"))},
-    {"remaining_refundable": Decimal("601.00")},
-])
-def test_missing_or_unreliable_evidence_requires_review(changes):
-    result = analyse_dispute("C-101", replace(DEMO_FARE, **changes))
-    assert result["recommendation"] == "needs_review"
-    assert result["explanation"] and "amount" not in result
+async def test_seed_upgrade_preserves_accounts_and_receipt(access):
+    _, engine, _ = access
+    with Session(engine) as db:
+        # Reproduce a database set up before the ledger existed.
+        db.execute(delete(SourceEvent))
+        db.commit()
+        passwords = {a.id: a.password_hash for a in db.scalars(select(Account))}
+        seed(db)
+        assert passwords == {a.id: a.password_hash for a in db.scalars(select(Account))}
+        assert db.scalars(select(AuditEvent.event)).all() == ["report_received"]
+        rows = db.scalars(select(SourceEvent)).all()
+        assert len(rows) == 104 and all(r.processed_at for r in rows)
+        assert sum(r.source == "points" for r in rows) == 97
 
 
-def test_quote_does_not_set_compensation_and_balance_caps_it():
-    evidence = replace(DEMO_FARE, estimated=Decimal("1.00"))
-    assert analyse_dispute("C-101", evidence)["amount"] == "100.00"
-    capped = replace(evidence, remaining_refundable=Decimal("30.15"))
-    assert analyse_dispute("C-101", capped)["amount"] == "30.15"
-    corrected = replace(evidence, prior_corrections=Decimal("140.00"),
-                        remaining_refundable=Decimal("500.00"))
-    result = analyse_dispute("C-101", corrected)
-    assert result["recommendation"] == "no_refund" and result["amount"] == "0.00"
-    assert result["evidence"] == ["T-101", "DEMO-FARE-v1 §2"]
+async def test_different_references_and_changed_ledger(access, sign_in, request_headers):
+    client, engine, _ = access
+    await sign_in()
+    # Use the same policy with different case, rider and trip IDs.
+    with Session(engine) as db, db.begin():
+        db.execute(delete(SourceEvent))
+        report = SAMPLES["C-101"].model_copy(update={"trip_id": "T-902", "rider_id": "R-902"})
+        sample = json.loads((SAMPLE_DIR / "fare.json").read_text())
+        sample["case_id"] = "C-902"
+        seed_evidence(db, sample, report)
+    endpoint = "/cases/C-902/analysis"
+    result = (await client.post(endpoint, headers=request_headers)).json()
+    assert result["evidence"] == ["T-902", "DEMO-FARE-v1 §2"] and result["amount"] == "100.00"
+    with Session(engine) as db, db.begin():
+        # Cap this trip at ₹25. The original C-101 has no ledger and must abstain.
+        charge = db.get(SourceEvent, ("payments", "T-902-settled"))
+        charge.payload = dict(charge.payload, refundable_cents=2500)
+        charge.fingerprint = "updated-balance"
+    assert (await client.post(endpoint, headers=request_headers)).json()["amount"] == "25.00"
+    missing = (await client.post(ANALYSIS, headers=request_headers)).json()
+    assert missing["recommendation"] == "needs_review" and "amount" not in missing
+
+
+@pytest.mark.parametrize("source", ["points", "fares", "policies", "payments", "disputes", "trips"])
+async def test_seed_evidence_is_required(access, sign_in, request_headers, source):
+    client, engine, _ = access
+    await sign_in()
+    with Session(engine) as db, db.begin():
+        db.execute(delete(SourceEvent).where(SourceEvent.source == source))
+    result = (await client.post(ANALYSIS, headers=request_headers)).json()
+    assert result["recommendation"] == "needs_review" and "amount" not in result
+    assert not result["evidence"]

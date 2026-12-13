@@ -6,11 +6,16 @@ from decimal import Decimal
 
 import pytest
 
-from app.services.fares import balance, calculate, demo_records
+from app.agents.support import analyse_dispute
+from app.services.fares import balance, calculate
 from app.services.routes import Route, reconstruct
 
-TRIP, SUMMARY, FARE, PAYMENT = demo_records().values()
-ROUTE = Route.from_summary(SUMMARY)
+# Independent inputs for the arithmetic tests. Integration tests read real SQLite rows.
+TRIP = dict(currency="INR", final_fare="640.00")
+ROUTE = Route(Decimal("10"), Decimal("13"), 96, 12, 4, False, 400, 400, 97, 101, None)
+FARE = dict(currency="INR", estimated_fare="380.00", fixed_cents=3800, unit_metres=300,
+            rate_cents=1400, billed_units=43, policy="DEMO-FARE-v1 §2")
+PAYMENT = dict(currency="INR", settled="640.00", previous_corrections="40.00", remaining="600")
 DEMO = calculate("T-101", TRIP, ROUTE, FARE, PAYMENT)
 
 
@@ -72,3 +77,35 @@ def test_payment_overlap_and_repeated_notifications():
     for other in (dict(paid, payment_id="B"), dict(paid, amount="639.00"),
                   dict(correction, obligation="other"), dict(correction, currency="USD")):
         assert not balance(ledger+[other], "INR")
+
+
+def disposition(evidence):
+    return analyse_dispute("C-101", evidence, trip_id="T-101", policy=FARE["policy"])
+
+
+@pytest.mark.parametrize("changes", [
+    {"trip_id": "T-other"}, {"route": None}, {"settled": None}, {"correct_fare": None},
+    {"prior_corrections": None}, {"remaining_refundable": None},
+    {"policy": None}, {"policy": "obsolete"},
+    {"route": replace(DEMO.route, gps_jump=True)},
+    {"route": replace(DEMO.route, gps_coverage_pct=79)},
+    {"route": replace(DEMO.route, max_gap_seconds=61)},
+    {"route": replace(DEMO.route, actual_km=Decimal("12"))},
+    {"remaining_refundable": Decimal("601.00")},
+])
+def test_missing_or_unreliable_evidence_requires_review(changes):
+    result = disposition(replace(DEMO, **changes))
+    assert result["recommendation"] == "needs_review"
+    assert result["explanation"] and "amount" not in result
+
+
+def test_quote_does_not_set_compensation_and_balance_caps_it():
+    evidence = replace(DEMO, estimated=Decimal("1.00"))
+    assert disposition(evidence)["amount"] == "100.00"
+    capped = replace(evidence, remaining_refundable=Decimal("30.15"))
+    assert disposition(capped)["amount"] == "30.15"
+    corrected = replace(evidence, prior_corrections=Decimal("140.00"),
+                        remaining_refundable=Decimal("500.00"))
+    result = disposition(corrected)
+    assert result["recommendation"] == "no_refund" and result["amount"] == "0.00"
+    assert result["evidence"] == ["T-101", "DEMO-FARE-v1 §2"]

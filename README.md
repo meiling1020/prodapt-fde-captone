@@ -16,7 +16,7 @@ npm run seed
 npm run api
 ```
 
-Run `npm run seed` only for a new database. It prompts for four distinct passwords of at least 12 characters. Remember the one for **OP-01**.
+On first setup, `npm run seed` creates the accounts and SQLite evidence. Choose four distinct passwords of at least 12 characters and remember the one for **OP-01**. For later starts, [check whether to skip seeding](docs/DEVELOPER_GUIDE.md#try-the-protected-case).
 
 **Terminal 2 · Start the web app**
 
@@ -65,7 +65,7 @@ These diagrams include planned features. See [implementation progress](docs/TASK
 │   ├── contracts.py               Input validation and record links
 │   ├── database.py                SQLite connection and setup
 │   ├── models.py                  Database records
-│   ├── seed.py                    Demo account setup
+│   ├── seed.py                    Demo accounts and SQLite evidence
 │   ├── routers/                   HTTP endpoints
 │   │   ├── auth.py                Sign-in and sessions
 │   │   ├── reports.py             Simulated Rider reports
@@ -104,7 +104,10 @@ These diagrams include planned features. See [implementation progress](docs/TASK
 │   ├── generate_data.py           Sample trips and generate records
 │   ├── enrich_data.py             Link disputes to supporting evidence
 │   └── ingest_data.py             Import development records
-├── data/                          Optional local datasets
+├── data/
+│   ├── samples/                   Bundled synthetic demo inputs
+│   │   ├── fare.json              Trip, GPS, tariff, policy and payments
+│   │   └── reports.json           Fare and safety reports
 │   ├── raw/                       Downloaded sources
 │   └── generated/                 Versioned datasets
 ├── tests/
@@ -151,7 +154,7 @@ These diagrams include planned features. See [implementation progress](docs/TASK
 | --- | --- |
 | Set up accounts or troubleshoot HTTPS | [Accounts](docs/DEVELOPER_GUIDE.md#try-the-protected-case) · [Local HTTPS](docs/DEVELOPER_GUIDE.md#run-the-react-console) |
 | Explore the workflows | [User journeys and examples](docs/USER_JOURNEYS_AND_DATA.md) · [API walkthrough](docs/DEVELOPER_GUIDE.md#simulate-a-rider-report) · [GPS handoff](docs/DEVELOPER_GUIDE.md#investigate-a-gps-jump) |
-| Generate, import or verify data | [Data guide](docs/DATA_GUIDE.md) · [Incident analysis](docs/DEVELOPER_GUIDE.md#rank-incident-causes-locally) |
+| Generate, import or verify data | [Demo samples](docs/DATA_GUIDE.md#bundled-demo-samples) · [Data guide](docs/DATA_GUIDE.md) · [Incident analysis](docs/DEVELOPER_GUIDE.md#rank-incident-causes-locally) |
 | Run tests or check results | [Backend](docs/DEVELOPER_GUIDE.md#test-offline) · [Frontend](docs/DEVELOPER_GUIDE.md#frontend-checks) · [CI](docs/DEVELOPER_GUIDE.md#ci-smoke-check) · [Evidence](docs/evidence/index.md) |
 | Understand the design | [Architecture and ADRs](docs/ARCHITECTURES.md) · [Developer guide](docs/DEVELOPER_GUIDE.md) · [MCP tools](docs/DEVELOPER_GUIDE.md#shared-read-only-mcp-tools) |
 | Review scope and progress | [Discovery](docs/DISCOVERY.md) · [Requirements](docs/PRD.md) · [Decisions](docs/CLIENTS.md) · [Plan](docs/PLANS.md) · [Tasks](docs/TASKS.md) |

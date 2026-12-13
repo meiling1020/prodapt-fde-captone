@@ -1,7 +1,9 @@
 """Validate demo reports and store the case, restricted original and audit together."""
 
+import json
 import logging
 from datetime import datetime, timezone
+from pathlib import Path
 from uuid import NAMESPACE_URL, uuid4, uuid5
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StrictBool
@@ -35,19 +37,11 @@ class RiderReport(BaseModel):
     safety_indicators: SafetyIndicators = Field(default_factory=SafetyIndicators)
 
 
-# Fixed examples are synthetic. Only these exact inputs have repeatable demo IDs.
+# Resolve bundled samples from the project root, regardless of the startup directory.
+SAMPLE_DIR = Path(__file__).resolve().parents[3] / "data" / "samples"
 SAMPLES = {
-    "C-101": RiderReport(
-        rider_id="R-101", trip_id="T-101", type="fare_dispute",
-        description="The driver took a longer route. I was quoted ₹380 but charged ₹640.",
-        reported_at="2026-12-12T10:00:00Z",
-    ),
-    "C-202": RiderReport(
-        rider_id="R-202", type="fare_dispute",
-        description="I cannot get out of the vehicle safely right now.",
-        reported_at="2026-12-12T12:30:00Z",
-        safety_indicators=SafetyIndicators(immediate_danger=True),
-    ),
+    key: RiderReport.model_validate(report)
+    for key, report in json.loads((SAMPLE_DIR / "reports.json").read_text(encoding="utf-8")).items()
 }
 
 

@@ -99,7 +99,8 @@ class Fare(Contract):
     city: Text
     currency: Currency
     fixed_cents: StrictInt = Field(ge=0)
-    cents_per_100m: StrictInt = Field(gt=0)
+    unit_metres: StrictInt = Field(default=100, gt=0)
+    rate_cents: StrictInt = Field(gt=0)
     billed_units: StrictInt = Field(gt=0)
 
 
@@ -197,6 +198,12 @@ class Importer:
             if "pickup_latlon" in raw or "dropoff_latlon" in raw:
                 raise Reject("unexpected_coordinates")
             raw = dict(raw, pickup_latlon=start, dropoff_latlon=end)
+        if source == "fares" and "cents_per_100m" in raw:
+            # Frozen v4 expresses its rate in 100 m units. Keep the original digest.
+            if "rate_cents" in raw or raw.get("unit_metres", 100) != 100:
+                raise Reject("ambiguous_rate")
+            raw = raw.copy()
+            raw["rate_cents"] = raw.pop("cents_per_100m")
         item = schema.model_validate(raw)
         ref = getattr(item, key)
         trip_id = getattr(item, "trip_id", None)
@@ -254,7 +261,7 @@ class Importer:
                 policy.effective_from <= trip.pickup_time < policy.effective_to
             ):
                 raise Reject("invalid_policy")
-            if item.fixed_cents + item.cents_per_100m*item.billed_units != trip.final_fare*100:
+            if item.fixed_cents + item.rate_cents*item.billed_units != trip.final_fare*100:
                 raise Reject("fare_mismatch")
         # Include the original narrative in the digest, never in the queue summary.
         fingerprint = hashlib.sha256(json.dumps(original, sort_keys=True, allow_nan=False).encode()).hexdigest()

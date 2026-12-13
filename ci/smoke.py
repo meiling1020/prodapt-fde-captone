@@ -14,6 +14,9 @@ def build_inputs():
     yield ROOT / "backend/pyproject.toml"
     yield ROOT / "backend/uv.lock"
     yield Path(__file__).resolve()
+    # Include only the two bundled fixtures, never downloaded or generated datasets.
+    yield ROOT / "data/samples/reports.json"
+    yield ROOT / "data/samples/fare.json"
     for directory in ("scripts", "backend/app", "tests"):
         yield from sorted((ROOT / directory).rglob("*.py"))
 

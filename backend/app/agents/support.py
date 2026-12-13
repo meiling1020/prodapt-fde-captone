@@ -12,7 +12,7 @@ from . import fraud
 from ..models import GPSReview
 from ..security.access import digest, session_account
 from ..security.privacy import FARE_SUMMARY, protected_text
-from ..services.fares import FARE_POLICY, FareEvidence, calculate
+from ..services.fares import FareEvidence, calculate
 from ..services.routes import Route
 from ..tools.mcp_server import binding, connect
 
@@ -49,7 +49,7 @@ async def investigate(engine, token, case_id):
                          records["fare_breakdown"], records["payment_status"])
     except (PermissionError, ValueError, KeyError):
         return needs_review(case_id, "Check the trip link, GPS, fare policy and settlement for conflicts.")
-    result = analyse_dispute(case_id, fare)
+    result = analyse_dispute(case_id, fare, trip_id=args["trip_id"], policy=policy["policy"])
     result["retrieval_mode"] = policy["mode"]
     if result["evidence"]:
         result["policy_clauses"] = policy["citations"]
@@ -99,18 +99,16 @@ async def review_jump(engine, token, request: fraud.GPSRequest):
 def needs_review(case_id: str, reason: str) -> dict:
     """Leave the amount absent when the available records cannot justify a decision."""
     return {
-        "case_id": case_id, "mode": "fixture" if case_id == "C-101" else "rules", "recommendation": "needs_review",
+        "case_id": case_id, "mode": "rules", "recommendation": "needs_review",
         "explanation": reason, "evidence": [], "next_step": "Review the missing or unreliable evidence",
     }
 
 
-def analyse_dispute(case_id: str, evidence: FareEvidence | None) -> dict:
+def analyse_dispute(case_id: str, evidence: FareEvidence | None, *, trip_id: str, policy: str) -> dict:
     """Recommend a disposition. This function cannot approve or issue a refund."""
-    demo = case_id == "C-101"
-    if (not evidence or not evidence.route or demo != (evidence.trip_id == "T-101")):
+    if not evidence or not evidence.route or evidence.trip_id != trip_id:
         return needs_review(case_id, "No verified trip and route are linked to this case.")
-    allowed = {FARE_POLICY} if demo else {"NYC-fare-v1 §§1–5", "NYC-fare-v2 §§1–5"}
-    if evidence.policy not in allowed:
+    if not policy or evidence.policy != policy:
         return needs_review(case_id, "The applicable fare policy could not be verified.")
 
     route = evidence.route
@@ -137,7 +135,7 @@ def analyse_dispute(case_id: str, evidence: FareEvidence | None) -> dict:
         return needs_review(case_id, "The route does not establish a covered detour.")
     outstanding = max(Decimal(0), overcharge - prior)
     amount = min(remaining, outstanding)
-    symbol = "₹" if demo else "US$"
+    symbol = {"INR": "₹", "USD": "US$"}.get(evidence.currency, evidence.currency + " ")
     explanation = (
         f"The {symbol}{evidence.estimated:.2f} quote was an estimate. "
         f"{symbol}{settled:.2f} settled against {symbol}{justified:.2f} justified gives {symbol}{overcharge:.2f} "
@@ -147,7 +145,7 @@ def analyse_dispute(case_id: str, evidence: FareEvidence | None) -> dict:
         explanation += f" Refundable funds limit the recommendation to {symbol}{amount:.2f}."
 
     return {
-        "case_id": case_id, "mode": "fixture" if case_id == "C-101" else "rules", "route_deviation": deviation,
+        "case_id": case_id, "mode": "fixture" if evidence.fixture else "rules", "route_deviation": deviation,
         "route": route.summary(), "components": evidence.components,
         "excess_km": float(excess), "excess_pct": float(percent),
         "recommendation": "refund" if amount else "no_refund",
