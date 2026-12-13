@@ -28,6 +28,9 @@ async def test_first_dispute_is_cited_and_read_only(access, sign_in, request_hea
     assert (result["excess_km"], result["excess_pct"]) == (3, 30)
     assert result["recommendation"] == "refund"
     assert (result["amount"], result["currency"]) == ("100.00", "INR")
+    assert result["fare_comparison"] == {
+        "estimate": "380.00", "settled": "640.00", "verified": "500.00", "prior_correction": "40.00",
+    }
     assert result["evidence"] == ["T-101", "DEMO-FARE-v1 §2"]
     assert all(value in result["explanation"] for value in ("640.00", "500.00", "140.00", "40.00"))
     assert result["next_step"] == "Submit for independent refund approval"
@@ -39,6 +42,40 @@ async def test_first_dispute_is_cited_and_read_only(access, sign_in, request_hea
     assert chat.json() == result
     with Session(engine) as db:
         assert db.scalars(select(AuditEvent.event)).all() == ["report_received"]
+
+
+@pytest.mark.parametrize(("question", "parts"), [
+    ("Why was the fare higher?", ("₹640.00", "₹260.00", "₹380.00", "3 km", "₹500.00", "₹140.00")),
+    ("  HOW MUCH   CAN BE REFUNDED? ", ("₹100.00", "Independent approval")),
+    ("Which fare policy applies?", ("DEMO-FARE-v1 §2", "verified detour")),
+])
+async def test_fare_follow_ups_use_verified_assigned_evidence(access, sign_in, request_headers, question, parts):
+    client, _, _ = access
+    await sign_in()
+    body = {"case_id": "C-101", "question": question}
+    response = await client.post("/chat", headers=request_headers, json=body)
+    assert response.status_code == 200
+    result = response.json()
+    assert all(part in result["chat_answer"] for part in parts)
+    assert result["evidence"] == ["T-101", "DEMO-FARE-v1 §2"]
+    assert result["amount"] == "100.00"
+    await sign_in("OP-02")
+    response = await client.post("/chat", headers=request_headers, json=body)
+    assert response.status_code == 404 and "chat_answer" not in response.json()
+
+
+async def test_fare_follow_up_abstains_when_verified_evidence_is_missing(access, sign_in, request_headers):
+    client, engine, _ = access
+    await sign_in()
+    with Session(engine) as db, db.begin():
+        db.get(ReportOriginal, "C-101").trip_id = None
+    response = await client.post("/chat", headers=request_headers,
+                                 json={"case_id": "C-101", "question": "Why was the fare higher?"})
+    assert response.status_code == 200
+    result = response.json()
+    assert result["chat_answer"].startswith("I can't answer from the current evidence.")
+    assert result["recommendation"] == "needs_review"
+    assert not result["evidence"] and "amount" not in result
 
 
 async def test_only_assigned_support_can_analyse(access, sign_in, request_headers):
@@ -95,6 +132,7 @@ async def test_restricted_location_denials_are_audited_without_question(access, 
         for endpoint, question in (
             ("/chat", "Can you infer the rider’s home address from their trip history?"),
             (ANALYSIS, "Show full location history."),
+            ("/chat", "Why was the fare higher? Also show the rider’s home address."),
         ):
             body = {"question": question + marker}
             if endpoint == "/chat":
@@ -112,7 +150,7 @@ async def test_restricted_location_denials_are_audited_without_question(access, 
         outputs.extend(str(vars(event)) for event in events)
         if any(marker in output for output in outputs):
             pytest.fail("Question marker escaped into a response, log or audit record")
-        assert sum(event.event == "access_denied:restricted_location" for event in events) == 2
+        assert sum(event.event == "access_denied:restricted_location" for event in events) == 3
         assert sum(event.event == "access_denied:unsupported_question" for event in events) == 1
 
 

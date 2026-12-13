@@ -47,6 +47,7 @@ async def test_jump_links_request_finding_and_review(jump, request_headers, capl
         result = (await client.post(ANALYSIS, headers=request_headers)).json()
         assert measure.call_count == 1
     assert result["recommendation"] == "needs_review" and "amount" not in result
+    assert result["trip_map"] == {"pickup_zone": "A", "dropoff_zone": "B"}
     assert result["gps_review"] == dict(reliability="uncertain", uncertainty="unexplained_jump",
                                         evidence=["route_summary", "gps_consistency"])
     with Session(engine) as db:
@@ -121,6 +122,8 @@ async def test_untrusted_or_unavailable_result(jump, request_headers, monkeypatc
     result = (await client.post(ANALYSIS, headers=request_headers)).json()
     assert result["recommendation"] == "needs_review" and "amount" not in result
     assert "private-marker" not in json.dumps(result)
+    if failure in ("late", "revoked"):
+        assert "trip_map" not in result
     with Session(engine) as db:
         trace = db.scalar(select(GPSReview))
         if failure == "revoked":

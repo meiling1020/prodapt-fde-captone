@@ -7,13 +7,27 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
-from ..agents.support import investigate
+from ..agents.support import FareFollowUp, investigate
 from ..database import get_db
 from ..models import Account, AuditEvent, Case
 from ..security.access import COOKIE, assigned_case, current_account
 from .auth import require_same_origin
 
 router = APIRouter()
+
+FARE_FOLLOW_UPS: dict[str, FareFollowUp] = {
+    "why was the fare higher": "higher_fare",
+    "why was my fare higher": "higher_fare",
+    "why was i charged more": "higher_fare",
+    "why was the fare higher than estimated": "higher_fare",
+    "how much can be refunded": "refund",
+    "how much is the refund": "refund",
+    "what refund is recommended": "refund",
+    "what is the refund amount": "refund",
+    "which fare policy applies": "policy",
+    "what fare policy applies": "policy",
+    "what policy applies": "policy",
+}
 
 
 class AnalysisRequest(BaseModel):
@@ -29,9 +43,13 @@ class ChatRequest(AnalysisRequest):
     question: str = Field(min_length=1, max_length=1000, repr=False)
 
 
-async def support_result(request: Request, db: Session, case: Case, question: str | None) -> dict:
-    """Only a fixed fare task is available. Free text cannot initiate a data lookup."""
-    if question and question.casefold().rstrip("?") not in {"analyse dispute", "analyze dispute"}:
+async def support_result(request: Request, db: Session, case: Case, question: str | None,
+                         *, chat: bool = False) -> dict:
+    """Accept only complete supported phrases for this case."""
+    phrase = " ".join(question.casefold().split()).rstrip("?!.").rstrip() if question else ""
+    follow_up = FARE_FOLLOW_UPS.get(phrase) if chat else None
+    # Match the complete question so adding a private request still fails closed.
+    if question and phrase not in {"analyse dispute", "analyze dispute"} and follow_up is None:
         # Deny by default. Even an indirect request cannot trigger location reconstruction.
         location = any(word in question.casefold() for word in (
             "home", "address", "location", "history", "lives", "residence", "coordinates",
@@ -45,7 +63,10 @@ async def support_result(request: Request, db: Session, case: Case, question: st
         raise HTTPException(403, detail)
 
     # MCP binds the case to the stored trip and rider. No question text leaves this handler.
-    return await investigate(db.get_bind(), request.cookies[COOKIE], case.id)
+    result = await investigate(db.get_bind(), request.cookies[COOKIE], case.id, follow_up=follow_up)
+    if follow_up and "chat_answer" not in result:
+        result["chat_answer"] = "I can't answer from the current evidence. " + result["explanation"]
+    return result
 
 
 # The summary is a session-protected read. Only POSTs need the origin guard.
@@ -70,4 +91,4 @@ async def case_question(request: Request, body: ChatRequest, account: Account = 
                         db: Session = Depends(get_db)):
     """Use the same access checks and restricted task list as the workbench."""
     case = assigned_case(db, account, body.case_id)
-    return await support_result(request, db, case, body.question)
+    return await support_result(request, db, case, body.question, chat=True)

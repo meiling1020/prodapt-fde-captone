@@ -334,6 +334,8 @@ Document extensions in the release README. Use public NYC trips and Bitext suppo
 | POST /unmask | UI session, case, field, purpose and explicit grant. Return transient no-store display after audit. |
 | GET /audit | Audit grant. Filtered protected events only. |
 
+The [local Support board](DEVELOPER_GUIDE.md#try-the-support-views) reads up to 50 recent published incidents and can filter by city. Map labels come from the same case binding as fare analysis. Scoped chat reuses the fare-analysis permissions. It matches a limited set of fare questions and renders deterministic answers from the verified result. The submitted question stays out of retrieval and model inputs.
+
 Use server sessions, secure HTTP-only cookies and CSRF checks for writes. Page lists with a proposed default 25 and maximum 100, binding cursor to filters, identity and grants. Recheck access on each page. Revoke sessions on role changes, invalidate cached results by grant version and deny stale reads. Never cache restricted responses in browsers.
 
 Use 401 for invalid sessions, 403 for denied grants, 404 for concealed resources, 422 for invalid fields, 409 for stale state or conflicting payload, 429 with retry guidance for overload and 503 for unavailable dependencies. Return a safe reason code and trace ID. Retry only transient failures with bounded backoff and the same key. Store actor, operation, key, payload digest and outcome transactionally. Exact retries return the authorised existing status. Enforce one effect per approved action. Missing-key handling and expanded concurrent retry tests remain open.

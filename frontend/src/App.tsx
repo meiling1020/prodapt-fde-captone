@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import { createRoot } from "react-dom/client"
 import { api, RequestError, type Account } from "./api"
+import { Incidents } from "./Incidents"
 import { Report } from "./Report"
+import { Safety } from "./Safety"
 import { Workbench } from "./Workbench"
 import "./style.css"
 
@@ -46,7 +48,8 @@ function App() {
   function enter(account: Account | null) {
     active.current = account
     setUser(account)
-    setPage(account?.permissions.includes("support") ? "work" : account ? "profile" : "report")
+    const safety = account?.role === "Admin" && account.permissions.includes("safety_team")
+    setPage(safety ? "safety" : account?.permissions.includes("support") ? "work" : account ? "profile" : "report")
     setCaseId("C-101")
     setNotice("")
   }
@@ -99,39 +102,55 @@ function App() {
   }
 
   const support = user?.permissions.includes("support")
-  return <>
-    <header><div className="bar">
+  // List implemented screens only, using the same grants as the content below.
+  const destinations = [
+    { id: "work", label: "Workbench", allowed: support },
+    { id: "chat", label: "Copilot chat", allowed: support },
+    { id: "incidents", label: "Incidents", allowed: support && user?.role === "Support Agent" },
+    { id: "safety", label: "Safety queue", allowed: user?.role === "Admin" && user.permissions.includes("safety_team") },
+    { id: "report", label: "Rider report", allowed: !user || support },
+  ].filter(destination => destination.allowed)
+  const available = (id: string) => destinations.some(destination => destination.id === id)
+  return <div className="app-shell">
+    <header className="sidebar">
       <strong className="brand"><svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true">
         <rect width="34" height="34" rx="10" fill="#065f55"/>
         <path d="M9 24V14Q9 10 13 10H21Q26 10 25 15Q25 18 21 18H15L23 25" fill="none" stroke="white" strokeWidth="3" strokeLinecap="round"/>
         <circle cx="9" cy="24" r="3.5" fill="#aeef88"/>
       </svg>RideDesk</strong>
-      {!loading && <nav aria-label="Main">
-        {support && <button aria-current={page === "work"} onClick={() => setPage("work")}>Workbench</button>}
-        {(!user || support) && <button aria-current={page === "report"} onClick={() => setPage("report")}>Rider report</button>}
-        {user && <button aria-current={page === "profile"} onClick={() => setPage("profile")}>{user.role} · {user.account_id}</button>}
-        {user ? <button className="outline" onClick={logout}>Sign out</button> :
-          <button className="outline" onClick={() => setPage("login")}>Sign in</button>}
+      {!loading && <nav aria-label="Main" className="sidebar-nav">
+        {destinations.map(({ id, label }) =>
+          <button key={id} aria-current={page === id} className="sidebar-tab"
+            onClick={() => setPage(id)}>{label}</button>)}
+        {/* Show account actions after the destinations available to this role. */}
+        <div className="sidebar-account">
+          {user && <button aria-current={page === "profile"} onClick={() => setPage("profile")}>{user.role} · {user.account_id}</button>}
+          {user ? <button className="outline" onClick={logout}>Sign out</button> :
+            <button className="outline" aria-current={page === "login"} onClick={() => setPage("login")}>Sign in</button>}
+        </div>
       </nav>}
-    </div></header>
+    </header>
     <main>
       {notice && <p role="alert">{notice}</p>}
       {loading && <p role="status">Checking session…</p>}
       <div hidden={loading} key={user?.account_id ?? "public"}>
         {!user && page === "login" && <Login onLogin={enter} />}
-        {page === "report" && (!user || support) && <Report operator={!!support}
+        {page === "report" && available("report") && <Report operator={!!support}
           onSubmitted={setCaseId} />}
-        {page === "work" && support && <Workbench initialCase={caseId} />}
+        {(page === "work" || page === "chat") && available(page) &&
+          <Workbench initialCase={caseId} focusChat={page === "chat"} />}
+        {page === "incidents" && available("incidents") && <Incidents />}
+        {page === "safety" && available("safety") && <Safety />}
         {page === "profile" && user && <section className="panel narrow">
           <h1>{user.role} account</h1>
           <p>Signed in as {user.account_id}</p>
           <h2>Assigned permissions</h2>
           <ul>{user.permissions.map(grant => <li key={grant}>{grant.replaceAll("_", " ")}</li>)}</ul>
-          {!support && <p>Your operational views are not available in this prototype yet.</p>}
+          {!support && !available("safety") && <p>Your operational views are not available in this prototype yet.</p>}
         </section>}
       </div>
     </main>
-  </>
+  </div>
 }
 
 createRoot(document.getElementById("root")!).render(<App />)

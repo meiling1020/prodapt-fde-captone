@@ -27,9 +27,13 @@ npm run dev
 
 Open [RideDesk](https://127.0.0.1:5173/). If your browser warns about HTTPS, [verify the local certificate](docs/DEVELOPER_GUIDE.md#run-the-react-console).
 
-**Try the demo.** Submit **Fare dispute**, sign in as **OP-01**, then open **Workbench → Analyse dispute** for **C-101**. Expect a [₹100 recommendation](docs/DEVELOPER_GUIDE.md#analyse-the-sample-fare-dispute) with trip and policy citations. No refund is issued.
+**Try the demo.** Submit **Fare dispute**, sign in as **OP-01**, then open **Workbench** in the left sidebar and select **Analyse dispute** for **C-101**. Expect a [₹100 recommendation](docs/DEVELOPER_GUIDE.md#analyse-the-sample-fare-dispute) with trip and policy citations. No refund is issued.
 
 By default, fare analysis shows up to two relevant policy clauses. [Tune search in `.env`](docs/DEVELOPER_GUIDE.md#backend-settings). Search works offline with BM25. [Enable hybrid search](docs/DEVELOPER_GUIDE.md#hybrid-policy-search) to add local MiniLM embeddings and ChromaDB. The workbench shows the model status for each analysis. The fare demo works in rules-only mode. [Configure optional model assistance](docs/DEVELOPER_GUIDE.md#optional-model-assistance).
+
+**Explore Support.** The sidebar shows the screens available to the signed-in account. The workbench shows pickup and drop-off zones and answers scoped fare questions such as “Why was the fare higher?”. The incident board shows published incident windows in local city time. [Load evidence and try the Support views](docs/DEVELOPER_GUIDE.md#try-the-support-views).
+
+**Review Safety.** Sign in as **ADM-01** to open the restricted, read-only Safety queue. It shows queue receipt, routing deadline, acknowledgement status and the review checklist. [Try the Safety queue](docs/DEVELOPER_GUIDE.md#try-the-admin-safety-view).
 
 ## Design diagrams
 
@@ -96,11 +100,14 @@ These diagrams include planned features. See [implementation progress](docs/TASK
 ├── frontend/src/
 │   ├── App.tsx                    Login and role-based navigation
 │   ├── Report.tsx                 Simulated Rider report form
-│   ├── Workbench.tsx              Support case analysis
+│   ├── Workbench.tsx              Fare analysis, coarse map and scoped chat
+│   ├── Incidents.tsx              Incident board and affected riders
+│   ├── Safety.tsx                 Restricted read-only safety queue
 │   ├── api.ts                     Backend requests
 │   └── style.css                  App styles
 ├── frontend/tests/
-│   └── workbench.test.mjs         Workbench checks
+│   ├── seed_workbench.py          Isolated browser fixture
+│   └── workbench.test.mjs         Workbench and incident checks
 ├── scripts/
 │   ├── generate_data.py           Sample trips and generate records
 │   ├── enrich_data.py             Link disputes to supporting evidence

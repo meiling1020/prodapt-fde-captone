@@ -4,12 +4,12 @@ import { execFileSync, spawn } from "node:child_process"
 import { randomBytes } from "node:crypto"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { delimiter, join } from "node:path"
 import { setTimeout as wait } from "node:timers/promises"
 import { chromium } from "playwright-core"
 import { createServer } from "vite"
 
-test("Rider receipts, Support assignment, session lifecycle and role navigation", async t => {
+test("Protected Support workbench, incident board and role navigation", async t => {
   // Keep generated passwords, the temporary certificate and database out of the project.
   const dir = mkdtempSync(join(tmpdir(), "ride-ui-"))
   const python = ".venv/bin/python"
@@ -23,6 +23,7 @@ test("Rider receipts, Support assignment, session lifecycle and role navigation"
     ...process.env, COPILOT_DB_PATH: join(dir, "test.sqlite3"),
     // Real test requests stay offline even if the developer configured model names.
     RHC_OPENAI_MODEL: "", RHC_LOCAL_SLM_MODEL: "",
+    COPILOT_PAYMENT_TOKEN_KEY: randomBytes(32).toString("hex"),
   }
   let backend, server, browser
   t.after(async () => {
@@ -39,6 +40,10 @@ test("Rider receipts, Support assignment, session lifecycle and role navigation"
   process.env.COPILOT_TLS_DIR = dir
   execFileSync(process.execPath, ["scripts/local-tls.mjs"])
   execFileSync(python, ["-m", "app.seed"], { cwd: "../backend", env: { ...env, ...passwords } })
+  // Publish the incident and GPS jump through the normal importer in this database only.
+  execFileSync("backend/.venv/bin/python", ["frontend/tests/seed_workbench.py"], {
+    cwd: "..", env: { ...env, PYTHONPATH: ["backend", "."].join(delimiter) },
+  })
   // Let the OS pick an unused port. Only connect to our own test server.
   backend = spawn(python, ["-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", "0",
     "--ssl-keyfile", join(dir, "local.key"), "--ssl-certfile", join(dir, "local.crt"),
@@ -76,6 +81,8 @@ test("Rider receipts, Support assignment, session lifecycle and role navigation"
     await button("Sign in").waitFor()
     assert.equal(await button("Workbench").count(), 0)
     assert.equal(await page.getByText("₹100.00", { exact: true }).count(), 0)
+    assert.equal(await button("Incidents").count(), 0)
+    assert.equal(await button("Safety queue").count(), 0)
   }
   await page.goto(server.resolvedUrls.local[0])
   await button("Submit report").waitFor()
@@ -83,12 +90,12 @@ test("Rider receipts, Support assignment, session lifecycle and role navigation"
   assert.equal(await page.getByLabel("Custom").count(), 0)
   await button("Submit report").click()
   await text("C-101")
-  assert.equal(await page.getByText(/T-101|DEMO-FARE|₹100|approval|safety queue/i).count(), 0)
+  assert.equal(await page.getByRole("main").getByText(/T-101|DEMO-FARE|₹100|approval|safety queue/i).count(), 0)
   await button("Submit another report").click()
   await page.getByLabel("Safety concern").check()
   await button("Submit report").click()
   await text("C-202")
-  assert.equal(await page.getByText(/S1|safety queue|deadline/i).count(), 0)
+  assert.equal(await page.getByRole("main").getByText(/S1|safety queue|deadline/i).count(), 0)
 
   // A failed sign-in must not expose the workbench.
   await button("Sign in").click()
@@ -100,6 +107,18 @@ test("Rider receipts, Support assignment, session lifecycle and role navigation"
   await button("Rider report").click()
   await login("OP-01")
   await page.reload()
+  const nav = page.getByRole("navigation", { name: "Main" })
+  await nav.getByRole("button", { name: "Workbench", exact: true }).waitFor()
+  assert.equal(await button("Workbench").getAttribute("aria-current"), "true")
+  const sidebarLabels = () => nav.locator(".sidebar-tab").allTextContents()
+  assert.deepEqual(await sidebarLabels(), ["Workbench", "Copilot chat", "Incidents", "Rider report"])
+  assert.equal(await button("Assigned cases").count(), 0)
+  assert.equal(await button("Safety queue").count(), 0)
+  assert.ok(await button("Incidents").isEnabled())
+  // Desktop navigation sits beside the work area, with a visible current page.
+  const sidebar = await page.locator(".sidebar").boundingBox()
+  const content = await page.getByRole("main").boundingBox()
+  assert.ok(sidebar && content && sidebar.x + sidebar.width <= content.x)
   await button("Analyse dispute").click()
   await text("₹100.00")
   await text("DEMO-FARE-v1 §2")
@@ -107,6 +126,13 @@ test("Rider receipts, Support assignment, session lifecycle and role navigation"
   await text("Submit for independent refund approval")
   await text("Rules only")
   await text("Showing rules-based findings.")
+  await text("Verified fare")
+  await text("₹500.00")
+  await text("Prior correction")
+  await text("₹40.00")
+  await text("Coarse trip map")
+  await text("DEMO-A")
+  await text("DEMO-B")
 
   // Keep real authentication and fare evidence. Change only model fields in the test response.
   const analysis = "**/cases/C-101/analysis"
@@ -129,7 +155,52 @@ test("Rider receipts, Support assignment, session lifecycle and role navigation"
     else assert.equal(await page.getByText(note, { exact: true }).count(), 0)
     assert.equal(await page.getByText("Showing rules-based findings.", { exact: true }).count(), 0)
   }
+  await button("Copilot chat").click()
+  assert.equal(await button("Copilot chat").getAttribute("aria-current"), "true")
+  const question = page.getByLabel("Case question")
+  assert.ok(await question.evaluate(input => input === document.activeElement))
+  assert.equal(await page.getByLabel("Case reference").inputValue(), "C-101")
+  await question.fill("Analyse dispute")
+  await button("Ask about this case").click()
+  await text("₹100.00")
+  await question.fill("Why was the fare higher?")
+  await button("Ask about this case").click()
+  await page.getByText(/settled fare of ₹640.00 was ₹260.00 higher/).waitFor()
+  await text("DEMO-FARE-v1 §2")
+  // The UI must show a restricted response and clear the typed question.
+  await question.fill("What is the rider's home address?")
+  await button("Ask about this case").click()
+  await text("This question is restricted. Try asking why the fare was higher, how much can be refunded, or which fare policy applies.")
+  assert.equal(await question.inputValue(), "")
+  assert.equal(await page.getByText("DEMO-A", { exact: true }).count(), 0)
+
+  await page.getByLabel("Case reference").fill("C-301")
+  await button("Analyse dispute").click()
+  await text("Manual review needed")
+  await text("GPS evidence needs review.")
+  await page.locator(".zone-map").getByText("A", { exact: true }).waitFor()
+  await page.locator(".zone-map").getByText("B", { exact: true }).waitFor()
+  assert.equal(await page.locator(".amount").count(), 0)
+
+  await button("Incidents").click()
+  await text("Bengaluru · payments")
+  assert.equal(await button("Incidents").getAttribute("aria-current"), "true")
+  assert.match(await page.locator("time").first().innerText(), /18:00/)
+  await text("payment outage · 2 evidence points")
+  await button("Check affected riders").click()
+  await page.getByRole("cell", { name: /^RIDER-[a-f0-9]+$/ }).waitFor()
+  await page.getByRole("cell", { name: "₹380.00", exact: true }).waitFor()
+  assert.equal(await page.getByRole("button", { name: "Safety queue" }).count(), 0)
+  assert.equal(await page.getByText(/R-301|fixture-charge|fixture-obligation/).count(), 0)
+  await page.getByLabel("City").selectOption("NYC")
+  await text("No published incidents for this selection.")
+  await button("Workbench").click()
+  await button("Analyse dispute").click()
+  await text("₹100.00")
   await page.setViewportSize({ width: 375, height: 800 })
+  const compactSidebar = await page.locator(".sidebar").boundingBox()
+  const compactContent = await page.getByRole("main").boundingBox()
+  assert.ok(compactSidebar && compactContent && compactSidebar.y + compactSidebar.height <= compactContent.y)
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   await page.getByLabel("Case reference").fill("C-202")
   assert.equal(await page.getByText("Model status", { exact: true }).count(), 0)
@@ -151,13 +222,34 @@ test("Rider receipts, Support assignment, session lifecycle and role navigation"
   await button("Analyse dispute").click()
   await page.getByRole("alert").waitFor()
   await logout()
-  for (const [id, heading] of [["ADM-01", "Admin account"], ["D-100", "Driver account"]]) {
-    await login(id)
-    await text(heading)
-    assert.equal(await button("Workbench").count(), 0)
-    assert.equal(await button("Rider report").count(), 0)
-    await logout()
-  }
+  await page.setViewportSize({ width: 1280, height: 840 })
+  await login("ADM-01")
+  await page.getByRole("heading", { name: "Safety queue", exact: true }).waitFor()
+  assert.deepEqual(await sidebarLabels(), ["Safety queue"])
+  await text("C-202 · Immediate danger")
+  await text("Queue receipt")
+  await text("Routing deadline")
+  await text("Human acknowledgement")
+  await text("Pending")
+  await text("Next 15 minutes")
+  assert.equal(await page.getByText("I cannot get out of the vehicle safely right now.").count(), 0)
+  assert.equal(await button("Acknowledge").count(), 0)
+  await button("S2").click()
+  await text("No reports for this selection.")
+  await button("S1").click()
+  await text("C-202 · Immediate danger")
+  await button("Refresh queue").click()
+  await text("Pending")
+  await button("Admin · ADM-01").click()
+  await text("Admin account")
+  await logout()
+
+  await login("D-100")
+  await text("Driver account")
+  assert.deepEqual(await sidebarLabels(), [])
+  assert.equal(await button("Safety queue").count(), 0)
+  assert.equal(await button("My trips").count(), 0)
+  await logout()
   await login("OP-01")
   await page.context().clearCookies()
   await button("Analyse dispute").click()

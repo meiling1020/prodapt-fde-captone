@@ -75,9 +75,10 @@ export function Report({ operator, onSubmitted }: Props) {
   </section>
 
   return <>
-    <div className="eyebrow">Rider simulation</div>
-    <h1>Report a trip issue</h1>
-    <p>Choose a sample report to see how a rider gets a case reference.</p>
+    <div className="page-heading">
+      <div><div className="eyebrow">Rider simulation</div><h1>Report a trip issue</h1>
+        <p>Choose a sample report to see how a rider gets a case reference.</p></div>
+    </div>
     <div className="grid">
       <form className="panel" onSubmit={submit} onChange={() => { retry.current = null; setError("") }}>
         <fieldset disabled={busy}>

@@ -1,6 +1,7 @@
 """Protected payment evidence for an incident in the local Support workbench."""
 
 import os
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
@@ -8,18 +9,40 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..models import Account, Role
 from ..security.access import current_account, permissions
-from ..services.incidents import correlate
+from ..security.privacy import coarse_zone
+from ..services.incidents import RULES, correlate
 from ..services.payments import reconcile
 
 router = APIRouter()
 
 
-@router.get("/incidents/{incident_id}/payments")
-def incident_payments(incident_id: str, account: Account = Depends(current_account),
-                      db: Session = Depends(get_db)):
-    # Admin incident assignments are not available yet. Fail closed for those users.
+CITIES = ("Bengaluru", "NYC")
+SERVICES = {service for service, _ in RULES.values()}
+
+
+def require_support(account: Account = Depends(current_account)):
+    # Admin incident assignments are not available yet.
     if account.role != Role.SUPPORT or "support" not in permissions(account):
         raise HTTPException(403, "Access denied")
+
+
+@router.get("/incidents", dependencies=[Depends(require_support)])
+def incident_list(city: Literal["Bengaluru", "NYC"] | None = None, db: Session = Depends(get_db)):
+    # Correlation includes member references internally. Project aggregates explicitly.
+    incidents = [item for item in reversed(correlate(db, record=False))
+                 if item.city in CITIES and (city is None or item.city == city)]
+    return {"has_more": len(incidents) > 50, "items": [{
+        "incident_id": item.incident_id, "city": item.city,
+        "service": item.service if item.service in SERVICES else "other",
+        "start": item.start, "end": item.end,
+        "zones": [zone for group in item.zones if (zone := coarse_zone(item.city, group.zone))],
+        "alert_count": item.alert_count, "ticket_count": item.ticket_count,
+        "ranked_causes": item.ranked_causes, "uncertainty": item.uncertainty,
+    } for item in incidents[:50]]}
+
+
+@router.get("/incidents/{incident_id}/payments", dependencies=[Depends(require_support)])
+def incident_payments(incident_id: str, db: Session = Depends(get_db)):
     key = os.environ.get("COPILOT_PAYMENT_TOKEN_KEY", "").encode()
     if len(key) < 32:
         raise HTTPException(503, "Payment evidence unavailable")

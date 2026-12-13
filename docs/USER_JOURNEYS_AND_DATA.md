@@ -5,6 +5,8 @@ Based on [Discovery](DISCOVERY.md), [PRD §§2–3 and 6](PRD.md) and the [decis
 
 ## Use case guide
 
+[View the UI design reference by role](UI_DESIGN_REFERENCE.md).
+
 ![Planned role and tool map. Drivers view their own records directly. Support uses fare and policy tools and delegates GPS checks to Fraud. Safety reviews triage and Driver Compliance compares licences. People approve sensitive actions.](images/role-actions.svg)
 
 [Open the full-size role map](images/role-actions.svg) · [Check the permission matrix](PRD.md#23-proposed-permission-matrix-q-04) · [See agent and tool permissions](ARCHITECTURES.md#3-four-agents-and-shared-tools)

@@ -57,6 +57,33 @@ async def test_scope_and_controls(access):
     assert all(marker not in repr(items) for marker in ("Synthetic marker", "unrelated", "urgent", "T-301"))
 
 
+async def test_board_is_protected_and_projects_aggregate_evidence(access, sign_in):
+    client, engine, _ = access
+    loader = Importer(engine)
+    known = alert("private-alert-id")
+    loader.ingest("alerts", [known, alert("unknown-zone", zone="private-zone", city="NYC")])
+    loader.trips["T-301"] = next(bengaluru())
+    loader.ingest("tickets", [ticket(known, "private-ticket-id", "private-ticket-text")])
+    drain(engine)
+    assert (await client.get("/incidents")).status_code == 401
+    for account in ("D-100", "ADM-01"):
+        await sign_in(account)
+        assert (await client.get("/incidents")).status_code == 403
+    await sign_in()
+    assert (await client.get("http://test/incidents")).status_code == 403
+    response = (await client.get("/incidents?city=Bengaluru"))
+    assert response.status_code == 200 and response.headers["cache-control"] == "no-store"
+    incident, = response.json()["items"]
+    assert incident["zones"] == ["A"] and incident["alert_count"] == incident["ticket_count"] == 1
+    assert set(incident) == {"incident_id", "city", "service", "start", "end", "zones",
+                             "alert_count", "ticket_count", "ranked_causes", "uncertainty"}
+    assert "private-" not in response.text
+    nyc, = (await client.get("/incidents?city=NYC")).json()["items"]
+    assert nyc["zones"] == []
+    with Session(engine) as db:
+        assert db.scalar(select(IncidentRevision)) is None
+
+
 @pytest.mark.parametrize("gap,linked", [(300, True), (301, False)])
 async def test_adjacent_windows_and_boundaries(access, gap, linked):
     _, engine, _ = access

@@ -1,9 +1,17 @@
 * { box-sizing: border-box }
 :root { font: 16px/1.55 system-ui, sans-serif; color: #17323d; background: #f3f6f7; --green: #066457; --line: #d6e0e2 }
 body, h1, h2, blockquote, fieldset { margin: 0 }
-header { background: white; border-bottom: 1px solid var(--line) }
-.bar, nav, .brand, .pair, .choices, .indicator, dl, .search { display: flex; align-items: center; gap: 14px }
-.bar { justify-content: space-between; max-width: 1152px; margin: auto; padding: 18px 32px }
+.brand, .pair, .choices, .indicator, dl, .search { display: flex; align-items: center; gap: 14px }
+.app-shell { display: grid; grid-template-columns: 220px minmax(0, 1fr); min-height: 100dvh }
+.sidebar { display: flex; flex-direction: column; gap: 24px; padding: 24px 16px; background: #064f46; color: white }
+.sidebar-nav, .sidebar-account { display: flex; flex-direction: column; gap: 6px; min-width: 0 }
+.sidebar-nav { flex: 1 }
+.sidebar-account { margin-top: auto; padding-top: 16px; border-top: 1px solid #ffffff38 }
+.sidebar-nav button { background: transparent; color: white; text-align: left; overflow-wrap: anywhere }
+.sidebar-nav button:hover { background: #ffffff20; color: white }
+.sidebar-nav button[aria-current=true] { background: #def4ec; color: #064f46 }
+.sidebar-nav button:focus-visible { outline-color: #aeef88 }
+.sidebar-nav .outline { border-color: #ffffff70 }
 .brand { font-size: 23px; letter-spacing: -1px; gap: 9px }
 main { width: min(930px, 92%); margin: clamp(34px, 8vh, 90px) auto }
 h1 { font-size: clamp(32px, 5vw, 42px); letter-spacing: -.045em; line-height: 1.18 }
@@ -53,13 +61,41 @@ dd { margin: 0; font-weight: 680 }
 .next { background: #eef9f2; margin-top: 22px }
 ul { padding-left: 20px }
 .narrow h2 { margin-top: 20px }
-@media (max-width: 760px) {
+@media (max-width: 1020px) {
   .grid { grid-template-columns: 1fr; gap: 16px }
-  .bar, nav, .search { flex-wrap: wrap; gap: 6px }
-  .bar { padding: 12px 4% }
-  nav button { padding: 9px; font-size: 13px }
+}
+@media (max-width: 760px) {
+  /* Keep the same controls above the content when a side column would crowd it. */
+  .app-shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr }
+  .sidebar { gap: 12px; padding: 12px 4% }
+  .sidebar-nav, .sidebar-account { flex-flow: row wrap }
+  .sidebar-account { margin-top: 0; padding-top: 0; border-top: 0 }
+  .sidebar-nav button { padding: 9px; font-size: 13px }
+  .search { flex-wrap: wrap; gap: 6px }
   .trip img { max-height: 165px; object-fit: cover }
   .search label, .search button { flex: 1 0 100% }
   .search button { margin-top: 10px }
   .choice { padding: 10px }
 }
+.incident-list { display: grid; gap: 16px; margin-top: 24px }
+.incident-action { margin-top: 14px }
+.zone-map { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; text-align: center }
+.zone-map div { background: #f3f6f7; border-radius: 9px; padding: 8px }
+.zone-map strong { display: block; color: var(--green) }
+
+.page-heading { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: 12px }
+.badges, .filter-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px }
+.badge { display: inline-block; padding: 4px 8px; border-radius: 7px; background: #e6f4ef; color: #064f46; font-size: 13px; font-weight: 650 }
+.badge.critical { background: #fce4e1; color: #972d29 }
+.facts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 10px; border: 0; padding: 0 }
+.facts dt, .facts dd { padding: 8px 0; border-bottom: 1px solid var(--line); min-width: 0 }
+.facts dd { text-align: right }
+.incident-details { margin-top: 14px }
+.incident-details h3 { margin-bottom: 8px }
+.evidence-table { width: 100%; border-collapse: collapse; margin-top: 12px; table-layout: fixed }
+.evidence-table th, .evidence-table td { padding: 8px 4px; text-align: left; border-bottom: 1px solid var(--line) }
+.filter-row button { padding: 5px 9px }
+.queue-list { list-style: none; padding: 0; display: grid; gap: 6px }
+.queue-button { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: 100%; text-align: left; border-color: var(--line) }
+.queue-time { margin-left: auto; font-size: 13px }
+button[aria-pressed=true] { background: #e9f6ef; color: var(--green); border-color: #8fbcb0 }

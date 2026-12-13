@@ -4,14 +4,16 @@ import asyncio
 from datetime import datetime, timezone
 from decimal import Decimal
 from time import monotonic
+from typing import Literal
 
 from fastapi import HTTPException
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from . import fraud
-from ..models import GPSReview
+from ..models import GPSReview, SourceEvent
 from ..security.access import digest, session_account
+from ..security.privacy import coarse_zone
 from ..services import generation
 from ..services.fares import FareEvidence, calculate
 from ..services.routes import Route
@@ -19,7 +21,23 @@ from ..services.search import fare_source
 from ..tools.mcp_server import binding, connect
 
 
-async def investigate(engine, token, case_id):
+FareFollowUp = Literal["higher_fare", "refund", "policy"]
+CURRENCY_SYMBOLS = {"INR": "₹", "USD": "US$"}
+
+
+def trip_map(db, trip_id):
+    """Return approved endpoint zones from a trip whose binding was just checked."""
+    trip = db.get(SourceEvent, ("trips", trip_id)).payload
+    provenance = trip["provenance"]
+    city = ("Demo" if provenance == "fixture:local" else
+            "Bengaluru" if provenance == "synthetic:Bengaluru:v1" else
+            "NYC" if provenance.startswith("fhvhv_tripdata_") else "")
+    pickup = coarse_zone(city, trip["pickup_zone"])
+    dropoff = coarse_zone(city, trip["dropoff_zone"])
+    return {"trip_map": {"pickup_zone": pickup, "dropoff_zone": dropoff}} if pickup and dropoff else {}
+
+
+async def investigate(engine, token, case_id, *, follow_up: FareFollowUp | None = None):
     """Each MCP call rechecks the same assignment and evidence version."""
     deadline = monotonic() + 30
     # This cache belongs to one analysis. Never share it across requests.
@@ -73,9 +91,13 @@ async def investigate(engine, token, case_id):
                 source = fare_source(db, current)
                 if not source or source[0] != policy["policy"] or not set(policy["citations"]) <= set(source[1]):
                     raise PermissionError
+                result.update(trip_map(db, current.trip_id))
         except (HTTPException, PermissionError, SQLAlchemyError, ValueError, KeyError):
             return needs_review(case_id, "Access or evidence changed. Check the case and retry.")
         result.update(guidance.fields())
+        if follow_up:
+            # Answer from the same verified amounts and citations shown in the workbench.
+            result["chat_answer"] = answer_fare_question(follow_up, fare, result)
     else:
         result.update(generation.Guidance().fields())
     return result
@@ -94,6 +116,7 @@ async def review_jump(engine, token, request: fraud.GPSRequest, routes):
 
     reason = "unavailable"
     evidence = []
+    route_zones = {}
     if isinstance(finding, fraud.GPSFinding):
         if finding.request == request:
             reason = finding.uncertainty
@@ -109,6 +132,9 @@ async def review_jump(engine, token, request: fraud.GPSRequest, routes):
             current = binding(db, actor, "support", "fare_dispute", request.case_id)
             if (current.trip_id, current.evidence_version) != (request.trip_id, request.evidence_version):
                 reason, evidence = "stale", []
+            else:
+                # Even on a jump, only the broad endpoints are useful to the operator.
+                route_zones = trip_map(db, current.trip_id)
             outcome = dict(reliability="uncertain", uncertainty=reason, evidence=evidence)
             db.add(GPSReview(case_id=request.case_id, actor_id=actor.id,
                              occurred_at=datetime.now(timezone.utc).isoformat(),
@@ -120,6 +146,7 @@ async def review_jump(engine, token, request: fraud.GPSRequest, routes):
                else "The GPS jump could not be verified against current evidence.")
     result = needs_review(request.case_id, message + " A distance-based refund requires manual review.")
     result["gps_review"] = outcome
+    result.update(route_zones)
     return result
 
 
@@ -163,7 +190,7 @@ def analyse_dispute(case_id: str, evidence: FareEvidence | None, *, trip_id: str
         return needs_review(case_id, "The route does not establish a covered detour.")
     outstanding = max(Decimal(0), overcharge - prior)
     amount = min(remaining, outstanding)
-    symbol = {"INR": "₹", "USD": "US$"}.get(evidence.currency, evidence.currency + " ")
+    symbol = CURRENCY_SYMBOLS.get(evidence.currency, evidence.currency + " ")
     explanation = (
         f"The {symbol}{evidence.estimated:.2f} quote was an estimate. "
         f"{symbol}{settled:.2f} settled against {symbol}{justified:.2f} justified gives {symbol}{overcharge:.2f} "
@@ -175,9 +202,38 @@ def analyse_dispute(case_id: str, evidence: FareEvidence | None, *, trip_id: str
     return {
         "case_id": case_id, "mode": "fixture" if evidence.fixture else "rules", "route_deviation": deviation,
         "route": route.summary(), "components": evidence.components,
+        # Present the verified values as data so the UI never has to parse prose.
+        "fare_comparison": {
+            "estimate": f"{evidence.estimated:.2f}", "settled": f"{settled:.2f}",
+            "verified": f"{justified:.2f}", "prior_correction": f"{prior:.2f}",
+        },
         "excess_km": float(excess), "excess_pct": float(percent),
         "recommendation": "refund" if amount else "no_refund",
         "amount": f"{amount:.2f}", "currency": evidence.currency, "explanation": explanation,
         "evidence": [evidence.trip_id, evidence.policy],
         "next_step": "Submit for independent refund approval" if amount else "No further refund due",
     }
+
+
+def answer_fare_question(follow_up: FareFollowUp, fare: FareEvidence, result: dict) -> str:
+    symbol = CURRENCY_SYMBOLS.get(fare.currency, fare.currency + " ")
+    if follow_up == "refund":
+        if result["recommendation"] == "no_refund":
+            return "The verified fare and payment records show no outstanding refund. " + result["explanation"]
+        return (f"The verified records support a {symbol}{result['amount']} refund recommendation "
+                "after prior corrections and the refundable balance are applied. Independent approval is required.")
+    if follow_up == "policy":
+        return f"The verified fare policy is {result['evidence'][1]}. {result['policy_summary']}"
+
+    if fare.settled <= fare.estimated:
+        return (f"The settled fare of {symbol}{fare.settled:.2f} did not exceed "
+                f"the {symbol}{fare.estimated:.2f} estimate.")
+    difference = fare.settled - fare.estimated
+    excess = max(Decimal(0), fare.settled - fare.correct_fare)
+    route_note = (f" The measured route was {result['excess_km']:g} km longer than the verified baseline."
+                  if result["route_deviation"] else "")
+    # The estimate difference does not establish an overcharge or its cause.
+    return (f"The settled fare of {symbol}{fare.settled:.2f} was {symbol}{difference:.2f} "
+            f"higher than the {symbol}{fare.estimated:.2f} estimate.{route_note} The verified route and policy "
+            f"give a fare of {symbol}{fare.correct_fare:.2f}, leaving {symbol}{excess:.2f} "
+            "in excess before prior corrections.")

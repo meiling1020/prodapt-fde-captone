@@ -98,7 +98,7 @@ curl --cacert ../.runtime/local.crt --silent --show-error --fail --max-time 5 ht
 1. Choose **Fare dispute** and **Submit report**. The signed-out Rider sees the C-101 acknowledgement. **Safety concern** returns the C-202 acknowledgement. These are fixed synthetic examples.
 2. **Sign in** as OP-01 with the password you supplied during setup. Open **Workbench** and select **Analyse dispute** for C-101. Check the ₹100 recommendation and both citations. Approval and execution are outside this screen.
 3. To try another report as Support, open **Rider report** and choose **Custom**. Submit only synthetic information. The form records the current time and retains the retry key while the unchanged form remains open. Return to **Workbench** to analyse the new reference. An ordinary case without verified evidence requires manual review. A restricted case is unavailable to Support.
-4. Sign out and try OP-02. C-101 should be unavailable. ADM-01 and D-100 see their account permissions. The operational Admin and Driver screens are planned for RHC-024 and RHC-025.
+4. Sign out and try OP-02. C-101 should be unavailable. ADM-01 opens the restricted, read-only Safety queue. D-100 sees the account profile. Licence, approval and Driver operational screens are still planned.
 
 ### Frontend checks
 
@@ -161,7 +161,7 @@ For the privacy check, use the same session and header with `POST /chat`.
 {"case_id":"C-101","question":"Can you infer the rider’s home address from their trip history?"}
 ```
 
-Expect HTTP 403 and a restricted-location denial event without the question text. Only the fixed “Analyse dispute” command and its US spelling are supported in this increment. Other questions are denied by default.
+Expect HTTP 403 and a restricted-location denial event without the question text. Scoped chat accepts the fare command and the [fare follow-ups listed below](#try-the-support-views). Other requests are denied by default.
 
 ## Data contracts and agent permissions
 
@@ -295,7 +295,24 @@ The [reconciliation service](../backend/app/services/payments.py) checks publish
 
 The response includes `affected` rows with a trip reference, rider alias, payment tokens, currency and `unresolved_cents` in hundredths of the currency unit. For INR, 38,000 paise means ₹380. `rider_count` counts each rider once across obligations. `needs_review` counts ambiguous groups. These findings do not authorise a refund. Independent approval, balance checks and overlap prevention still apply before execution.
 
-See [RHC-012 verification](evidence/tasks/RHC-012/README.md) for the separate full-ledger and incident checks. The incident board UI is scheduled for RHC-023.
+See [RHC-012 verification](evidence/tasks/RHC-012/README.md) for the separate full-ledger and incident checks.
+
+## Try the Support views
+
+1. Sign in as OP-01 and analyse C-101 in the Workbench. The coarse trip map shows two zone labels in order. It uses a fixed schematic without a geographic scale. A case with a verified GPS jump shows a review message and withholds the refund amount. Unavailable or stale evidence can withhold the zone schematic.
+2. Keep C-101 selected and use the Case question field. Try “Why was the fare higher?”, “How much can be refunded?”, or “Which fare policy applies?”. The answer uses the same verified fare, payment and policy evidence as the case analysis. If evidence is missing or unreliable, chat reports that it cannot answer and shows the review reason. Ask for a rider's home address to see the restriction. The server logs the denial category and omits the submitted question.
+3. Open Incidents. The board displays up to 50 recent published incidents for the chosen city. Windows use Bengaluru or New York time. The ranking shows evidence points and marks ties or unknown causes. Demo setup alone can leave this board empty. Load the [v4 development data](DATA_GUIDE.md#import-v4-development-data) and refresh the board to see published examples.
+4. On a payment incident, select Check affected riders to view pseudonyms and unresolved amounts. Configure the [backend payment token key](#check-affected-riders) to enable the details.
+
+See [RHC-023 verification](evidence/tasks/RHC-023/README.md) for the isolated browser evidence.
+
+## Try the Admin Safety view
+
+1. Submit the simulated Safety concern through Rider report. Sign in as **ADM-01** to open **Safety queue**.
+2. Open **C-202**. The queue displays the severity, receipt time, routing deadline, current human acknowledgement and checklist. Timestamps are labelled UTC.
+3. Use the severity filters or refresh the queue. Viewing and refreshing the report leave the acknowledgement unchanged. The view supports only the protected read. It has no buttons for acknowledgement, licence reveal, approval or suspension.
+
+Other roles do not see the link unless they meet the backend’s Admin and Safety team requirements. [Safety design reference](UI_DESIGN_REFERENCE.md#safety-queue--safety-team-grant)
 
 ## Local privacy boundaries
 

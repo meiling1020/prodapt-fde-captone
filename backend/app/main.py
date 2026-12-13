@@ -31,7 +31,7 @@ def create_app(database_path: Path | None = None) -> FastAPI:
     @api.middleware("http")
     async def protect_session(request: Request, call_next):
         request.state.ingress = monotonic()
-        if request.url.path.startswith(("/auth/", "/cases/", "/chat", "/reports", "/safety", "/events", "/incidents/")) and request.url.scheme != "https":
+        if request.url.path.startswith(("/auth/", "/cases/", "/chat", "/reports", "/safety", "/events", "/incidents")) and request.url.scheme != "https":
             return JSONResponse({"detail": "HTTPS required"}, status_code=403,
                                 headers={"Cache-Control": "no-store"})
         response = await call_next(request)
