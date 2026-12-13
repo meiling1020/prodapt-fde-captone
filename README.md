@@ -35,6 +35,8 @@ By default, fare analysis shows up to two relevant policy clauses. [Tune search 
 
 **Review Safety.** Sign in as **ADM-01** to open the restricted, read-only Safety queue. It shows S1–S4, routing and review times, acknowledgement status and the local checklist. S1 routing works independently of optional advisory screening and MCP guidance. [Try the Safety queue](docs/DEVELOPER_GUIDE.md#try-the-admin-safety-view).
 
+**Review synthetic licences.** An optional macOS OCR dependency enables the local Compliance Agent. [Set up the compliance demo](docs/DEVELOPER_GUIDE.md#try-driver-licence-review).
+
 ## Design diagrams
 
 These diagrams include planned features. See [implementation progress](docs/TASKS.md) for what works today.

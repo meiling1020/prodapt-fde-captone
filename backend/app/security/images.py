@@ -17,7 +17,7 @@ def protected_png(raw: bytes, *, reviewed: dict[str, str]) -> bytes:
     # Bind each reviewed file to its layout. A same-size image may need a
     # completely different mask, so dimensions alone cannot select the layout.
     layout = reviewed.get(sha256(raw).hexdigest())
-    if layout not in ("vehicle-v1", "licence-v1"):
+    if layout not in ("vehicle-v1", "licence-v1", "licence-v2"):
         raise PrivacyError()
     try:
         with catch_warnings():
@@ -38,14 +38,23 @@ def protected_png(raw: bytes, *, reviewed: dict[str, str]) -> bytes:
     if layout == "licence-v1":
         # The generated licences have a public header and two restricted text rows.
         clean.paste("black", (0, 80, 800, 320))
+    elif layout == "licence-v2":
+        # Mask the printed fields and remove visible features from the synthetic portrait.
+        clean.paste("black", (0, 80, 560, 320))
+        blur_region(clean, (560, 48, 800, 320))
     else:
         # Both regions are fixed by the synthetic fixture. Reduce each region
         # to its blurred mean colour so even large characters lose their shape.
         for box in ((40, 40, 260, 280), (400, 180, 760, 280)):
-            region = clean.crop(box).filter(ImageFilter.GaussianBlur(24))
-            colour = region.resize((1, 1), Image.Resampling.BOX).getpixel((0, 0))
-            clean.paste(colour, box)
+            blur_region(clean, box)
 
     output = BytesIO()
     clean.save(output, format="PNG")
     return output.getvalue()
+
+
+def blur_region(image: Image.Image, box: tuple[int, int, int, int]) -> None:
+    # Collapse the blurred region to one colour so no facial features remain.
+    region = image.crop(box).filter(ImageFilter.GaussianBlur(24))
+    colour = region.resize((1, 1), Image.Resampling.BOX).getpixel((0, 0))
+    image.paste(colour, box)

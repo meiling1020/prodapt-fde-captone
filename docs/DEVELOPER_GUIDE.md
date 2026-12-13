@@ -265,7 +265,7 @@ Run the small MCP suite without downloads after installing the locked dependenci
 backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/test_tools.py -q -W error --tb=short
 ```
 
-The [pipeline suite](../tests/verify_pipeline.py) also checks all ten v4 development disputes. Support checks the route first. C-101 continues through all five tools. The jump case goes straight to Fraud. Safety Agent guidance uses the separate protected review path. Licence OCR remains scheduled separately. Direct safety escalation continues without MCP. See [RHC-013 evidence](evidence/tasks/RHC-013/README.md).
+The [pipeline suite](../tests/verify_pipeline.py) also checks all ten v4 development disputes. Support checks the route first. C-101 continues through all five tools. The jump case goes straight to Fraud. Safety Agent guidance uses the separate protected review path. Licence OCR uses the separate protected compliance review path. Direct safety escalation continues without MCP. See [RHC-013 evidence](evidence/tasks/RHC-013/README.md).
 
 ## Investigate a GPS jump
 
@@ -321,6 +321,23 @@ See [RHC-023 verification](evidence/tasks/RHC-023/README.md) for the isolated br
 3. Use the severity filters or refresh the queue. Viewing and refreshing the report leave the acknowledgement unchanged. The view supports only the protected read. It has no buttons for acknowledgement, licence reveal, approval or suspension. An assigned reviewer can separately verify Safety Agent guidance with the read-only MCP tools.
 
 Other roles do not see the link unless they meet the backend’s Admin and Safety team requirements. [Safety design reference](UI_DESIGN_REFERENCE.md#safety-queue--safety-team-grant)
+
+## Try driver licence review
+
+Week 4's [Python RAG exercise](../../Week%204/Day17-18%20-%20Embeddings%20and%20RAG%20Foundation/inclass/Simple_RAG_PDF_OpenAI.ipynb) uses `pypdf` for PDF text layers and leaves scanned images outside the exercise. The [Day 34 deck](../../Week%207/Day34%20-%20LLM%20Deployment%20and%20Lifecycle/Day34_Deck_GenAI_14_LLM_Deployment_and_Lifecycle.pdf) covers OCR as a way to convert images to text. This prototype uses the [PyObjC Vision bridge](https://pypi.org/project/pyobjc-framework-Vision/) to run Apple Vision locally. OCR is optional and macOS-specific. On an unsupported or unconfigured host, the review reports unavailable OCR and refers the case to a human.
+
+From the capstone root, run these commands after the regular demo seed:
+
+```sh
+uv sync --project backend --locked --extra ocr
+PYTHONPATH=backend backend/.venv/bin/python -m app.seed_compliance
+```
+
+Choose a separate password for **ADM-02** when prompted. The second command adds that Compliance account and four synthetic reviews. It preserves existing accounts, including ADM-01's Safety team role. Generated licence originals live in the restricted SQLite table. The setup can run again without replacing existing reviews.
+
+Sign in as **ADM-02** in the browser, then open `/api/compliance` on the same RideDesk origin to list assigned reviews. Open `/api/compliance/LC-55120` for the changed identifier, or `LC-55121`, `LC-55122` and `LC-55123` under the same path for matching, expired and unreadable cases. Each response lists protected document references. Append `/documents/DOC-C01-current/preview` to the LC-55120 URL to inspect its masked current document. The dedicated React review screen is planned in RHC-024.
+
+The stored fixture digest selects the approved mask. Reviewers receive a masked preview, and only the restricted text crop enters OCR. The OCR adapter keeps raw text inside the local processing boundary. MCP returns an opaque identifier token and readable dates to the assigned Compliance Agent. The review response shows expiry, mismatch and uncertainty without an identifier or licence token. Expiry is inclusive in the demo issuing timezone, Asia/Kolkata. A result can recommend human review. It never certifies a licence, reveals the original or requests suspension.
 
 ## Local privacy boundaries
 

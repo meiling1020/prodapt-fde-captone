@@ -2,7 +2,7 @@
 
 from enum import StrEnum
 
-from sqlalchemy import JSON, ForeignKey
+from sqlalchemy import JSON, ForeignKey, UniqueConstraint
 from sqlalchemy.ext.mutable import MutableList
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -141,6 +141,18 @@ class DriverReview(Base):
     driver_id: Mapped[str]
     evidence_version: Mapped[str]
     document_count: Mapped[int]
+
+
+class DriverLicence(Base):
+    """Digest-bound synthetic original, read only inside the compliance boundary."""
+    __tablename__ = "restricted_driver_licences"
+    __table_args__ = (UniqueConstraint("review_id", "slot"),)
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    review_id: Mapped[str] = mapped_column(ForeignKey("restricted_driver_reviews.id"))
+    slot: Mapped[str]
+    fingerprint: Mapped[str]
+    image: Mapped[bytes]
 
 
 class ToolAudit(Base):

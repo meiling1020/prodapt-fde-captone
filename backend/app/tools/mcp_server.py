@@ -13,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from . import safety
+from . import documents, safety
 from ..services.fares import balance, tariff
 from ..services.ingest import evidence
 from ..services.routes import reconstruct
@@ -32,7 +32,8 @@ TOOLS = {
     "classify_safety_report": "Re-evaluate deterministic severity and routing deadline.",
     "get_safety_policy": "Read the applicable local safety policy and review steps.",
     "get_safety_case_status": "Read queue receipt, routing deadline and human acknowledgement.",
-    "driver_profile": "Read the assigned compliance profile's document count.",
+    "driver_profile": "Read approved document references for the assigned compliance review.",
+    "licence_ocr": "Read the protected expiry and token from a reviewed synthetic licence.",
 }
 DENIED = "Tool read unavailable"
 
@@ -46,11 +47,13 @@ def binding(db, account, agent, task, case_id):
         raise PermissionError
     if task == "licence_review":
         review = db.get(DriverReview, case_id)
-        if not review or review.assigned_to != account.id:
+        if account.role != Role.ADMIN or not review or review.assigned_to != account.id:
             raise PermissionError
-        version = digest(json.dumps([review.driver_id, review.evidence_version, review.document_count]))
+        records = [tuple(row) for row in documents.evidence_records(db, case_id)]
+        version = digest(json.dumps([review.driver_id, review.evidence_version, review.document_count, records]))
         return ToolScope(case_id=case_id, task=task, assigned_to=account.id, workspace="compliance",
-                         driver_id=review.driver_id, evidence_version=version)
+                         driver_id=review.driver_id, evidence_version=version,
+                         document_ids=tuple(ref for ref, _, _ in records))
 
     case = db.get(Case, case_id)
     if task == "safety_review":
@@ -101,7 +104,11 @@ def project(db, scope, name, routes):
     if scope.task == "safety_review":
         return safety.projection(db, scope.case_id, name)
     if name == "driver_profile":
-        return {"document_count": db.get(DriverReview, scope.case_id).document_count}
+        result = {"document_count": db.get(DriverReview, scope.case_id).document_count}
+        if scope.document_ids:
+            result["documents"] = [{"document_id": ref, "slot": slot}
+                                   for ref, slot, _ in documents.evidence_records(db, scope.case_id)]
+        return result
     trip = db.get(SourceEvent, ("trips", scope.trip_id)).payload
     if name == "trip_summary":
         summary = {k: trip[k] for k in ("pickup_zone", "dropoff_zone", "trip_time", "currency", "final_fare")}
@@ -155,7 +162,9 @@ async def connect(engine, session_token, *, agent, task, case_id, routes=None):
     @server.list_tools()
     async def list_tools():
         def schema(name):
-            keys = inputs(name)
+            keys = list(inputs(name))
+            if name == "licence_ocr":
+                keys.append("document_id")
             return {"type": "object", "properties": {k: {"type": "string"} for k in keys},
                     "required": list(keys), "additionalProperties": False}
 
@@ -165,17 +174,30 @@ async def connect(engine, session_token, *, agent, task, case_id, routes=None):
 
     def read(name, arguments):
         actor, result = None, None
-        with Session(engine) as db, db.begin():
+        with Session(engine) as db:
             try:
                 user = session_account(db, token_hash)
                 actor = user.id
                 current = binding(db, user, agent, task, case_id)
-                if name not in TOOLS or arguments != inputs(name) or current != scope:
+                expected = inputs(name)
+                if name == "licence_ocr" and isinstance(arguments, dict):
+                    expected["document_id"] = arguments.get("document_id")
+                if name not in TOOLS or arguments != expected or current != scope:
                     raise PermissionError
                 request = ToolRead(tool=name, driver_id=current.driver_id, **arguments)
                 if not permits_read(user, agent, current, request):
                     raise PermissionError
-                candidate = project(db, current, name, routes)
+                if name == "licence_ocr":
+                    original = documents.load_document(db, current.case_id, request.document_id)
+                    # Close the read transaction before the local OCR process runs.
+                    db.rollback()
+                    candidate = documents.evaluate(original)
+                    live = session_account(db, token_hash)
+                    if binding(db, live, agent, task, case_id) != scope:
+                        raise PermissionError
+                    documents.load_document(db, current.case_id, request.document_id)
+                else:
+                    candidate = project(db, current, name, routes)
                 if name == "policy_search" and "policy" in candidate:
                     # Recheck the live session and source after potentially slow ranking.
                     with Session(engine) as fresh:
@@ -191,6 +213,7 @@ async def connect(engine, session_token, *, agent, task, case_id, routes=None):
                 pass
             db.add(ToolAudit(actor_id=actor, tool=name if name in TOOLS else "unknown",
                              occurred_at=datetime.now(timezone.utc).isoformat(), allowed=result is not None))
+            db.commit()
         return result
 
     # Handle the MCP request directly so the SDK cannot echo an untrusted

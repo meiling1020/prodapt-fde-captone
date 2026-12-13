@@ -16,6 +16,11 @@ dependencies = [
     "uvicorn>=0.30",
 ]
 
+[project.optional-dependencies]
+ocr = [
+    "pyobjc-framework-Vision>=13.1,<14 ; sys_platform == 'darwin'",
+]
+
 [dependency-groups]
 dev = [
     "pyarrow>=26.0.1",
