@@ -54,6 +54,8 @@ For each ticket, update EV-01 with its requirement IDs, changed files, replay st
 
 **RHC-016B checkpoint · 13 December 2026.** [55 focused checks, 197 regression tests, the browser workflow and smoke drill passed](evidence/tasks/RHC-016B/README.md). The GPS handoff now uses one route reconstruction. This additional task sits outside the original 43-hour estimate. Active effort was not separately timed. Remaining baseline effort is 24.5 hours plus two provisional panel hours. Allow four working days at eight hours per day, subject to capacity. Next is RHC-017 followed by RHC-023.
 
+**RHC-017 checkpoint · 13 December 2026.** [Local verification](evidence/tasks/RHC-017/README.md) covered the hosted, local and rules-only paths with scripted HTTP responses. Live provider results are unmeasured under Q-06. Remaining baseline effort is 23 hours plus two provisional panel hours. At eight hours per day allow four working days, subject to capacity. Next is RHC-023.
+
 ## M0 · First protected case
 
 | Ticket | Block | Hours | After | PRD references | Objective and likely files | Acceptance test and evidence | Status |
@@ -141,7 +143,7 @@ RHC-010 closed the deterministic and import portions of A, C and G locally. See 
 | RHC-016 | C | 1 | 014, 015 | FR-16 FR-20 SEC-04 | Send Support’s typed GPS request to Fraud and return reliability to the same dispute. `agents/support.py`, `agents/fraud.py` | Trace a clean control with no handoff and an unexplained jump yielding needs_review. Reject stale or mismatched results. | [Done locally](evidence/tasks/RHC-016/README.md) |
 | RHC-016A | C | 0.15 actual | 016 | FR-03 FR-04 FR-07 SEC-04 EV-01 | Load bundled JSON samples into SQLite and remove case-specific processing. | Verify fresh and legacy setup, alternate IDs, missing records, ₹100 demo and v4 replay. | [Done locally](evidence/tasks/RHC-016A/README.md) |
 | RHC-016B | C | Unmeasured | 016A | FR-03 FR-04 FR-07 FR-16 FR-20 SEC-04 SEC-09 | Simplify policy and related search, reuse GPS measurements and share batch ingestion. | Check fare outcomes, one reconstruction, stale reads, concurrent access changes and seed rollback. | [Done locally](evidence/tasks/RHC-016B/README.md) |
-| RHC-017 | C | 1.5 | 009, 013 | FR-04 NFR-04 SEC-03 SEC-06 | Connect protected generation through OpenAI, local SLM and rules-only fallback with explicit limits. `services/generation.py`, `tests/test_generation.py` | Offline adapters exercise timeout, invalid output, unsafe text and budget exhaustion. Record configured live checks separately under Q-06. | Todo |
+| RHC-017 | C | 1.5 | 009, 013 | FR-04 NFR-04 SEC-03 SEC-06 | Connect protected generation through OpenAI, local SLM and rules-only fallback with explicit limits. `services/generation.py`, `tests/test_generation.py` | Offline adapters exercise timeout, invalid output, unsafe text and budget exhaustion. Record configured live checks separately under Q-06. | [Done locally](evidence/tasks/RHC-017/README.md). Live providers pending Q-06. |
 | RHC-023 | C | 1 | 012, 016, 017, 022 | FR-09 FR-10 BR-10 NEG-01 | Wire incident board, coarse trip map and scoped chat into the workbench. `frontend/src/Workbench.tsx`, `frontend/src/Incidents.tsx` | Verify local time, masked affected set, GPS escalation and denied home address query. No precise points in browser results. | Todo |
 
 ## M4 · Safety, compliance and approvals

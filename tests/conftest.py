@@ -9,14 +9,17 @@ from app.seed import DEMO_ACCOUNTS, seed
 
 
 @pytest.fixture(autouse=True)
-def default_search_settings(monkeypatch):
+def default_backend_settings(monkeypatch):
     # Keep fixture expectations stable when a developer tunes their local demo.
-    from app.services import search
+    from app.services import generation, search
     from app.settings import Settings
 
     for field in Settings.model_fields:
         monkeypatch.delenv("RHC_" + field.upper(), raising=False)
-    monkeypatch.setattr(search, "settings", Settings(_env_file=None))
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    options = Settings(_env_file=None)
+    monkeypatch.setattr(search, "settings", options)
+    monkeypatch.setattr(generation, "generator", generation.Generator(options))
 
 
 @pytest.fixture(scope="module")

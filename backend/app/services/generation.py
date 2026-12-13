@@ -1,0 +1,163 @@
+"""Bounded model assistance for a verified Support recommendation."""
+
+import asyncio
+import json
+import logging
+from dataclasses import dataclass
+from decimal import Decimal
+from threading import Lock
+from time import monotonic
+from typing import Literal
+
+import httpx
+from pydantic import BaseModel, ConfigDict
+
+from ..settings import Settings, settings
+
+LOG = logging.getLogger(__name__)
+OPENAI_URL = "https://api.openai.com/v1/chat/completions"
+LOCAL_URL = "http://127.0.0.1:11434/v1/chat/completions"
+# The fixed prompt is much smaller. Reserve extra input tokens for framing.
+INPUT_TOKEN_RESERVE = 4096
+NOTES = {
+    "refund": {
+        "approval": "An independent approver must review the recommendation before any refund.",
+        "balance": "Prior corrections and available refundable funds limit the proposed amount.",
+    },
+    "no_refund": {
+        "settlement": "The verified settlement and any prior corrections leave no refund due.",
+        "estimate": "An original estimate can differ from the verified fare.",
+    },
+}
+
+
+class FareFacts(BaseModel):
+    # This schema is the entire egress boundary. It has no free text or identifiers.
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+    recommendation: Literal["refund", "no_refund"]
+    route_deviation: bool
+
+
+@dataclass(frozen=True)
+class Guidance:
+    mode: Literal["openai", "local_slm", "rules_only"] = "rules_only"
+    note: str = ""
+
+    def fields(self):
+        return {
+            "generation_mode": self.mode,
+            "generation_notice": {
+                "openai": "OpenAI assistance is active.",
+                "local_slm": "Local backup assistance is active.",
+                "rules_only": "Model assistance is unavailable for this result. Showing rules-based findings.",
+            }[self.mode],
+            **({"generation_note": self.note} if self.note else {}),
+        }
+
+
+class ProviderUnavailable(Exception):
+    """A transport or service failure allows one local attempt."""
+
+
+class RejectedOutput(Exception):
+    """An unsafe, denied or malformed result ends model assistance."""
+
+
+class Generator:
+    def __init__(self, config: Settings, transport: httpx.AsyncBaseTransport | None = None):
+        self.config = config
+        self.transport = transport
+        self.reserved_usd = Decimal(0)
+        self.lock = Lock()
+
+    def reserve_openai(self):
+        # Charge the full estimate before sending. A timeout may still be billed.
+        cost = ((INPUT_TOKEN_RESERVE + self.config.generation_max_output_tokens)
+                * self.config.openai_max_usd_per_million_tokens / 1_000_000)
+        with self.lock:
+            if cost <= 0 or self.reserved_usd + cost > self.config.openai_session_budget_usd:
+                return False
+            self.reserved_usd += cost
+            return True
+
+    async def fare(self, facts: FareFacts, deadline: float) -> Guidance:
+        if type(facts) is not FareFacts:
+            return Guidance()
+        deadline = min(deadline, monotonic() + self.config.generation_timeout_seconds)
+        config = self.config
+        for mode, model, url in (
+            ("openai", config.openai_model, OPENAI_URL),
+            ("local_slm", config.local_slm_model, LOCAL_URL),
+        ):
+            if not model or (mode == "openai" and not config.openai_api_key):
+                continue
+            remaining = deadline - monotonic()
+            if remaining <= 0:
+                break
+            if mode == "openai" and not self.reserve_openai():
+                LOG.info("generation provider=openai outcome=budget_blocked")
+                continue
+            # Leave room for the backup inside the same overall deadline.
+            timeout = min(remaining, config.openai_timeout_seconds) if mode == "openai" else remaining
+            started = monotonic()
+            try:
+                async with asyncio.timeout(timeout):
+                    note, usage = await self.request(mode, model, url, facts)
+            except (TimeoutError, httpx.TransportError, ProviderUnavailable):
+                LOG.info("generation provider=%s model=%s outcome=unavailable latency_ms=%d",
+                         mode, model, (monotonic() - started) * 1000)
+                continue
+            except (RejectedOutput, ValueError, TypeError, KeyError, IndexError):
+                LOG.info("generation provider=%s model=%s outcome=rejected latency_ms=%d",
+                         mode, model, (monotonic() - started) * 1000)
+                break
+            LOG.info("generation provider=%s model=%s outcome=accepted latency_ms=%d tokens=%s",
+                     mode, model, (monotonic() - started) * 1000, usage)
+            return Guidance(mode, note)
+        return Guidance()
+
+    async def request(self, mode, model, url, facts):
+        choices = NOTES[facts.recommendation]
+        payload = {
+            "model": model,
+            "messages": [
+                {"role": "system", "content": 'Choose one approved note for the verified fare result. '
+                 'Return only a JSON object with one key, "note", and its option ID.'},
+                {"role": "user", "content": json.dumps({"facts": facts.model_dump(), "options": choices})},
+            ],
+            "response_format": {"type": "json_object"},
+        }
+        headers = {}
+        if mode == "openai":
+            headers["Authorization"] = "Bearer " + self.config.openai_api_key.get_secret_value()
+            payload.update(store=False, max_completion_tokens=self.config.generation_max_output_tokens)
+        else:
+            payload["max_tokens"] = self.config.generation_max_output_tokens
+
+        # No environment proxy, redirects, tools or credential forwarding to the local model.
+        async with httpx.AsyncClient(transport=self.transport, trust_env=False) as client:
+            async with client.stream("POST", url, json=payload, headers=headers) as response:
+                if response.status_code in (408, 429) or response.status_code >= 500:
+                    raise ProviderUnavailable()
+                if response.status_code != 200:
+                    raise RejectedOutput()
+                body = bytearray()
+                async for chunk in response.aiter_bytes(chunk_size=4096):
+                    if len(body) + len(chunk) > 32768:
+                        raise RejectedOutput()
+                    body.extend(chunk)
+        reply = json.loads(body)
+        choice, = reply["choices"]
+        message = choice["message"]
+        if choice.get("finish_reason") != "stop" or message.get("refusal") or message.get("tool_calls"):
+            raise RejectedOutput()
+        note = json.loads(message["content"])
+        if not isinstance(note, dict) or set(note) != {"note"} or note["note"] not in choices:
+            raise RejectedOutput()
+        usage = reply.get("usage") or {}
+        tokens = usage.get("total_tokens") if isinstance(usage, dict) else None
+        # Render reviewed text only. Never return or log the provider's response body.
+        return choices[note["note"]], tokens if type(tokens) is int and tokens >= 0 else "unmeasured"
+
+
+generator = Generator(settings)

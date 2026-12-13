@@ -29,7 +29,7 @@ Open [RideDesk](https://127.0.0.1:5173/). If your browser warns about HTTPS, [ve
 
 **Try the demo.** Submit **Fare dispute**, sign in as **OP-01**, then open **Workbench → Analyse dispute** for **C-101**. Expect a [₹100 recommendation](docs/DEVELOPER_GUIDE.md#analyse-the-sample-fare-dispute) with trip and policy citations. No refund is issued.
 
-By default, fare analysis shows up to two relevant policy clauses. [Tune search in `.env`](docs/DEVELOPER_GUIDE.md#backend-settings). Search works offline with BM25. [Enable hybrid search](docs/DEVELOPER_GUIDE.md#hybrid-policy-search) to add local MiniLM embeddings and ChromaDB.
+By default, fare analysis shows up to two relevant policy clauses. [Tune search in `.env`](docs/DEVELOPER_GUIDE.md#backend-settings). Search works offline with BM25. [Enable hybrid search](docs/DEVELOPER_GUIDE.md#hybrid-policy-search) to add local MiniLM embeddings and ChromaDB. The fare demo also works in rules-only mode. [Configure optional model assistance](docs/DEVELOPER_GUIDE.md#optional-model-assistance).
 
 ## Design diagrams
 

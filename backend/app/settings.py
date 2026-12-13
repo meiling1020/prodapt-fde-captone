@@ -1,8 +1,9 @@
 """Backend tuning options. Business rules and access checks stay in code."""
 
+from decimal import Decimal
 from pathlib import Path
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -21,9 +22,17 @@ class Settings(BaseSettings):
     rrf_k: int = Field(60, ge=1, le=1000)
     vector_timeout_seconds: float = Field(5, gt=0, le=30)
 
-    # Generation is optional. RHC-017 will use the selected provider models.
-    openai_model: str = ""
-    local_slm_model: str = ""
+    # A hosted call needs a key, a model and an explicit spend allowance.
+    openai_api_key: SecretStr = Field(default=SecretStr(""),
+                                      validation_alias="OPENAI_API_KEY",
+                                      repr=False)
+    openai_model: str = Field("", pattern=r"^[a-zA-Z0-9._:/-]{0,100}$")
+    local_slm_model: str = Field("", pattern=r"^[a-zA-Z0-9._:/-]{0,100}$")
+    openai_session_budget_usd: Decimal = Field(Decimal("0"), ge=0, le=100)
+    openai_max_usd_per_million_tokens: Decimal = Field(Decimal("0"), ge=0, le=10000)
+    generation_timeout_seconds: float = Field(4, gt=0, le=8)
+    openai_timeout_seconds: float = Field(2, gt=0, le=4)
+    generation_max_output_tokens: int = Field(64, ge=16, le=256)
 
     @property
     def search_candidates(self) -> int:

@@ -370,6 +370,8 @@ Use one generation adapter for all four specialists. Keep routing, permissions, 
 | Access denied, unsafe payload or invalid result | Block the unsafe operation. Never use a second model to bypass a denial. | Protected denial or review event |
 | Scripted tests | Replay fixture responses without contacting either model. | `fixture` |
 
+RHC-017 implements the Support fare path. The only model inputs are a verified disposition and route-deviation flag. The output selects one approved note. See the [provider configuration and limits](DEVELOPER_GUIDE.md#optional-model-assistance).
+
 Bound the whole request by the PRD latency targets. After recovery verify a protected test request before resuming primary use. Record model version, mode, latency, failure category and usage without payloads. Report quality and cost separately per mode. Unknown costs stay unmeasured. Supply credentials through environment configuration and enforce call, token and spend limits. Exact models, local runtime, hardware and provider access remain open under Q-06. A generation outage leaves the independent retrieval fallback in §5.2 unchanged.
 
 ### 5.2 Hybrid search contract

@@ -3108,6 +3108,7 @@ dependencies = [
     { name = "argon2-cffi" },
     { name = "chromadb" },
     { name = "fastapi" },
+    { name = "httpx" },
     { name = "mcp" },
     { name = "pillow" },
     { name = "pydantic-settings" },
@@ -3120,7 +3121,6 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
-    { name = "httpx" },
     { name = "pyarrow" },
     { name = "pypdf" },
     { name = "pyshp" },
@@ -3133,6 +3133,7 @@ requires-dist = [
     { name = "argon2-cffi", specifier = ">=23.1" },
     { name = "chromadb", specifier = ">=1,<2" },
     { name = "fastapi", specifier = ">=0.115" },
+    { name = "httpx", specifier = ">=0.27,<1" },
     { name = "mcp", specifier = ">=1.12,<2" },
     { name = "pillow", specifier = ">=13.0.0" },
     { name = "pydantic-settings", specifier = ">=2.12,<3" },
@@ -3144,7 +3145,6 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "httpx", specifier = ">=0.27,<1" },
     { name = "pyarrow", specifier = ">=26.0.1" },
     { name = "pypdf", specifier = ">=7.3.1" },
     { name = "pyshp", specifier = ">=3.1.14" },

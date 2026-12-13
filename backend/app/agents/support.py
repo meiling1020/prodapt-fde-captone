@@ -3,6 +3,7 @@
 import asyncio
 from datetime import datetime, timezone
 from decimal import Decimal
+from time import monotonic
 
 from fastapi import HTTPException
 from sqlalchemy.exc import SQLAlchemyError
@@ -11,13 +12,16 @@ from sqlalchemy.orm import Session
 from . import fraud
 from ..models import GPSReview
 from ..security.access import digest, session_account
+from ..services import generation
 from ..services.fares import FareEvidence, calculate
 from ..services.routes import Route
+from ..services.search import fare_source
 from ..tools.mcp_server import binding, connect
 
 
 async def investigate(engine, token, case_id):
     """Each MCP call rechecks the same assignment and evidence version."""
+    deadline = monotonic() + 30
     # This cache belongs to one analysis. Never share it across requests.
     routes = {}
     try:
@@ -56,6 +60,24 @@ async def investigate(engine, token, case_id):
     if result["evidence"]:
         result["policy_clauses"] = policy["citations"]
         result["policy_summary"] = policy["citations"][0]
+        facts = generation.FareFacts(recommendation=result["recommendation"],
+                                     route_deviation=result["route_deviation"])
+        guidance = await generation.generator.fare(facts, deadline)
+        try:
+            # Access or evidence may have changed while a model was running.
+            with Session(engine) as db:
+                account = session_account(db, digest(token))
+                current = binding(db, account, "support", "fare_dispute", case_id)
+                if (current.trip_id, current.evidence_version) != (args["trip_id"], args["evidence_version"]):
+                    raise PermissionError
+                source = fare_source(db, current)
+                if not source or source[0] != policy["policy"] or not set(policy["citations"]) <= set(source[1]):
+                    raise PermissionError
+        except (HTTPException, PermissionError, SQLAlchemyError, ValueError, KeyError):
+            return needs_review(case_id, "Access or evidence changed. Check the case and retry.")
+        result.update(guidance.fields())
+    else:
+        result.update(generation.Guidance().fields())
     return result
 
 
@@ -106,6 +128,7 @@ def needs_review(case_id: str, reason: str) -> dict:
     return {
         "case_id": case_id, "mode": "rules", "recommendation": "needs_review",
         "explanation": reason, "evidence": [], "next_step": "Review the missing or unreliable evidence",
+        **generation.Guidance().fields(),
     }
 
 

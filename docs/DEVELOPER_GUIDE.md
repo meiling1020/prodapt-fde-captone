@@ -195,11 +195,31 @@ The backend runs with defaults when no file exists. To customise it, run `cp -n 
 | `RHC_POLICY_TOP_K` | 2 | Maximum fare clauses displayed from those results, 1–100 |
 | `RHC_RRF_K` | 60 | Rank fusion constant, 1–1000 |
 | `RHC_VECTOR_TIMEOUT_SECONDS` | 5 | Wait for vector results before BM25 fallback, greater than 0 and at most 30 seconds |
-| `RHC_OPENAI_MODEL`, `RHC_LOCAL_SLM_MODEL` | Empty | Primary and backup generation names reserved for RHC-017 |
 
 BM25 and Chroma each retrieve up to `4 × RHC_SEARCH_TOP_K` candidates before fusion. The default of 5 allows 20 per branch. Setting `RHC_SEARCH_TOP_K=2` allows eight per branch and keeps up to two results.
 
 For example, set `RHC_POLICY_TOP_K=1` to display just the strongest match. The full verified policy still governs the calculation. Invalid numeric settings stop startup. The local MiniLM encoder stays fixed to keep existing embeddings compatible.
+
+## Optional model assistance
+
+The fare endpoint calculates its recommendation first. If the evidence supports a refund or no-refund decision, the backend sends the disposition and route-deviation flag to the model. The model selects a reviewed note. The backend still owns the explanation, decision, amount, policy citations and approval. Access and evidence are rechecked before the result is displayed.
+
+| Setting | Default | Purpose |
+| --- | --- | --- |
+| `OPENAI_API_KEY` | Empty | Set in the backend environment or private `.env` |
+| `RHC_OPENAI_MODEL` | Empty | OpenAI model that supports Chat Completions and JSON output |
+| `RHC_LOCAL_SLM_MODEL` | Empty | Installed local model served by Ollama on `127.0.0.1:11434` |
+| `RHC_OPENAI_SESSION_BUDGET_USD` | 0 | USD reservation limit for the lifetime of one backend process |
+| `RHC_OPENAI_MAX_USD_PER_MILLION_TOKENS` | 0 | Use the greater of the selected model's input and output rates |
+| `RHC_GENERATION_TIMEOUT_SECONDS` | 4 | Shared deadline for model assistance |
+| `RHC_OPENAI_TIMEOUT_SECONDS` | 2 | Limit for the primary attempt within the shared deadline |
+| `RHC_GENERATION_MAX_OUTPUT_TOKENS` | 64 | Completion cap sent to either provider |
+
+Edit the [backend settings](#backend-settings) and restart the API. Set the single `OPENAI_API_KEY` in the backend environment or private `.env`. The environment takes precedence. The hosted call also requires a model, rate and positive budget. The loopback SLM uses no key. Each call reserves an estimated upper amount from a 4,096-token input allowance plus the output limit. The reservation counts timeouts, resets on process restart and is an application estimate. Use the provider's project billing controls for account-wide spend. To exercise the local path alone, configure an installed local model and leave the OpenAI model blank.
+
+Inspect `generation_mode` and `generation_notice` in the fare analysis response. Modes are `openai`, `local_slm` and `rules_only`. A successful model attempt adds a reviewed `generation_note`. A timeout or service outage allows one local attempt within the deadline. A denied, unsafe or invalid response ends model assistance for that request. Rules-only mode retains deterministic findings and the existing next step. The workbench display is tracked under RHC-023.
+
+The local endpoint uses [Ollama's compatibility API](https://docs.ollama.com/api/openai-compatibility). The primary uses [OpenAI Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create). Live model access and hardware are tracked under Q-06.
 
 ## Hybrid policy search
 
