@@ -8,6 +8,17 @@ from app.main import create_app
 from app.seed import DEMO_ACCOUNTS, seed
 
 
+@pytest.fixture(autouse=True)
+def default_search_settings(monkeypatch):
+    # Keep fixture expectations stable when a developer tunes their local demo.
+    from app.services import search
+    from app.settings import Settings
+
+    for field in Settings.model_fields:
+        monkeypatch.delenv("RHC_" + field.upper(), raising=False)
+    monkeypatch.setattr(search, "settings", Settings(_env_file=None))
+
+
 @pytest.fixture(scope="module")
 def anyio_backend():
     return "asyncio"

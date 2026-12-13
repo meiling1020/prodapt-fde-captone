@@ -21,7 +21,7 @@ This is a prompt library, not a record of completed work. The planning files nam
 
 ## Current project decisions for every phase
 
-Gate 2 approved the [simplified architecture and project structure](ARCHITECTURES.md). Follow §1 for the four-day build. Use one SQLite database with SQLAlchemy, one modular FastAPI backend, a React frontend, small event batches and an audit view. Preserve the internal Support–Fraud handoff, direct safety routing and shared MCP tools. Keep PostgreSQL, regional streams and independently scaled workers in the production design.
+Gate 2 approved the [simplified architecture and project structure](ARCHITECTURES.md). See the [decision records](ADR.md) for the rationale. Follow §1 for the four-day build. Use one SQLite database with SQLAlchemy, one modular FastAPI backend, a React frontend, small event batches and an audit view. Preserve the internal Support–Fraud handoff, direct safety routing and shared MCP tools. Keep PostgreSQL, regional streams and independently scaled workers in the production design.
 
 Use OpenAI for primary generation and a local SLM for backup. Apply identical input, output, access and citation checks. Report both models separately from deterministic results and offline fixtures. Keep model names, runtime and budget configurable under PRD Q-06.
 
@@ -168,14 +168,14 @@ authorisation/approvals, retrieval/citations and model use/safety fallbacks.
 Each ADR includes status, context, alternatives, decision and trade-offs.
 
 Present the design for review. After approval, save it in
-docs/ARCHITECTURES.md with the ADRs in section 8.
+docs/ARCHITECTURES.md and save the decisions in docs/ADR.md. Link both files.
 Do not write application code or install packages.
 ```
 
 ## Prompt 4: Project engineering instructions
 
 ```text
-Create or update the capstone AGENTS.md using the approved PRD and architecture.
+Create or update the capstone AGENTS.md using the approved PRD, docs/ARCHITECTURES.md and docs/ADR.md.
 Preserve applicable parent instructions and keep this file concise.
 
 Include project scope, directory conventions, data/privacy rules, task boundaries,
@@ -241,7 +241,7 @@ Replace the task placeholder before use. Reuse this prompt for each selected tas
 Act as a Senior Software Engineer.
 Task: [RHC-xxx and the authorised scope].
 
-Read AGENTS.md, the PRD, architecture, plans and task list. Inspect existing code
+Read AGENTS.md, the PRD, architecture, ADRs, plans and task list. Inspect existing code
 and dependencies. Confirm prerequisites and implement the named task only.
 
 Use the simplest design that meets its acceptance criteria. Preserve unrelated
@@ -457,7 +457,7 @@ Create/update:
 8. docs/DEMO.md: a ten-minute design walkthrough and live-demo script, with a
    labelled fallback recording/screenshots if the live environment fails.
 
-Reconcile architecture and at least five ADRs with the final implementation.
+Reconcile docs/ARCHITECTURES.md and all records in docs/ADR.md with the final implementation. Retain at least five ADRs.
 Demonstrate all four agent workflows and account for every PRD §4.1 capability separately. Distinguish the working GPS
 handoff from any full A2A implementation using actual evidence. Record actual licence and dashboard coverage,
 tested input formats, all schema extensions and combined-outage evidence.

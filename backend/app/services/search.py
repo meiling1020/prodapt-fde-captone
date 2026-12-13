@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session, aliased
 
 from ..models import Account, Case, Role, SourceEvent
 from ..security.access import permissions
+from ..settings import settings
 from .fares import tariff
 from .incidents import correlate
 
@@ -25,7 +26,6 @@ MODEL = Path(__file__).resolve().parents[3] / ".runtime" / "minilm"
 MODEL_FILES = ("config.json", "model.onnx", "special_tokens_map.json",
                  "tokenizer_config.json", "tokenizer.json", "vocab.txt")
 WORKER = ThreadPoolExecutor(max_workers=1)
-FARE_QUERY = "fare overcharge corrections GPS coverage gaps delays excess distance fixed fee refundable"
 
 
 def fuse(*rankings):
@@ -33,8 +33,8 @@ def fuse(*rankings):
     scores = defaultdict(float)
     for branch in rankings:
         for rank, key in enumerate(dict.fromkeys(branch), 1):
-            scores[key] += 1 / (60 + rank)
-    return sorted(scores, key=lambda key: (-scores[key], key))[:5]
+            scores[key] += 1 / (settings.rrf_k + rank)
+    return sorted(scores, key=lambda key: (-scores[key], key))[:settings.search_top_k]
 
 
 def keywords(chunks, query):
@@ -45,7 +45,7 @@ def keywords(chunks, query):
     keys = sorted(chunks)
     index = BM25Plus([tokens(chunks[k]) for k in keys], delta=0)
     scores = dict(zip(keys, index.get_scores(tokens(query))))
-    return [k for k in sorted(keys, key=lambda k: (-scores[k], k)) if scores[k] > 0][:20]
+    return [k for k in sorted(keys, key=lambda k: (-scores[k], k)) if scores[k] > 0][:settings.search_candidates]
 
 
 @lru_cache(maxsize=1)
@@ -83,20 +83,20 @@ def vectors(path, partition, chunks, query):
                      metadatas=[{"partition": partition} for _ in missing])
     # Restrict candidates before nearest-neighbour ranking, including after a rebuild.
     return store.query(ids=sorted(chunks), query_embeddings=model()([query]),
-                       n_results=min(20, len(chunks)), include=[])["ids"][0]
+                       n_results=min(settings.search_candidates, len(chunks)), include=[])["ids"][0]
 
 
 def rank(path, partition, chunks, query):
     """A missing model or a slow vector index must never widen permissions."""
     started = monotonic()
     lexical = keywords(chunks, query) if chunks else []
-    mode, result = "bm25_only", lexical[:5]
+    mode, result = "bm25_only", lexical[:settings.search_top_k]
     try:
         # Only explicit setup may download model files. Offline starts remain usable.
         if chunks and all((MODEL / "onnx" / name).is_file() for name in MODEL_FILES):
             job = WORKER.submit(vectors, path, partition, chunks, query)
             try:
-                semantic = job.result(timeout=5)
+                semantic = job.result(timeout=settings.vector_timeout_seconds)
             finally:
                 # Drop queued requests if the local index is stalled.
                 job.cancel()
@@ -139,10 +139,10 @@ def fare_source(db, scope):
     # Unwrap PDF continuation lines before ranking the reviewed fare clauses.
     lines = policy["clauses"][1:]
     clauses = re.split(r" (?=\d+\. )", " ".join(lines))
-    return citation, clauses[:5]
+    return citation, clauses
 
 
-def policy_search(db, scope):
+def policy_search(db, scope, route=None):
     source = fare_source(db, scope)
     if not source:
         return {"status": "needs_review"}
@@ -151,10 +151,17 @@ def policy_search(db, scope):
     chunks = {sha256(f"{citation}/{line}".encode()).hexdigest(): line for line in clauses}
     path = Path(db.get_bind().url.database).with_suffix(".chroma")
     partition = sha256(citation.encode()).hexdigest()
-    result = rank(path, partition, chunks, FARE_QUERY)
-    result["citations"] = [chunks[k] for k in result.pop("ids")]
-    if set(result["citations"]) != set(clauses):
+    # The full policy already passed the mandatory checks. Rank explanatory text only.
+    query = "fare fixed fee rate refundable balance"
+    if route and route.change:
+        query = "verified rider change dispatch alternative measured travel"
+    elif route and route.deviation:
+        query = "detour excess planned distance overcharge corrections"
+    result = rank(path, partition, chunks, query)
+    chosen = result.pop("ids")[:settings.policy_top_k]
+    if not chosen or not set(chosen) <= chunks.keys():
         return {"status": "needs_review"}
+    result["citations"] = [chunks[k] for k in chosen]
     return dict(result, policy=citation)
 
 
@@ -167,18 +174,26 @@ def related_sources(db, actor_id, city, category, start, end):
     sources = {}
     if category == "fare":
         fare = aliased(SourceEvent)
-        rows = db.execute(select(Case.id, SourceEvent.fingerprint).join_from(
+        trace = aliased(SourceEvent)
+        change = trace.payload["verified_change"]["source"].as_string()
+        rows = db.execute(select(Case.id, SourceEvent.fingerprint, change).join_from(
             Case, SourceEvent, Case.id == SourceEvent.reference
-        ).join(fare, fare.trip_id == SourceEvent.trip_id).where(
+        ).join(fare, fare.trip_id == SourceEvent.trip_id).outerjoin(trace,
+            (trace.trip_id == SourceEvent.trip_id) & (trace.source == "traces")
+            & trace.processed_at.is_not(None)
+        ).where(
             Case.access_label == "support", Case.category == "fare_dispute",
             Case.assigned_to == actor_id, SourceEvent.source == "disputes",
             SourceEvent.payload["access_label"].as_string() == "support",
             SourceEvent.processed_at.is_not(None), fare.source == "fares",
             fare.processed_at.is_not(None), fare.payload["city"].as_string() == city,
             SourceEvent.event_time >= start.isoformat(), SourceEvent.event_time < end.isoformat()))
-        for ref, version in rows:
+        for ref, version, change in rows:
             if re.fullmatch(r"C-[a-zA-Z0-9_-]{1,48}", ref):
-                sources[version] = (ref, "fare dispute trip route review")
+                # Use approved facts only. Never embed a rider's report.
+                summary = {"rider": "fare dispute rider change", "dispatch": "fare dispute dispatch alternative"}
+                text = summary.get(change, "fare dispute trip route review")
+                sources[sha256((version + text).encode()).hexdigest()] = (ref, text)
     # Incident access currently belongs to Support operators only.
     if actor.role == Role.SUPPORT:
         for item in correlate(db, record=False):
@@ -196,15 +211,21 @@ def similar(engine, actor_id, city, category, start, end):
         return []
     args = actor_id, city, category, start.astimezone(timezone.utc), end.astimezone(timezone.utc)
     with Session(engine) as db:
+        # SQLite's data_version changes when another connection commits. Only rebuild
+        # the authorised set after a concurrent change, using the same connection.
+        connection = db.connection()
+        version = connection.exec_driver_sql("PRAGMA data_version").scalar()
         sources = related_sources(db, *args)
-    if not sources:
-        return []
-    chunks = {key: text for key, (_, text) in sources.items()}
-    partition = sha256(str(args).encode()).hexdigest()
-    result = rank(Path(engine.url.database).with_suffix(".chroma"), partition, chunks, category)
-    with Session(engine) as db:
-        current = related_sources(db, *args)
-    return [sources[k][0] for k in result["ids"] if current.get(k) == sources[k]]
+        if not sources:
+            return []
+        chunks = {key: text for key, (_, text) in sources.items()}
+        partition = sha256(str(args).encode()).hexdigest()
+        result = rank(Path(engine.url.database).with_suffix(".chroma"), partition, chunks, category)
+        if connection.exec_driver_sql("PRAGMA data_version").scalar() != version:
+            db.expire_all()
+            current = related_sources(db, *args)
+            sources = {k: v for k, v in sources.items() if current.get(k) == v}
+        return [sources[k][0] for k in result["ids"] if k in sources]
 
 
 if __name__ == "__main__":

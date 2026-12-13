@@ -83,7 +83,7 @@ async def test_fraud_delegation_is_route_only(access, sign_in):
         async with connect(engine, cookie, agent="fraud", task="gps_investigation",
                            case_id="C-101") as (fraud, request):
             assert {t.name for t in (await fraud.list_tools()).tools} == {"route_summary", "gps_consistency"}
-            assert (await fraud.call_tool("gps_consistency", request)).structuredContent == {"status": "consistent"}
+            assert (await fraud.call_tool("gps_consistency", request)).structuredContent == {"implausible_legs": 0}
             assert (await support.call_tool("gps_consistency", args)).isError
             assert not (await fraud.call_tool("route_summary", request)).isError
             assert (await fraud.call_tool("payment_status", request)).isError

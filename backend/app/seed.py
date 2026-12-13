@@ -3,6 +3,7 @@
 import json
 import os
 import sys
+from collections import Counter
 from getpass import getpass
 
 from sqlalchemy import select
@@ -11,8 +12,8 @@ from sqlalchemy.orm import Session
 from .database import open_database
 from .models import Account, Case, ReportOriginal, Role, SourceEvent
 from .security.access import PASSWORDS
-from .services.ingest import Importer, now
-from .services.intake import RiderReport, SAMPLE_DIR, SAMPLES, record_report
+from .services.ingest import Importer
+from .services.intake import RiderReport, SAMPLE_DIR, SAMPLES
 
 DEMO_ACCOUNTS = {
     "OP-01": (Role.SUPPORT, [], "COPILOT_SUPPORT_PASSWORD"),
@@ -48,28 +49,28 @@ def seed_evidence(db: Session, sample: dict, report: RiderReport) -> None:
     policy = sample["policy"]
     loader = Importer(db.get_bind(), sample["anchors"])
 
-    def publish(source, **values):
-        # Reuse ingestion validation and fingerprints without opening a second transaction.
-        row, item, candidate = loader.validate(source, values)
-        if source in ("trips", "policies", "traces"):
-            getattr(loader, source)[row["reference"]] = item
-        if candidate:
-            record_report(db, candidate, source_case_id=case_id)
-        db.add(SourceEvent(**dict(row, processed_at=now().isoformat())))
-
-    # Link the sample to its Rider report once, then reuse the ID across all records.
-    publish("trips", trip_id=ref, rider_id=report.rider_id, **trip)
-    publish("traces", trip_id=ref, **sample["trace"])
-    for point in sample["points"]:
-        publish("points", trip_id=ref, **point)
-    publish("policies", **policy)
-    publish("fares", trip_id=ref, city=policy["city"], policy_id=policy["policy_id"],
-            currency=trip["currency"], **sample["fare"])
-    for payment in sample["payments"]:
-        publish("payments", event_id=f"{ref}-{payment['status']}", payment_id=f"P-{ref}",
-                obligation=f"O-{ref}", trip_id=ref, currency=trip["currency"], **payment)
-    publish("disputes", case_id=case_id, trip_id=ref, type=report.type, description=report.description,
-            access_label="support", assigned_to="OP-01", evidence_version=trip["evidence_version"])
+    # Supply shared references once. Process parents before their dependent records.
+    records = {
+        "trips": [dict(trip_id=ref, rider_id=report.rider_id, **trip)],
+        "traces": [dict(trip_id=ref, **sample["trace"])],
+        "points": [dict(trip_id=ref, **point) for point in sample["points"]],
+        "policies": [policy],
+        "fares": [dict(trip_id=ref, city=policy["city"], policy_id=policy["policy_id"],
+                       currency=trip["currency"], **sample["fare"])],
+        "payments": [dict(event_id=f"{ref}-{payment['status']}", payment_id=f"P-{ref}",
+                          obligation=f"O-{ref}", trip_id=ref, currency=trip["currency"], **payment)
+                     for payment in sample["payments"]],
+        "disputes": [dict(case_id=case_id, trip_id=ref, type=report.type, description=report.description,
+                          access_label="support", assigned_to="OP-01", evidence_version=trip["evidence_version"])],
+    }
+    for source, rows in records.items():
+        batch = [loader.validate(source, row) for row in rows]
+        counts = Counter()
+        # The demo is ready immediately. Live batches still wait for replay.
+        _, linked = loader.stage(db, source, batch, counts, publish=True)
+        if counts["accepted"] != len(rows):
+            raise ValueError("Conflicting demo evidence")
+        loader.remember(source, linked)
 
 
 def seed(db: Session, *, interactive: bool = False) -> None:

@@ -3,16 +3,54 @@
 from datetime import datetime, timezone
 
 import pytest
+from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from app.models import Account, Case, SourceEvent
 from app.security.access import COOKIE
 from app.security.privacy import FARE_SUMMARY
 from app.services import search
+from app.settings import Settings
 from app.tools.mcp_server import connect
 
 START = datetime(2025, 1, 1, tzinfo=timezone.utc)
 END = datetime(2026, 1, 1, tzinfo=timezone.utc)
+
+
+def test_dotenv_controls_search_and_model_names(tmp_path, monkeypatch):
+    config = tmp_path / ".env"
+    config.write_text("RHC_SEARCH_TOP_K=3\nRHC_POLICY_TOP_K=1\n"
+                      "RHC_OPENAI_MODEL=test-primary\nRHC_LOCAL_SLM_MODEL=test-backup\n")
+    # Process settings win over the file. No network or model download is needed.
+    monkeypatch.setenv("RHC_SEARCH_TOP_K", "2")
+    monkeypatch.delenv("RHC_OPENAI_MODEL", raising=False)
+    monkeypatch.delenv("RHC_LOCAL_SLM_MODEL", raising=False)
+    options = Settings(_env_file=config)
+    assert (options.openai_model, options.local_slm_model) == ("test-primary", "test-backup")
+    monkeypatch.setattr(search, "settings", options)
+    monkeypatch.setattr(search, "MODEL", tmp_path / "offline")
+    chunks = {key: "fare" for key in "abcdefghij"}
+    assert len(search.keywords(chunks, "fare")) == 8
+    assert len(search.fuse(list(chunks))) == 2
+    assert len(search.rank(tmp_path, "test", chunks, "fare")["ids"]) == 2
+    assert options.policy_top_k == 1
+
+
+@pytest.mark.parametrize("name", ["SEARCH_TOP_K", "POLICY_TOP_K",
+                                  "RRF_K", "VECTOR_TIMEOUT_SECONDS"])
+def test_invalid_tuning_fails_at_startup(monkeypatch, name):
+    monkeypatch.setenv("RHC_" + name, "0")
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None)
+
+
+def test_branch_limits_follow_top_k(tmp_path, monkeypatch):
+    assert search.settings.search_candidates == 20
+    monkeypatch.setattr(search, "settings", Settings(_env_file=None, search_top_k=1))
+    monkeypatch.setattr(search, "model", lambda: lambda texts: [[1., float(len(t))] for t in texts])
+    chunks = {key: "fare " + key for key in "abcdef"}
+    assert len(search.keywords(chunks, "fare")) == 4
+    assert len(search.vectors(tmp_path / "index", "test", chunks, "fare")) == 4
 
 
 def test_fusion_is_stable_and_counts_each_branch_once():
@@ -106,12 +144,20 @@ async def test_safety_admin_cannot_retrieve_restricted_similar_cases(access, mon
                                    payload=dict(city="NYC", access_label=original, description="private-marker")))
 
     def check_inputs(path, partition, chunks, query):
-        assert chunks == {"0": "fare dispute trip route review"}
+        assert list(chunks.values()) == ["fare dispute trip route review"]
         return {"ids": list(chunks)}
 
     monkeypatch.setattr(search, "rank", check_inputs)
     assert search.similar(engine, "ADM-01", "NYC", "fare", START, END) == ["C-0"]
     assert search.similar(engine, "ADM-01", "NYC", "safety", START, END) == []
+
+    def restrict_during_search(*args):
+        with Session(engine) as db, db.begin():
+            db.get(Case, "C-0").access_label = "safety"
+        return check_inputs(*args)
+
+    monkeypatch.setattr(search, "rank", restrict_during_search)
+    assert search.similar(engine, "ADM-01", "NYC", "fare", START, END) == []
 
 
 @pytest.mark.anyio

@@ -23,6 +23,7 @@ class Route:
     samples: int
     expected: int
     change: str | None
+    implausible_legs: int = 0
 
     @property
     def deviation(self):
@@ -41,6 +42,7 @@ class Route:
 
     def summary(self):
         data = asdict(self)
+        data.pop("implausible_legs")  # Only the Fraud tool needs the count.
         data["interval_seconds"] = data.pop("sample_interval_seconds")
         data["coverage_pct"] = data.pop("gps_coverage_pct")
         return dict(data, expected_km=str(self.expected_km), actual_km=str(self.actual_km))
@@ -71,7 +73,7 @@ def reconstruct(trip, plan, points):
     ordered = sorted(points, key=lambda p: datetime.fromisoformat(p["occurred_at"]))
     previous = None
     metres = longest = 0
-    jump = False
+    jumps = 0
     for point in ordered:
         offset = (datetime.fromisoformat(point["occurred_at"]) - start).total_seconds()
         index = point["sequence"]
@@ -84,7 +86,8 @@ def reconstruct(trip, plan, points):
                 raise ValueError("Duplicate sample")
             # WGS84 measures the leg in metres. Speeds over 100 m/s need review.
             leg = EARTH.inv(previous["lon"], previous["lat"], point["lon"], point["lat"])[2]
-            jump |= leg > gap * 100
+            if leg > gap * 100:
+                jumps += 1
             metres += leg
             longest = max(longest, gap)
         previous, last_offset = point, offset
@@ -102,5 +105,5 @@ def reconstruct(trip, plan, points):
         raise ValueError("Missing planned distance")
     # Round only the total. Flooring coverage keeps 79.9% below the 80% gate.
     return Route(Decimal(baseline)/1000, Decimal(round(metres))/1000, len(points)*100//expected,
-                 longest, step, jump, plan["planned_seconds"], int(duration), len(points),
-                 expected, change["source"] if change else None)
+                 longest, step, jumps > 0, plan["planned_seconds"], int(duration), len(points),
+                 expected, change["source"] if change else None, jumps)

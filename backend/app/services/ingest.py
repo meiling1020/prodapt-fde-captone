@@ -270,43 +270,53 @@ class Importer:
                    received_at=now().isoformat(), processed_at=None)
         return row, item, report
 
+    def stage(self, db, source, batch, counts, *, publish=False):
+        """Stage a validated batch in the caller's transaction, including any reports."""
+        deadline = None
+        refs = [row["reference"] for row, _, _ in batch]
+        seen = dict(db.execute(select(SourceEvent.reference, SourceEvent.fingerprint).where(
+            SourceEvent.source == source, SourceEvent.reference.in_(refs)
+        )).all())
+        fresh, linked = [], {}
+        for row, item, report in batch:
+            ref, fingerprint = row["reference"], row["fingerprint"]
+            if ref in seen:
+                if seen[ref] != fingerprint:
+                    counts["rejected"] += 1
+                    counts["id_conflict"] += 1
+                    continue
+                counts["duplicate"] += 1
+            else:
+                seen[ref] = fingerprint
+                if report:
+                    # Commit the case, receipt, audit and source ID together.
+                    _, _, deadline = record_report(db, report, source_case_id=row["payload"]["case_id"],
+                                                   validated_at=datetime.fromisoformat(row["received_at"]))
+                if report or publish:
+                    row["processed_at"] = now().isoformat()
+                fresh.append(row)
+            linked[ref] = item
+        if fresh:
+            db.execute(insert(SourceEvent.__table__), fresh)
+        counts["accepted"] += len(fresh)
+        return deadline, linked
+
+    def remember(self, source, linked):
+        # Rebuild links on replay too, but never link a conflicting ID.
+        if source in ("trips", "policies", "traces"):
+            getattr(self, source).update(linked)
+
     def save(self, source, batch, counts):
         if not batch:
             return
-        deadline = None
         # Serialise the ID check and insert across concurrent SQLite writers.
         with Session(self.engine) as db, db.begin():
             db.connection().exec_driver_sql("BEGIN IMMEDIATE")
-            refs = [row["reference"] for row, _, _ in batch]
-            seen = dict(db.execute(select(SourceEvent.reference, SourceEvent.fingerprint).where(
-                SourceEvent.source == source, SourceEvent.reference.in_(refs)
-            )).all())
-            fresh, linked = [], {}
-            for row, item, report in batch:
-                ref, fingerprint = row["reference"], row["fingerprint"]
-                if ref in seen:
-                    if seen[ref] != fingerprint:
-                        counts["rejected"] += 1
-                        counts["id_conflict"] += 1
-                        continue
-                    counts["duplicate"] += 1
-                else:
-                    seen[ref] = fingerprint
-                    if report:
-                        # Commit the case, receipt, audit and source ID together.
-                        _, _, deadline = record_report(db, report, source_case_id=row["payload"]["case_id"],
-                                                       validated_at=datetime.fromisoformat(row["received_at"]))
-                        row["processed_at"] = now().isoformat()
-                    fresh.append(row)
-                linked[ref] = item
-            if fresh:
-                db.execute(insert(SourceEvent.__table__), fresh)
-        counts["accepted"] += len(fresh)
+            deadline, linked = self.stage(db, source, batch, counts)
+        # Live batches must commit before later records can rely on them.
+        self.remember(source, linked)
         if deadline and now() > deadline:
             logging.getLogger(__name__).error("Safety receipt deadline missed")
-        # Rebuild lookup tables on replay too, using only matching committed IDs.
-        if source in ("trips", "policies", "traces"):
-            getattr(self, source).update(linked)
 
     def ingest(self, source, records):
         counts = Counter(accepted=0, duplicate=0, rejected=0)

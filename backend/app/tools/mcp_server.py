@@ -78,10 +78,13 @@ def binding(db, account, agent, task, case_id):
                      trip_id=link.trip_id, evidence_version=version)
 
 
-def project(db, scope, name):
+def project(db, scope, name, routes):
     """Select approved fields only. Missing evidence never falls back to another case."""
+    # Reuse only measured aggregates after the latest access and version checks.
+    key = (scope.assigned_to, scope.case_id, scope.trip_id, scope.evidence_version)
+    route = routes.get(key)
     if name == "policy_search":
-        return policy_search(db, scope)
+        return policy_search(db, scope, route)
     if name == "driver_profile":
         return {"document_count": db.get(DriverReview, scope.case_id).document_count}
     trip = db.get(SourceEvent, ("trips", scope.trip_id)).payload
@@ -89,14 +92,16 @@ def project(db, scope, name):
         summary = {k: trip[k] for k in ("pickup_zone", "dropoff_zone", "trip_time", "currency", "final_fare")}
         return dict(summary, fixture=trip["provenance"].startswith("fixture:"))
     if name in ("route_summary", "gps_consistency"):
-        plan = db.get(SourceEvent, ("traces", scope.trip_id))
-        if plan and plan.processed_at:
+        if route is None:
+            plan = db.get(SourceEvent, ("traces", scope.trip_id))
+            if not plan or not plan.processed_at:
+                return {"status": "needs_review"}
             _, points = evidence(db, "points", scope.trip_id)
             route = reconstruct(trip, plan.payload, points)
-            if name == "gps_consistency":
-                # Recheck published legs inside the restricted processor. No points leave it.
-                return {"status": "implausible_speed" if route.gps_jump else "consistent"}
-            return route.summary()
+            routes[key] = route
+        if name == "gps_consistency":
+            return {"implausible_legs": route.implausible_legs}
+        return route.summary()
     elif name == "fare_breakdown":
         fare = db.get(SourceEvent, ("fares", scope.trip_id))
         if fare and fare.processed_at:
@@ -114,8 +119,10 @@ def project(db, scope, name):
 
 
 @asynccontextmanager
-async def connect(engine, session_token, *, agent, task, case_id):
+async def connect(engine, session_token, *, agent, task, case_id, routes=None):
     """Trusted backend entry point. Only the MCP client and safe arguments reach the task."""
+    if routes is None:
+        routes = {}
     token_hash = digest(session_token)
     with Session(engine) as db:
         account = session_account(db, token_hash)
@@ -153,7 +160,7 @@ async def connect(engine, session_token, *, agent, task, case_id):
                 request = ToolRead(tool=name, driver_id=current.driver_id, **arguments)
                 if not permits_read(user, agent, current, request):
                     raise PermissionError
-                candidate = project(db, current, name)
+                candidate = project(db, current, name, routes)
                 if name == "policy_search" and "policy" in candidate:
                     # Recheck the live session and source after potentially slow ranking.
                     with Session(engine) as fresh:
@@ -162,7 +169,7 @@ async def connect(engine, session_token, *, agent, task, case_id):
                             raise PermissionError
                         source = fare_source(fresh, scope)
                         if (not source or source[0] != candidate["policy"]
-                                or set(source[1]) != set(candidate["citations"])):
+                                or not candidate["citations"] or not set(candidate["citations"]) <= set(source[1])):
                             raise PermissionError
                 result = candidate
             except (HTTPException, PermissionError, ValueError, KeyError, TypeError):

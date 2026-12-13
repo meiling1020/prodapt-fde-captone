@@ -185,6 +185,22 @@ After [importing v4 development data](DATA_GUIDE.md), use the same analysis requ
 3. Round to the nearest 100 m and apply the fixed fee and rate. The billed meter must match the trip total and a single settled payment. Multiple distinct settlements or unmatched credits require review.
 4. Subtract prior corrections once and cap the proposal at remaining refundable funds. See [RHC-014 results](evidence/tasks/RHC-014/README.md).
 
+## Backend settings
+
+The backend runs with defaults when no file exists. To customise it, run `cp -n .env.example .env` in the capstone directory, edit [the example settings](../.env.example) in your private copy and restart the API. The backend finds this file even when launched from `frontend/`. Process environment variables take priority. Git ignores `.env`. Keep credentials out of the example and frontend.
+
+| Variable | Default | Effect |
+| --- | --- | --- |
+| `RHC_SEARCH_TOP_K` | 5 | Maximum merged or BM25-only results, 1–100 |
+| `RHC_POLICY_TOP_K` | 2 | Maximum fare clauses displayed from those results, 1–100 |
+| `RHC_RRF_K` | 60 | Rank fusion constant, 1–1000 |
+| `RHC_VECTOR_TIMEOUT_SECONDS` | 5 | Wait for vector results before BM25 fallback, greater than 0 and at most 30 seconds |
+| `RHC_OPENAI_MODEL`, `RHC_LOCAL_SLM_MODEL` | Empty | Primary and backup generation names reserved for RHC-017 |
+
+BM25 and Chroma each retrieve up to `4 × RHC_SEARCH_TOP_K` candidates before fusion. The default of 5 allows 20 per branch. Setting `RHC_SEARCH_TOP_K=2` allows eight per branch and keeps up to two results.
+
+For example, set `RHC_POLICY_TOP_K=1` to display just the strongest match. The full verified policy still governs the calculation. Invalid numeric settings stop startup. The local MiniLM encoder stays fixed to keep existing embeddings compatible.
+
 ## Hybrid policy search
 
 After installing the backend dependencies, run this optional command once from the project root with internet access.
@@ -195,13 +211,13 @@ PYTHONPATH=backend backend/.venv/bin/python -m app.services.search
 
 Chroma checks the MiniLM archive and extracts it into `.runtime/minilm/`. Expect 384 dimensions. The app reuses these local weights and stores embeddings alongside SQLite in a separate `.chroma/` directory. Keep both out of Git. No hosted API key is needed.
 
-Run [C-101](#analyse-the-sample-fare-dispute) and inspect the analysis response. With local weights and a working index, expect `retrieval_mode` to be `hybrid`. A missing model, vector error or five-second timeout yields `bm25_only`. The same access and citation checks apply in both modes.
+Run [C-101](#analyse-the-sample-fare-dispute) and inspect the analysis response. With local weights and a working index, expect `retrieval_mode` to be `hybrid`. A missing model, vector error or configured timeout yields `bm25_only`. The same access and citation checks apply in both modes.
 
 1. The Support Agent calls `policy_search` with the case ID and evidence version. The server derives the trip, city, category and event time. The seeded trip resolves a synthetic clause for the Demo city through the same policy search. Imported fares use the reviewed NYC clauses in force at pickup. Missing, ambiguous or unverified coverage requires manual review.
-2. BM25 ranks keyword matches. ChromaDB ranks semantic matches using local MiniLM embeddings. Both use a fixed fare query and permitted clauses. Reciprocal Rank Fusion adds `1 / (60 + rank)` per branch, with up to 20 candidates each and five final clauses. Stable IDs break ties.
+2. With the default settings, BM25 ranks keyword matches. ChromaDB ranks semantic matches using local MiniLM embeddings. The query uses verified facts about a route change, detour or standard fare. All six reviewed NYC clauses compete for relevance. Reciprocal Rank Fusion adds `1 / (60 + rank)` per branch, with up to 20 candidates each and five finalists. Stable IDs break ties. Support displays up to two clauses and uses the first as the summary.
 3. The server rechecks the session, assignment and current policy before returning citations. The meter and policy must agree. Ranking never determines the refund amount.
 
-[Search evidence](evidence/tasks/RHC-015/README.md) includes the offline fallback and safety exclusions. Related case and incident lookup is an internal service. It uses assigned fare case categories and incident counts, with no raw reports or chat in embeddings.
+[Search evidence](evidence/tasks/RHC-015/README.md) includes the offline fallback and safety exclusions. Related case and incident lookup is an internal service. It ranks approved case summaries and incident counts, excluding raw reports and chat. If another connection commits during the search, SQLite signals the change through `data_version`. The service then rebuilds the permitted set before releasing results.
 
 ## Shared read-only MCP tools
 
@@ -232,7 +248,7 @@ backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/test_fraud.py
 ```
 
 1. **Support** checks the route first. C-101 travels 3 km farther than planned and retains the ₹100 recommendation. Only an implausible jump triggers the handoff. The prototype uses the existing speed threshold above 100 m/s between consecutive samples.
-2. **Fraud** receives the case, trip, evidence version and reason through an internal typed request. A separate MCP session reads the route summary and rechecks consistency against the same published GPS samples. Exact points stay inside the route service.
+2. **Fraud** receives the case, trip, evidence version and reason through an internal typed request. A separate MCP session compares the jump flag with the count of implausible segments. Both come from one measurement within this analysis. They provide no independent corroboration. Each read checks current access and evidence version. Exact points stay inside the route service. See the [reuse checks](evidence/tasks/RHC-016B/README.md).
 3. **Support** rechecks access and evidence before recording the request, finding and disposition in the restricted `gps_reviews` table. The analysis response contains `gps_review` with reliability, uncertainty and tool references. A jump leaves the cause unknown and the distance unreliable. The operator receives `needs_review` without a refund amount. No suspension or payment follows.
 
 An inconclusive, unavailable, mismatched or stale check cannot authorise a recommendation. The prototype waits up to five seconds for Fraud. Revoked access blocks disclosure of the finding. See [RHC-016 evidence](evidence/tasks/RHC-016/README.md).

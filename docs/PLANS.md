@@ -2,7 +2,7 @@
 
 **Gate 3 · Approved** · 12 December 2026 · Individual prototype
 
-[Task list](TASKS.md) · [PRD](PRD.md) · [Decision log](CLIENTS.md) · [Architecture and ADRs](ARCHITECTURES.md) · [Engineering guide](../AGENTS.md) · [User journeys](USER_JOURNEYS_AND_DATA.md)
+[Task list](TASKS.md) · [PRD](PRD.md) · [Decision log](CLIENTS.md) · [Architecture](ARCHITECTURES.md) · [ADRs](ADR.md) · [Engineering guide](../AGENTS.md) · [User journeys](USER_JOURNEYS_AND_DATA.md)
 
 ## Approved approach
 

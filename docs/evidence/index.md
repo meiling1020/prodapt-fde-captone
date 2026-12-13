@@ -26,6 +26,7 @@ Use the [task list](../TASKS.md) and [PRD](../PRD.md) to trace each entry. Outco
 | RHC-015 | FR-07, BR-04, SEC-09 | Scoped policy retrieval, RRF, citation checks, safety exclusion and BM25 fallback | Passed locally | [Retrieval evidence](tasks/RHC-015/README.md) |
 | RHC-016 | FR-16, FR-20, SEC-04 | GPS handoff, restricted trace, clean control and rejected results | Passed locally | [GPS review evidence](tasks/RHC-016/README.md) |
 | RHC-016A | FR-03, FR-04, FR-07, SEC-04, EV-01 | SQLite demo seed, legacy setup, alternate IDs and missing evidence | Passed locally | [Seed evidence](tasks/RHC-016A/README.md) |
+| RHC-016B | FR-03, FR-04, FR-07, FR-16, FR-20, SEC-04, SEC-09 | Retrieval, GPS reuse and shared batch ingestion | Passed locally | [Regression evidence](tasks/RHC-016B/README.md) |
 | RHC-022 | FR-09, FR-12, FR-13, SEC-04 | Browser receipts, login, role navigation and protected fare recommendation | Passed locally | [React workflow](tasks/RHC-022/README.md) |
 | RHC-030 | EV-03 | Functional, security and AI promotion gates | Untested | Scheduled in [M6](../TASKS.md#m6--evaluation-and-release-gates) |
 | RHC-031 | EV-02 | Panel issue remediation and verification | Blocked | Awaiting panel pack under PRD Q-01 |

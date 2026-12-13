@@ -2,12 +2,15 @@
 
 import json
 from datetime import timedelta
+from unittest.mock import patch
 
 import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.agents import fraud
+from app.security.access import COOKIE
+from app.tools import mcp_server
 from app.models import Account, GPSReview, SourceEvent, ToolAudit
 from app.services.ingest import Importer, drain
 from scripts.generate_data import bengaluru
@@ -40,7 +43,9 @@ async def jump(access, sign_in):
 
 async def test_jump_links_request_finding_and_review(jump, request_headers, caplog):
     client, engine = jump
-    result = (await client.post(ANALYSIS, headers=request_headers)).json()
+    with patch.object(mcp_server, "reconstruct", wraps=mcp_server.reconstruct) as measure:
+        result = (await client.post(ANALYSIS, headers=request_headers)).json()
+        assert measure.call_count == 1
     assert result["recommendation"] == "needs_review" and "amount" not in result
     assert result["gps_review"] == dict(reliability="uncertain", uncertainty="unexplained_jump",
                                         evidence=["route_summary", "gps_consistency"])
@@ -54,6 +59,29 @@ async def test_jump_links_request_finding_and_review(jump, request_headers, capl
             "route_summary", "route_summary", "gps_consistency"]
         output = json.dumps([result, trace.request, trace.finding]) + caplog.text
         assert not any(marker in output for marker in ("private-marker", "77.58", "13.25", "R-301", "D-301"))
+
+
+async def test_route_reuse_stops_at_evidence_change(jump):
+    client, engine = jump
+    routes = {}
+
+    def investigation():
+        return mcp_server.connect(engine, client.cookies[COOKIE], agent="fraud",
+                                  task="gps_investigation", case_id="C-301", routes=routes)
+
+    with patch.object(mcp_server, "reconstruct", wraps=mcp_server.reconstruct) as measure:
+        async with investigation() as (tools, args):
+            summary = await tools.call_tool("route_summary", args)
+            assert "implausible_legs" not in summary.structuredContent
+            check = await tools.call_tool("gps_consistency", args)
+            assert check.structuredContent == {"implausible_legs": 2}
+            assert measure.call_count == 1
+            with Session(engine) as db, db.begin():
+                db.get(SourceEvent, ("traces", "T-301")).fingerprint = "revision"
+            assert (await tools.call_tool("gps_consistency", args)).isError
+        async with investigation() as (tools, args):
+            assert not (await tools.call_tool("route_summary", args)).isError
+            assert measure.call_count == 2
 
 
 async def test_longer_route_alone_does_not_delegate(access, sign_in, request_headers):
@@ -71,7 +99,7 @@ async def test_longer_route_alone_does_not_delegate(access, sign_in, request_hea
 async def test_untrusted_or_unavailable_result(jump, request_headers, monkeypatch, failure):
     client, engine = jump
 
-    async def respond(engine, token, request):
+    async def respond(tools, request):
         if failure == "timeout":
             raise TimeoutError("private-marker")
         if failure == "unavailable":

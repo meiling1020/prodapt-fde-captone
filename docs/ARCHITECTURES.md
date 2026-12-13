@@ -2,7 +2,7 @@
 
 **Gate 2 · Approved** · 12 December 2026 · Four-day prototype
 
-[Assignment](../AI-Powered_Ride-Hailing_Trust_Safety_and_Support_Copilot.pdf) · [Discovery](DISCOVERY.md) · [Approved PRD v0.7](PRD.md) · [User journeys and data examples](USER_JOURNEYS_AND_DATA.md) · [Decision log](CLIENTS.md)
+[Assignment](../AI-Powered_Ride-Hailing_Trust_Safety_and_Support_Copilot.pdf) · [Discovery](DISCOVERY.md) · [Approved PRD v0.7](PRD.md) · [User journeys and data examples](USER_JOURNEYS_AND_DATA.md) · [ADRs](ADR.md) · [Decision log](CLIENTS.md)
 
 **Visual guide** · [Local system](#local-prototype) · [Privacy](#local-privacy-boundaries) · [Production](#production-target) · [Three workflows](#2-three-critical-sequences) · [Four agents](#3-four-agents-and-shared-tools) · [Search and fallback](#52-hybrid-search-contract)
 
@@ -29,6 +29,8 @@ Gate 2 approves the simplified prototype, project layout and production design. 
 | Sensitive actions | Independently approved, simulated refunds and temporary suspensions | Audited integrations, including separate legal review for disclosures |
 
 ### Local prototype
+
+[ADR 01](ADR.md#adr-01--application-stack)
 
 Run React and one modular FastAPI backend locally. The agents, MCP server, simulator and batch processing share the application process.
 
@@ -62,6 +64,8 @@ flowchart TD
 </details>
 
 ### Local privacy boundaries
+
+[ADR 03](ADR.md#adr-03--privacy-boundary)
 
 FastAPI checks which data may cross each boundary. The same checks apply to local inference and shared MCP tools.
 
@@ -154,6 +158,8 @@ This is the planned layout. Create files as their workflows are implemented.
 
 ### Production target
 
+[ADR 02](ADR.md#adr-02--sqlite-with-sqlalchemy-locally-and-postgresql-in-production)
+
 <details>
 <summary>Explore the production data paths, regional storage and model gateway</summary>
 
@@ -215,7 +221,7 @@ sequenceDiagram
   S-->>U: Cited disposition or needs_review
 ```
 
-Reconstruct ordered events locally. Apply BR-01–07 including excess over both 20% and 1 km, ≥80% valid samples and no unexplained gap over 60s. Compare verified allowable fare with settled charges, deduct prior corrections and cap at remaining refundable funds. Missing or unreliable evidence blocks a distance-based recommendation. A consistent route skips Fraud. An unexplained jump triggers review even if Fraud is offline. No inference of intent.
+Reconstruct ordered events locally. See [ADR 07](ADR.md#adr-07--synthetic-fare-policy-and-deterministic-refunds) for the assumptions behind the calculation. Apply BR-01–07 including excess over both 20% and 1 km, ≥80% valid samples and no unexplained gap over 60s. Compare verified allowable fare with settled charges, deduct prior corrections and cap at remaining refundable funds. Missing or unreliable evidence blocks a distance-based recommendation. A consistent route skips Fraud. An unexplained jump triggers review even if Fraud is offline. No inference of intent.
 
 For incidents, deduplicate event IDs, correlate by city, zone, service and event-time windows under BR-05, then merge only corroborated city-wide failures. Rank candidate causes by matched alerts, payment evidence and ticket support. Show ties and unknowns. Reconcile Bengaluru’s 120 alerts and 2,400 tickets against distinct successful duplicate settlements, excluding repeated events, pending authorisations, failed attempts and amounts already corrected. Show affected pseudonyms.
 
@@ -244,6 +250,8 @@ The backend accepts only a valid advisory result for the current case and versio
 Immediate danger overrides ordinary category. Apply BR-08 to S1–S4. Route ambiguous reports for human review. No safety report waits for generation. Use a unique report reference for replay. On storage failure alert operations, signal unavailability and retry from a durable source without claiming receipt. Track validation delay separately and measure validated acceptance to queue receipt within 60s under A-13. Human acknowledgement is separate.
 
 ### Sensitive action
+
+[ADR 04](ADR.md#adr-04--access-and-approval)
 
 ```mermaid
 sequenceDiagram
@@ -350,6 +358,8 @@ Admin rows describe grants on one role. No safety report appears in general supp
 
 ### 5.1 Model availability and fallback
 
+[ADR 06](ADR.md#adr-06--model-use-and-safety)
+
 Use one generation adapter for all four specialists. Keep routing, permissions, fare calculations, approval and execution in application code. The following recovery behaviour adapts the [Week 7 Day 33 resilient client exercise](../../Week%207/Day33%20-%20LLM%20Ops/Exercise/Exercise_2_resilient_llm_client.py).
 
 | Condition | Behaviour | Evidence mode |
@@ -364,9 +374,11 @@ Bound the whole request by the PRD latency targets. After recovery verify a prot
 
 ### 5.2 Hybrid search contract
 
+[ADR 05](ADR.md#adr-05--chromadb-bm25-and-reciprocal-rank-fusion)
+
 1. **Build both indexes independently.** The indexing service reads only sanitised chunks with stable document, version and chunk IDs, source references, city, category, scope and effective dates. Persist local embeddings in ChromaDB. Build BM25 in memory from the same protected source text so it can start and reload during a ChromaDB outage. Apply updates and tombstones to both.
 2. **Scope both searches.** Resolve currently permitted IDs and policy versions from the authoritative store before ranking. Pre-filter ChromaDB and rank only eligible BM25 documents. Use the protected query in both paths. If scope cannot be verified, return no protected results.
-3. **Fuse by rank.** Proposed starting values are 20 candidates per branch and five final chunks. Deduplicate by versioned chunk ID. For each chunk sum `1 / (60 + rank)` over lists containing it, starting at rank 1. Break ties by stable ID. Rank 2 in both lists scores 2/62, ahead of rank 1 in only one list at 1/61. RRF scores are ordering signals, never refund or confidence thresholds.
+3. **Fuse by rank.** Each branch retrieves up to four times `RHC_SEARCH_TOP_K`. The default of five final chunks allows 20 candidates per branch. Fare analysis displays up to two of these after checking the full policy. Deduplicate by versioned chunk ID. For each chunk sum `1 / (60 + rank)` over lists containing it, starting at rank 1. Break ties by stable ID. Rank 2 in both lists scores 2/62, ahead of rank 1 in only one list at 1/61. RRF scores are ordering signals, never refund or confidence thresholds.
 4. **Verify citations.** Recheck access, current source version and event-time applicability before disclosure. Cite the source and clause version. Return `needs_review` on missing or conflicting evidence.
 5. **Recover.** On ChromaDB or embedding timeout, serve authorised BM25 results in keyword order with `mode=bm25_only`. Record mode, latency and index generation without query text. Rebuild ChromaDB from protected source records, replay intervening updates, compare IDs and versions, verify revoked content stays excluded and rerun a known query before restoring `mode=hybrid`.
 
@@ -414,47 +426,3 @@ Trace ingest → correlation → dispute → model → action using opaque IDs. 
 - Test RRF ordering, ties, duplicate chunks and permission filters. Disable ChromaDB, restart search in BM25-only mode, change a policy and verify current citations before and after re-indexing. Simulate OpenAI failure with local SLM available, both models down, stream backlog, MCP outage and combined MCP and both-model failure. Verify mode changes, degraded messaging and recovery back to OpenAI. Verify one durable S1 receipt, no lost events, re-indexing and replay. Roll back a seeded fare regression within 15 minutes including verification. Reconcile affected trips and approved corrective refunds, then write the postmortem.
 - Measure scaled GPS, ≥1,000 tickets in 10 minutes and ≥50 concurrent users. Inject S1 reports during load and record SQLite lock waits, busy errors, event backlog lag and urgent queue latency. Restart the backend mid-batch and check for missing events or duplicate effects. Record throughput, P50/P95, errors, first bottleneck and environment. Check ≤30s dispute and ≤8s P95 chat. Keep production extrapolations separate.
 - EV-02 awaits the panel pack. Q-01–11 remain open. Publish measured evidence, architecture gaps, risk owners, limitations, README, release notes and built/partial/stubbed/designed-only matrix at release. No test results are claimed here.
-
-## 8. Approved architecture decision records
-
-### ADR 01 · Application stack
-
-**Status** Approved at Gate 2. **Context** Four days and five console views. **Alternatives** Server-rendered Python pages, React with FastAPI, independent services. **Decision** Use the §1 project layout, one modular FastAPI backend, thin React views and a typed internal Support–Fraud handoff. Reuse Python ingestion, OCR and evaluation code. **Trade-off** React adds a build step but supports maps and queue updates. Keep business rules on the server.
-
-### ADR 02 · SQLite with SQLAlchemy locally and PostgreSQL in production
-
-**Status** Approved at Gate 2 on 12 December 2026.
-
-**Context** The four-day prototype needs durable approvals, audit records and replay with minimal setup. Production requires concurrent operators, independent safety processing and regional failover.
-
-**Alternatives** Direct SQLite access follows AskBoard. PostgreSQL everywhere reduces environment differences but adds a local service. SQLite with SQLAlchemy follows the SmartDesk midterm.
-
-**Prototype decision** Use one SQLite database and a durable event table. Keep SQLAlchemy transactions short and enable foreign-key checks. Use write-ahead logging and a bounded busy timeout. Run bulk processing in small batches. Keep OCR, embeddings and model calls outside write transactions. Commit urgent reports, deadlines, queue entries and audit records together on the direct safety path. Commit each simulated effect with its unique action ID and audit record.
-
-**Production decision** Use PostgreSQL through SQLAlchemy with connection pooling, scoped grants and replicated regional storage. Claim outbox jobs with row-level locks across workers. Process GPS through the partitioned stream in §1. Rebuild ChromaDB and BM25 from authorised projections in both environments.
-
-**Trade-offs and verification** One SQLite writer can delay urgent writes. Measure lock waits and S1 queue latency under load, reduce batch size if needed and report any missed deadlines. Application grants cannot isolate a process that can read the database file. Restrict file access and test denied reads at every application entry point. Before production, repeat isolation, money, timestamp, rollback and replay tests on PostgreSQL.
-
-### ADR 03 · Privacy boundary
-
-**Status** Approved at Gate 2. **Context** Precise evidence is needed for reconstruction and OCR. **Alternatives** Redact on display or transform inside restricted processing. **Decision** Keep originals isolated and export only approved projections with per-sink checks. Restrict the SQLite database, journal files and backups locally. Use PostgreSQL schema grants and isolated service identities in production. **Trade-off** Extra transformation work and reduced map detail limit disclosure and simplify leakage tests.
-
-### ADR 04 · Access and approval
-
-**Status** Approved at Gate 2. **Context** One Admin role covers distinct duties. **Alternatives** Broad Admin access, separate login roles or grant-based checks. **Decision** Combine grants, resource ownership, live revocation and independent approval bound to evidence versions. **Trade-off** More permission tests and database reads, with narrower access and auditable decisions.
-
-### ADR 05 · ChromaDB, BM25 and Reciprocal Rank Fusion
-
-**Status** Approved at Gate 2. Ranking parameters remain subject to evaluation.
-
-**Context** Exact policy identifiers and paraphrased complaints need complementary retrieval. Keyword search must survive vector outages.
-
-**Alternatives** BM25 alone misses semantic matches. PostgreSQL with pgvector and full-text search consolidates storage. A hosted index adds an external dependency.
-
-**Decision** Use persistent ChromaDB for semantic candidates and independent BM25 for lexical candidates. RRF merges rankings without calibrating unlike scores. Apply §5.2 to every search and citation. This follows the training examples and keeps retrieval independent of the relational database choice.
-
-**Trade-off** Two indexes require consistent versioning, deletion and rebuild checks. Record separate branch latency, fallback status and citation quality. Validate candidate counts and the RRF constant on held-out questions.
-
-### ADR 06 · Model use and safety
-
-**Status** Approved at Gate 2. **Context** Urgent routing must survive combined outages. **Alternatives** Model-led routing, MCP-only triage or direct rules with optional assistance. **Decision** Commit rule-based routing first. Use scoped agents for evidence and guidance through read-only MCP. Use OpenAI for generation with a local SLM backup. Both share identical privacy and authorisation checks. **Trade-off** Versioned rules need maintenance. The backup adds local resource and evaluation costs. Test each model and the rules-only path separately from offline fixtures.

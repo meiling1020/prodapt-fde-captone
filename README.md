@@ -29,7 +29,7 @@ Open [RideDesk](https://127.0.0.1:5173/). If your browser warns about HTTPS, [ve
 
 **Try the demo.** Submit **Fare dispute**, sign in as **OP-01**, then open **Workbench → Analyse dispute** for **C-101**. Expect a [₹100 recommendation](docs/DEVELOPER_GUIDE.md#analyse-the-sample-fare-dispute) with trip and policy citations. No refund is issued.
 
-Policy search works offline with BM25. [Enable hybrid search](docs/DEVELOPER_GUIDE.md#hybrid-policy-search) to add local MiniLM embeddings and ChromaDB.
+By default, fare analysis shows up to two relevant policy clauses. [Tune search in `.env`](docs/DEVELOPER_GUIDE.md#backend-settings). Search works offline with BM25. [Enable hybrid search](docs/DEVELOPER_GUIDE.md#hybrid-policy-search) to add local MiniLM embeddings and ChromaDB.
 
 ## Design diagrams
 
@@ -49,7 +49,7 @@ These diagrams include planned features. See [implementation progress](docs/TASK
 
 ![React, FastAPI and SQLite with direct safety escalation, shared agent tools and the planned production architecture](docs/images/architecture-overview.svg)
 
-[Open full size](docs/images/architecture-overview.svg) · [Read the architecture decisions](docs/ARCHITECTURES.md)
+[Open full size](docs/images/architecture-overview.svg) · [System architecture](docs/ARCHITECTURES.md) · [Architecture decisions](docs/ADR.md)
 
 </details>
 
@@ -64,6 +64,7 @@ These diagrams include planned features. See [implementation progress](docs/TASK
 │   ├── main.py                    FastAPI entry point
 │   ├── contracts.py               Input validation and record links
 │   ├── database.py                SQLite connection and setup
+│   ├── settings.py                Backend settings from .env
 │   ├── models.py                  Database records
 │   ├── seed.py                    Demo accounts and SQLite evidence
 │   ├── routers/                   HTTP endpoints
@@ -136,7 +137,8 @@ These diagrams include planned features. See [implementation progress](docs/TASK
     ├── CLIENTS.md                 Client decisions
     ├── PRD.md                     Requirements and acceptance criteria
     ├── USER_JOURNEYS_AND_DATA.md  Workflows and sample data
-    ├── ARCHITECTURES.md           System design and decisions
+    ├── ADR.md                     Architecture decision records
+    ├── ARCHITECTURES.md           System design and diagrams
     ├── DEVELOPER_GUIDE.md         Setup, troubleshooting and tests
     ├── DATA_GUIDE.md              Dataset preparation and import
     ├── PROMPTS.md                 Development prompts
@@ -156,5 +158,5 @@ These diagrams include planned features. See [implementation progress](docs/TASK
 | Explore the workflows | [User journeys and examples](docs/USER_JOURNEYS_AND_DATA.md) · [API walkthrough](docs/DEVELOPER_GUIDE.md#simulate-a-rider-report) · [GPS handoff](docs/DEVELOPER_GUIDE.md#investigate-a-gps-jump) |
 | Generate, import or verify data | [Demo samples](docs/DATA_GUIDE.md#bundled-demo-samples) · [Data guide](docs/DATA_GUIDE.md) · [Incident analysis](docs/DEVELOPER_GUIDE.md#rank-incident-causes-locally) |
 | Run tests or check results | [Backend](docs/DEVELOPER_GUIDE.md#test-offline) · [Frontend](docs/DEVELOPER_GUIDE.md#frontend-checks) · [CI](docs/DEVELOPER_GUIDE.md#ci-smoke-check) · [Evidence](docs/evidence/index.md) |
-| Understand the design | [Architecture and ADRs](docs/ARCHITECTURES.md) · [Developer guide](docs/DEVELOPER_GUIDE.md) · [MCP tools](docs/DEVELOPER_GUIDE.md#shared-read-only-mcp-tools) |
+| Understand the design | [Architecture](docs/ARCHITECTURES.md) · [ADRs](docs/ADR.md) · [Developer guide](docs/DEVELOPER_GUIDE.md) · [MCP tools](docs/DEVELOPER_GUIDE.md#shared-read-only-mcp-tools) |
 | Review scope and progress | [Discovery](docs/DISCOVERY.md) · [Requirements](docs/PRD.md) · [Decisions](docs/CLIENTS.md) · [Plan](docs/PLANS.md) · [Tasks](docs/TASKS.md) |

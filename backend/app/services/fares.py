@@ -13,8 +13,8 @@ CLAUSES_SHA256 = "dcfad38ceba5c46fee4d6d1ae157c9c1b8c3411d12f3e0ffdcf9e38eb8feb4
 # Only reviewed policy versions can supply text or define a meter unit.
 # The trip, charge, rate and observed distance always come from published records.
 REVIEWED = {
-    "NYC-fare-v1": ("NYC", 1, "USD", 100, CLAUSES_SHA256, "§§1–5"),
-    "NYC-fare-v2": ("NYC", 2, "USD", 100, CLAUSES_SHA256, "§§1–5"),
+    "NYC-fare-v1": ("NYC", 1, "USD", 100, CLAUSES_SHA256, "§§1–6"),
+    "NYC-fare-v2": ("NYC", 2, "USD", 100, CLAUSES_SHA256, "§§1–6"),
     "DEMO-FARE-v1": ("Demo", 1, "INR", 300, sha256(FARE_SUMMARY.encode()).hexdigest(), "§2"),
 }
 

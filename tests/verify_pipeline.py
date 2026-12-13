@@ -1,6 +1,7 @@
 """Explicit offline replay using the frozen v4 development split in a temporary DB."""
 
 import json
+from unittest.mock import patch
 import secrets
 from collections import Counter
 from datetime import timedelta
@@ -169,7 +170,10 @@ async def test_development_fares(pipeline, offline, monkeypatch, tmp_path):
     if offline:
         monkeypatch.setattr(search, "MODEL", tmp_path / "absent")
     # Finish all predictions before opening the development answer file.
-    results = {ref: await investigate(engine, cookie, ref) for ref in refs}
+    with patch.object(search, "rank", wraps=search.rank) as ranking:
+        results = {ref: await investigate(engine, cookie, ref) for ref in refs}
+        assert {len(call.args[2]) for call in ranking.call_args_list} == {6}
+        assert len({call.args[3] for call in ranking.call_args_list}) == 3
     labels = (V4 / "evaluation/development_disputes.jsonl").read_text().splitlines()
     assert len(results) == len(labels) == 10
     for label in map(json.loads, labels):
@@ -184,7 +188,8 @@ async def test_development_fares(pipeline, offline, monkeypatch, tmp_path):
         if "amount" in result:
             if offline:
                 assert result["retrieval_mode"] == "bm25_only"
-            assert len(result["policy_clauses"]) == 5
+            assert 1 <= len(result["policy_clauses"]) <= 2
+            assert result["policy_summary"] == result["policy_clauses"][0]
             assert result["currency"] == "USD" and result["evidence"][1].startswith("NYC-fare-v")
         assert not any(k in json.dumps(result) for k in ('"lat"', '"lon"', 'payment_id', 'rider_id', 'driver_id'))
 
@@ -215,7 +220,9 @@ def test_scoped_related_evidence(pipeline):
     with Session(engine) as db:
         allowed = development_cases()
         allowed.update(i.incident_id for i in correlate(db, record=False))
-    hits = similar(engine, "OP-01", "NYC", "fare", start, end)
+    with patch("app.services.search.correlate", wraps=correlate) as rebuild:
+        hits = similar(engine, "OP-01", "NYC", "fare", start, end)
+        assert rebuild.call_count == 1
     assert hits and set(hits) <= allowed
     assert not similar(engine, "OP-01", "Bengaluru", "fare", start, end)
     assert not similar(engine, "ADM-01", "NYC", "safety", start, end)

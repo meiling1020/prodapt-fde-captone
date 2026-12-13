@@ -3,7 +3,6 @@
 from typing import Literal
 
 from ..contracts import Contract, Text
-from ..tools.mcp_server import connect
 
 
 class GPSRequest(Contract):
@@ -23,10 +22,9 @@ class GPSFinding(Contract):
     next_step: Literal["needs_review"] = "needs_review"
 
 
-async def investigate(engine, token, request: GPSRequest) -> GPSFinding | None:
-    """Use a separate MCP session. The operator's token stays in the backend."""
-    async with connect(engine, token, agent="fraud", task="gps_investigation",
-                       case_id=request.case_id) as (client, args):
+async def investigate(tools, request: GPSRequest) -> GPSFinding | None:
+    """Receive a scoped MCP session without the operator's credentials."""
+    async with tools as (client, args):
         if GPSRequest(**args) != request:
             return None
         summary = await client.call_tool("route_summary", args)
@@ -36,5 +34,5 @@ async def investigate(engine, token, request: GPSRequest) -> GPSFinding | None:
             return None
         # Disagreement or incomplete evidence cannot clear the original signal.
         confirmed = (summary.structuredContent.get("gps_jump") is True
-                     and check.structuredContent.get("status") == "implausible_speed")
+                     and check.structuredContent.get("implausible_legs", 0) > 0)
         return GPSFinding(request=request, uncertainty="unexplained_jump" if confirmed else "inconclusive")

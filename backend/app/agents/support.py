@@ -11,7 +11,6 @@ from sqlalchemy.orm import Session
 from . import fraud
 from ..models import GPSReview
 from ..security.access import digest, session_account
-from ..security.privacy import FARE_SUMMARY, protected_text
 from ..services.fares import FareEvidence, calculate
 from ..services.routes import Route
 from ..tools.mcp_server import binding, connect
@@ -19,8 +18,11 @@ from ..tools.mcp_server import binding, connect
 
 async def investigate(engine, token, case_id):
     """Each MCP call rechecks the same assignment and evidence version."""
+    # This cache belongs to one analysis. Never share it across requests.
+    routes = {}
     try:
-        async with connect(engine, token, agent="support", task="fare_dispute", case_id=case_id) as (client, args):
+        async with connect(engine, token, agent="support", task="fare_dispute",
+                           case_id=case_id, routes=routes) as (client, args):
             records = {}
             handoff = None
             for name in ("route_summary", "trip_summary", "fare_breakdown", "payment_status", "policy_search"):
@@ -36,7 +38,7 @@ async def investigate(engine, token, case_id):
                     break
         # Close Support's tool session before opening the narrower Fraud session.
         if handoff:
-            return await review_jump(engine, token, handoff)
+            return await review_jump(engine, token, handoff, routes)
         route = Route.from_summary(records["route_summary"])
         if route.issue:
             return needs_review(case_id, route.issue)
@@ -53,14 +55,17 @@ async def investigate(engine, token, case_id):
     result["retrieval_mode"] = policy["mode"]
     if result["evidence"]:
         result["policy_clauses"] = policy["citations"]
+        result["policy_summary"] = policy["citations"][0]
     return result
 
 
-async def review_jump(engine, token, request: fraud.GPSRequest):
+async def review_jump(engine, token, request: fraud.GPSRequest, routes):
     """A failed or stale handoff must never fall through to a refund."""
     try:
         async with asyncio.timeout(5):
-            finding = await fraud.investigate(engine, token, request)
+            tools = connect(engine, token, agent="fraud", task="gps_investigation",
+                            case_id=request.case_id, routes=routes)
+            finding = await fraud.investigate(tools, request)
     except Exception:
         # Do not expose transport errors, tokens or rejected evidence to the operator.
         finding = None
@@ -151,6 +156,5 @@ def analyse_dispute(case_id: str, evidence: FareEvidence | None, *, trip_id: str
         "recommendation": "refund" if amount else "no_refund",
         "amount": f"{amount:.2f}", "currency": evidence.currency, "explanation": explanation,
         "evidence": [evidence.trip_id, evidence.policy],
-        "policy_summary": protected_text(FARE_SUMMARY, clause=True),
         "next_step": "Submit for independent refund approval" if amount else "No further refund due",
     }

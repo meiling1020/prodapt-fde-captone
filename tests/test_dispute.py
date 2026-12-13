@@ -131,6 +131,18 @@ async def test_seed_upgrade_preserves_accounts_and_receipt(access):
         assert sum(r.source == "points" for r in rows) == 97
 
 
+async def test_conflicting_seed_rolls_back_the_whole_batch(access):
+    _, engine, _ = access
+    sample = json.loads((SAMPLE_DIR / "fare.json").read_text())
+    sample["points"].append(dict(sample["points"][0], lat=12.96))
+    with pytest.raises(ValueError, match="Conflicting demo evidence"), Session(engine) as db, db.begin():
+        db.execute(delete(SourceEvent))
+        seed_evidence(db, sample, SAMPLES["C-101"])
+    with Session(engine) as db:
+        assert len(db.scalars(select(SourceEvent)).all()) == 104
+        assert db.get(SourceEvent, ("payments", "T-101-settled"))
+
+
 async def test_different_references_and_changed_ledger(access, sign_in, request_headers):
     client, engine, _ = access
     await sign_in()
