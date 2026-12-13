@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 
 from .database import open_database
 from .services.ingest import drain
-from .routers import auth, cases, events, reports, safety
+from .routers import auth, cases, events, incidents, reports, safety
 
 
 def create_app(database_path: Path | None = None) -> FastAPI:
@@ -31,7 +31,7 @@ def create_app(database_path: Path | None = None) -> FastAPI:
     @api.middleware("http")
     async def protect_session(request: Request, call_next):
         request.state.ingress = monotonic()
-        if request.url.path.startswith(("/auth/", "/cases/", "/chat", "/reports", "/safety", "/events")) and request.url.scheme != "https":
+        if request.url.path.startswith(("/auth/", "/cases/", "/chat", "/reports", "/safety", "/events", "/incidents/")) and request.url.scheme != "https":
             return JSONResponse({"detail": "HTTPS required"}, status_code=403,
                                 headers={"Cache-Control": "no-store"})
         response = await call_next(request)
@@ -50,6 +50,7 @@ def create_app(database_path: Path | None = None) -> FastAPI:
         return {"status": "ok"}
 
     api.include_router(events.router)
+    api.include_router(incidents.router)
     api.include_router(auth.router)
     api.include_router(cases.router)
     api.include_router(reports.router)

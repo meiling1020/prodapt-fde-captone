@@ -47,7 +47,7 @@ class Payment(Contract):
     currency: Currency
     amount: Money
     occurred_at: Timestamp
-    status: Literal["pending", "settled", "correction"]
+    status: Literal["pending", "failed", "settled", "correction"]
     refundable_cents: StrictInt | None = Field(default=None, ge=0)
 
 

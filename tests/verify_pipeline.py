@@ -1,6 +1,7 @@
 """Explicit offline replay using the frozen v4 development split in a temporary DB."""
 
 import json
+import secrets
 from collections import Counter
 from datetime import timedelta
 from zoneinfo import ZoneInfo
@@ -10,8 +11,9 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.database import open_database
-from app.models import AuditEvent, Case, IncidentRevision, SafetyQueueItem, SourceEvent
+from app.models import AuditEvent, Case, IncidentRevision, RiderAlias, SafetyQueueItem, SourceEvent
 from app.services.incidents import correlate
+from app.services.payments import reconcile
 from scripts.ingest_data import V4, import_v4
 
 
@@ -95,3 +97,24 @@ def test_development_incidents(pipeline):
     assert [(z.zone, len(z.alerts), len(z.tickets)) for z in outage.zones] == [
         ("A", 70, 1400), ("B", 50, 1000)]
     assert outage.payment_events == 5
+
+
+def test_full_payment_ledger(pipeline):
+    engine, first = pipeline
+    assert first["sources"]["payments"] == dict(accepted=16, duplicate=1, rejected=0)
+    key = secrets.token_bytes(32)
+    with Session(engine) as db, db.begin():
+        # Freeze both predictions before opening the offline answer file.
+        full = reconcile(db, key)
+        outage, = [item for item in correlate(db) if item.service == "payments"]
+        scoped = reconcile(db, key, outage)
+        assert db.scalar(select(func.count()).select_from(SourceEvent).where(
+            SourceEvent.source == "payments", SourceEvent.processed_at.is_not(None))) == 16
+        assert full == scoped
+        expected = {json.loads(line)["duplicate_trip"] for line in
+                    (V4 / "evaluation/payments.jsonl").read_text().splitlines()}
+        assert {r["trip_id"] for r in full["affected"]} == expected
+        assert full["rider_count"] == 1 and full["needs_review"] == 0
+        item, = full["affected"]
+        assert db.get(RiderAlias, "R-301").alias == item["rider"]
+        assert item["currency"] == "INR" and item["unresolved_cents"] == 38000
