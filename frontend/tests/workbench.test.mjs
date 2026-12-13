@@ -19,7 +19,11 @@ test("Rider receipts, Support assignment, session lifecycle and role navigation"
   }
   const passwords = {}
   for (const key of Object.values(keys)) passwords[key] = randomBytes(24).toString("hex")
-  const env = { ...process.env, COPILOT_DB_PATH: join(dir, "test.sqlite3") }
+  const env = {
+    ...process.env, COPILOT_DB_PATH: join(dir, "test.sqlite3"),
+    // Real test requests stay offline even if the developer configured model names.
+    RHC_OPENAI_MODEL: "", RHC_LOCAL_SLM_MODEL: "",
+  }
   let backend, server, browser
   t.after(async () => {
     await browser?.close()
@@ -101,9 +105,34 @@ test("Rider receipts, Support assignment, session lifecycle and role navigation"
   await text("DEMO-FARE-v1 §2")
   await text("T-101")
   await text("Submit for independent refund approval")
+  await text("Rules only")
+  await text("Showing rules-based findings.")
+
+  // Keep real authentication and fare evidence. Change only model fields in the test response.
+  const analysis = "**/cases/C-101/analysis"
+  for (const [mode, label, note] of [
+    ["openai", "OpenAI", "An independent approver must review the recommendation before any refund."],
+    ["local_slm", "Local SLM backup", "Prior corrections and available refundable funds limit the proposed amount."],
+    ["unknown", "Unavailable", "Unexpected note"],
+  ]) {
+    await page.route(analysis, async route => {
+      const response = await route.fetch()
+      assert.ok(response.ok())
+      const result = await response.json()
+      await route.fulfill({ response, json: { ...result, generation_mode: mode, generation_note: note } })
+    }, { times: 1 })
+    await button("Analyse dispute").click()
+    await text(label)
+    await text("₹100.00")
+    await text("Submit for independent refund approval")
+    if (mode !== "unknown") await text(note)
+    else assert.equal(await page.getByText(note, { exact: true }).count(), 0)
+    assert.equal(await page.getByText("Showing rules-based findings.", { exact: true }).count(), 0)
+  }
   await page.setViewportSize({ width: 375, height: 800 })
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   await page.getByLabel("Case reference").fill("C-202")
+  assert.equal(await page.getByText("Model status", { exact: true }).count(), 0)
   assert.equal(await page.getByText("₹100.00", { exact: true }).count(), 0)
   await button("Analyse dispute").click()
   await page.getByRole("alert").waitFor()

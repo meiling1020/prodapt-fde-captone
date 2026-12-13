@@ -1,12 +1,20 @@
 import { useState, type FormEvent } from "react"
 import { api, RequestError } from "./api"
 
+const modelLabels = {
+  openai: "OpenAI",
+  local_slm: "Local SLM backup",
+  rules_only: "Rules only",
+}
+
 type Result = {
   case_id: string
   recommendation: "refund" | "no_refund" | "needs_review"
   amount?: string
   currency?: string
   explanation: string
+  generation_mode?: keyof typeof modelLabels
+  generation_note?: string
   policy_summary?: string
   excess_km?: number
   excess_pct?: number
@@ -42,6 +50,10 @@ export function Workbench({ initialCase }: { initialCase: string }) {
     }
   }
 
+  // Use the mode returned for this analysis, including when the backend falls back.
+  const mode = result?.generation_mode
+  const modelLabel = mode && Object.hasOwn(modelLabels, mode) ? modelLabels[mode] : "Unavailable"
+
   return <>
     <div className="eyebrow">Support workbench</div>
     <h1>Fare dispute</h1>
@@ -59,6 +71,11 @@ export function Workbench({ initialCase }: { initialCase: string }) {
         {result.amount && <strong className="amount">{new Intl.NumberFormat("en-IN",
           { style: "currency", currency: result.currency }).format(Number(result.amount))}</strong>}
         <p>{result.explanation}</p>
+        <p><strong>Model status</strong> · <span>{modelLabel}</span></p>
+        {mode === "rules_only" && <p>Showing rules-based findings.</p>}
+        {/* Show only the reviewed note returned for a successful model response. */}
+        {(mode === "openai" || mode === "local_slm") && result.generation_note &&
+          <p>{result.generation_note}</p>}
         <div className="next"><strong>Next step</strong><br/><span>{result.next_step}</span></div>
       </section>
       <aside className="panel">
