@@ -141,9 +141,9 @@ Use the seeded HTTPS service and sign in as OP-01. With the session cookie and `
 {"task":"fare_dispute","version":"v1"}
 ```
 
-The server checks the assigned case, Rider alias and trip link. It uses the [synthetic trip and fare policy](../backend/app/agents/support.py) from the [worked example](USER_JOURNEYS_AND_DATA.md#check-the-deviation-and-calculate-a-recommendation). The 13 km trip exceeds its 10 km baseline by 3 km (30%). The fixture assumes a verified unapproved detour, 96% GPS coverage, a 12-second maximum gap and no GPS jump.
+The server checks the assignment, Rider alias and trip link on each MCP read. The [route service](../backend/app/services/routes.py) orders 97 synthetic observations across 101 scheduled positions at four-second intervals. The longest gap is 12 seconds and coverage is 96% rounded down. The measured 13 km exceeds the 10 km plan by 3 km (30%).
 
-**DEMO-FARE-v1 §2** covers verified detour overcharges, subtracts previous corrections and caps the recommendation at remaining refundable funds. The ₹380 quote prompts investigation. The calculation uses the ₹640 settlement less the ₹500 justified fare and the ₹40 prior correction. The ₹600 remaining balance allows the full **₹100.00 recommendation**.
+**DEMO-FARE-v1 §2** uses a synthetic ₹38 base plus ₹14 per 300 metres rounded to the nearest unit. This prototype assumption reproduces the [worked example](USER_JOURNEYS_AND_DATA.md#check-the-deviation-and-calculate-a-recommendation). The [meter calculation](../backend/app/services/fares.py) gives ₹38 + 43 × ₹14 = ₹640 billed and ₹38 + 33 × ₹14 = ₹500 justified. Subtract the ₹40 prior correction from the ₹140 excess. The ₹600 remaining balance allows the full **₹100.00 recommendation**. The ₹380 estimate provides context only.
 
 Expect `mode` to be `fixture`, `recommendation` to be `refund` and `evidence` to contain `T-101` and `DEMO-FARE-v1 §2`. Independent approval is still required. This endpoint cannot issue a refund. A fully corrected overcharge returns `no_refund`. Missing or unreliable evidence returns `needs_review` without an amount. Other cases cannot reuse the fixture by naming T-101.
 
@@ -168,6 +168,15 @@ The [RHC-007 contracts](../backend/app/contracts.py) validate internal records b
 
 Use `validate_links` on a complete record set to check unique IDs and trip and case references. Keep evaluation answers in separate offline fixtures. Unknown fields are rejected. Keep raw inputs and detailed validation errors out of logs.
 
+## Reconstruct an imported fare
+
+After [importing v4 development data](DATA_GUIDE.md), use the same analysis request with an assigned dispute ID. Imported results use `mode: rules` and USD. The linked NYC policy must cover pickup time and match the reviewed clauses. The response includes route quality and fare components for verified decisions. Exact coordinates stay inside the route processor.
+
+1. Measure the ordered WGS84 legs. Require both endpoints, at least 80% coverage and gaps of at most 60 seconds. Speeds over 100 m/s or delays exceeding both 30% and 300 seconds require review.
+2. Use the verified rider or dispatch change when present. Use the adjusted plan for excess above both 20% and 1 km. Otherwise use measured distance.
+3. Round to the nearest 100 m and apply the fixed fee and rate. The billed meter must match the trip total and a single settled payment. Multiple distinct settlements or unmatched credits require review.
+4. Subtract prior corrections once and cap the proposal at remaining refundable funds. See [RHC-014 results](evidence/tasks/RHC-014/README.md).
+
 ## Shared read-only MCP tools
 
 After [backend setup](#run-locally), the backend can open an in-process [MCP session](../backend/app/tools/mcp_server.py) using the locked Python SDK. No additional listener or API key is required. The backend binds one signed-in session, task, specialist and assigned case to each connection. Tool arguments cannot select another user or widen access.
@@ -186,7 +195,7 @@ Run the small MCP suite without downloads after installing the locked dependenci
 backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/test_tools.py -q -W error --tb=short
 ```
 
-The [pipeline suite](../tests/verify_pipeline.py) also checks all ten v4 development disputes. The existing C-101 analysis still uses the fixed fixture. This increment exposes the tools internally. Full agent orchestration, policy search, GPS investigation, Safety review and licence OCR remain scheduled separately. Direct safety escalation continues without MCP. See [RHC-013 evidence](evidence/tasks/RHC-013/README.md).
+The [pipeline suite](../tests/verify_pipeline.py) also checks all ten v4 development disputes. Support uses all four fare tools for both C-101 and imported cases. Full agent orchestration, policy search, GPS investigation, Safety review and licence OCR remain scheduled separately. Direct safety escalation continues without MCP. See [RHC-013 evidence](evidence/tasks/RHC-013/README.md).
 
 ## Rank incident causes locally
 

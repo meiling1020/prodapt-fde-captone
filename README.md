@@ -27,7 +27,117 @@ npm run dev
 
 Open [RideDesk](https://127.0.0.1:5173/). If your browser warns about HTTPS, [verify the local certificate](docs/DEVELOPER_GUIDE.md#run-the-react-console).
 
-**Try the demo.** Submit **Fare dispute**, sign in as **OP-01**, then open **Workbench → Analyse dispute** for **C-101**. Expect a ₹100 recommendation with two citations. No refund is issued.
+**Try the demo.** Submit **Fare dispute**, sign in as **OP-01**, then open **Workbench → Analyse dispute** for **C-101**. Expect a [₹100 recommendation](docs/DEVELOPER_GUIDE.md#analyse-the-sample-fare-dispute) with trip and policy citations. No refund is issued.
+
+## Design diagrams
+
+These diagrams include planned features. See [implementation progress](docs/TASKS.md) for what works today.
+
+<details>
+<summary>Who can do what, and which agents and MCP tools help?</summary>
+
+![Driver, Support and Admin actions mapped to the four software agents, read-only tools and human approvals](docs/images/role-actions.svg)
+
+[Open full size](docs/images/role-actions.svg) · [Explore the user journeys](docs/USER_JOURNEYS_AND_DATA.md)
+
+</details>
+
+<details>
+<summary>How do the local prototype and production design fit together?</summary>
+
+![React, FastAPI and SQLite with direct safety escalation, shared agent tools and the planned production architecture](docs/images/architecture-overview.svg)
+
+[Open full size](docs/images/architecture-overview.svg) · [Read the architecture decisions](docs/ARCHITECTURES.md)
+
+</details>
+
+## Project structure
+
+<details>
+<summary>Browse backend, frontend, data, tests and documentation files</summary>
+
+```text
+.
+├── backend/app/
+│   ├── main.py                    FastAPI entry point
+│   ├── contracts.py               Input validation and record links
+│   ├── database.py                SQLite connection and setup
+│   ├── models.py                  Database records
+│   ├── seed.py                    Demo account setup
+│   ├── routers/                   HTTP endpoints
+│   │   ├── auth.py                Sign-in and sessions
+│   │   ├── reports.py             Simulated Rider reports
+│   │   ├── cases.py               Case summaries, analysis and chat
+│   │   ├── safety.py              Restricted safety queue
+│   │   ├── events.py              Incoming event batches
+│   │   └── incidents.py           Payment evidence for an incident
+│   ├── agents/
+│   │   └── support.py             Fare dispute recommendations
+│   ├── tools/
+│   │   └── mcp_server.py          Read-only tools and access checks
+│   ├── services/                  Business rules
+│   │   ├── intake.py              Report and case creation
+│   │   ├── triage.py              Deterministic safety routing
+│   │   ├── ingest.py              Event validation and replay
+│   │   ├── incidents.py           Incident grouping and cause ranking
+│   │   ├── payments.py            Duplicate charges and affected riders
+│   │   ├── routes.py              GPS quality and route reconstruction
+│   │   └── fares.py               Meter, policy and settlement checks
+│   └── security/
+│       ├── access.py              Sessions and user permissions
+│       ├── scopes.py              Agent and tool permissions
+│       ├── privacy.py             Identifier and text protection
+│       └── images.py              Image redaction
+├── frontend/src/
+│   ├── App.tsx                    Login and role-based navigation
+│   ├── Report.tsx                 Simulated Rider report form
+│   ├── Workbench.tsx              Support case analysis
+│   ├── api.ts                     Backend requests
+│   └── style.css                  App styles
+├── frontend/tests/
+│   └── workbench.test.mjs         Workbench checks
+├── scripts/
+│   ├── generate_data.py           Sample trips and generate records
+│   ├── enrich_data.py             Link disputes to supporting evidence
+│   └── ingest_data.py             Import development records
+├── data/                          Optional local datasets
+│   ├── raw/                       Downloaded sources
+│   └── generated/                 Versioned datasets
+├── tests/
+│   ├── conftest.py                Shared test fixtures
+│   ├── test_access.py
+│   ├── test_contracts.py
+│   ├── test_data.py
+│   ├── test_dispute.py
+│   ├── test_fares.py
+│   ├── test_incidents.py
+│   ├── test_ingest.py
+│   ├── test_intake.py
+│   ├── test_payments.py
+│   ├── test_privacy.py
+│   ├── test_smoke.py
+│   ├── test_tools.py
+│   ├── verify_dataset.py          Offline dataset checks
+│   └── verify_pipeline.py         Development data replay and scoring
+├── ci/
+│   ├── smoke.py                   Run the backend regression suite
+│   └── verify_smoke.py            Verify failure and recovery
+└── docs/
+    ├── DISCOVERY.md               Personas and business needs
+    ├── CLIENTS.md                 Client decisions
+    ├── PRD.md                     Requirements and acceptance criteria
+    ├── USER_JOURNEYS_AND_DATA.md  Workflows and sample data
+    ├── ARCHITECTURES.md           System design and decisions
+    ├── DEVELOPER_GUIDE.md         Setup, troubleshooting and tests
+    ├── DATA_GUIDE.md              Dataset preparation and import
+    ├── PROMPTS.md                 Development prompts
+    ├── PLANS.md                   Delivery plan
+    ├── TASKS.md                   Task status and next steps
+    ├── images/                    Diagrams
+    └── evidence/                  Verification results
+```
+
+</details>
 
 ## Documentation
 

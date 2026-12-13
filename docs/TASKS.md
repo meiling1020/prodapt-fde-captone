@@ -44,6 +44,8 @@ For each ticket, update EV-01 with its requirement IDs, changed files, replay st
 
 **RHC-013 checkpoint · 13 December 2026.** About five minutes (0.08 h) including dependency setup and verification. [All 13 focused checks and 159 regressions passed](evidence/tasks/RHC-013/README.md), including the v4 tool reads in the focused suite. The smoke drill passed. Remaining baseline effort is 28.5 hours plus two provisional panel hours. Capacity is unconfirmed. At eight hours per day reserve four working days and retain the Day 4 review. Next is RHC-014 for route and fare reconstruction.
 
+**RHC-014 checkpoint · 13 December 2026.** About seven minutes (0.12 h) including verification. [44 focused checks and 170 regressions passed](evidence/tasks/RHC-014/README.md). All ten development decisions and refund amounts matched. Remaining baseline effort is 27 hours plus two provisional panel hours. At eight hours per day reserve four working days. Capacity remains unconfirmed. Keep the Day 4 review and reassess after RHC-015.
+
 ## M0 · First protected case
 
 | Ticket | Block | Hours | After | PRD references | Objective and likely files | Acceptance test and evidence | Status |
@@ -87,7 +89,7 @@ RHC-010 closed the deterministic and import portions of A, C and G locally. See 
 
 #### D. Dispute answers and missing evidence
 
-**RHC-008C** · In v1–v3 the four development disputes lack matching payments. The 50 test disputes lack traces and include settlement and precomputed justified fare on the case. The separate v4 now links evidence and isolates all answers. **RHC-014** must replace the standalone C-101/T-101 ₹380 estimate and ₹640 settlement fixture with evidence reconstruction. Keep that INR regression separate from NYC. **RHC-029** scores only unseen cases after predictions are locked.
+**RHC-008C** · In v1–v3 the four development disputes lack matching payments. The 50 test disputes lack traces and include settlement and precomputed justified fare on the case. The separate v4 now links evidence and isolates all answers. **RHC-014** now reconstructs the standalone C-101/T-101 fare from synthetic observations and a tariff. Keep that INR regression separate from NYC. **RHC-029** scores only unseen cases after predictions are locked.
 
 #### E. Limited route variation
 
@@ -126,7 +128,7 @@ RHC-010 closed the deterministic and import portions of A, C and G locally. See 
 | Ticket | Block | Hours | After | PRD references | Objective and likely files | Acceptance test and evidence | Status |
 | --- | --- | ---: | --- | --- | --- | --- | --- |
 | RHC-013 | C | 1 | 005, 009 | FR-15 FR-20 SEC-04 SEC-09 | Expose shared read-only MCP trip, route, fare, driver and payment tools with identity and version checks. `tools/mcp_server.py`, `tests/test_tools.py` | Deny stale versions, ungranted tools and unrelated resources. Confirm no tool can execute actions. | [Done locally](evidence/tasks/RHC-013/README.md) |
-| RHC-014 | C | 1.5 | 010, 013 | FR-03 FR-04 BR-02 BR-03 BR-06 BR-07 | Use v4 evidence for findings D and E. Reconstruct ordered routes and fare components. Replace the fixture calculation with verified evidence. `services/routes.py`, `services/fares.py` | Test PRD distance and duration boundaries, 80% coverage, gaps over 60s, prior corrections, refund cap and no overlapping compensation. | Todo |
+| RHC-014 | C | 1.5 | 010, 013 | FR-03 FR-04 BR-02 BR-03 BR-06 BR-07 | Use v4 evidence for findings D and E. Reconstruct ordered routes and fare components. Replace the fixture calculation with verified evidence. `services/routes.py`, `services/fares.py` | Test PRD distance and duration boundaries, 80% coverage, gaps over 60s, prior corrections, refund cap and no overlapping compensation. | [Done locally](evidence/tasks/RHC-014/README.md) |
 | RHC-015 | C | 1.5 | 010, 013 | FR-07 BR-04 SEC-09 | Index permitted documents in ChromaDB and BM25. Fuse by RRF and verify citations. `services/search.py`, `tests/test_search.py` | Check city, date, category, access and policy ties. Deny safety reports even to Admins in similar cases. Abstain on unresolved policy. | Todo |
 | RHC-016 | C | 1 | 014, 015 | FR-16 FR-20 SEC-04 | Send Support’s typed GPS request to Fraud and return reliability to the same dispute. `agents/support.py`, `agents/fraud.py` | Trace a clean control with no handoff and an unexplained jump yielding needs_review. Reject stale or mismatched results. | Todo |
 | RHC-017 | C | 1.5 | 009, 013 | FR-04 NFR-04 SEC-03 SEC-06 | Connect protected generation through OpenAI, local SLM and rules-only fallback with explicit limits. `services/generation.py`, `tests/test_generation.py` | Offline adapters exercise timeout, invalid output, unsafe text and budget exhaustion. Record configured live checks separately under Q-06. | Todo |

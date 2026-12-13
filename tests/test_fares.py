@@ -1,0 +1,74 @@
+"""Small, independent boundary cases for the route and fare rules."""
+
+from dataclasses import replace
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
+
+import pytest
+
+from app.services.fares import balance, calculate, demo_records
+from app.services.routes import Route, reconstruct
+
+TRIP, SUMMARY, FARE, PAYMENT = demo_records().values()
+ROUTE = Route.from_summary(SUMMARY)
+DEMO = calculate("T-101", TRIP, ROUTE, FARE, PAYMENT)
+
+
+@pytest.mark.parametrize("planned,actual,deviation", [
+    ("10", "12", False), ("4", "5", False), ("4", "5.001", True), ("10", "12.001", True),
+])
+def test_both_distance_thresholds_are_strict(planned, actual, deviation):
+    route = replace(DEMO.route, expected_km=Decimal(planned), actual_km=Decimal(actual))
+    assert route.deviation is deviation
+
+
+@pytest.mark.parametrize("planned,delay,review", [
+    (800, 300, False), (1100, 330, False), (1100, 331, True), (800, 301, True),
+])
+def test_both_delay_thresholds_are_strict(planned, delay, review):
+    route = replace(DEMO.route, planned_seconds=planned, actual_seconds=planned+delay)
+    assert bool(route.issue) is review
+
+
+def trace(step=20):
+    start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    trip = dict(trip_id="T", pickup_time=start.isoformat(),
+                dropoff_time=(start + timedelta(seconds=9*step)).isoformat())
+    plan = dict(trip_id="T", interval_seconds=step, expected=10, planned_metres=1000, planned_seconds=180)
+    # Missing samples 4 and 5 leave exactly 80% coverage and a three-step gap.
+    points = [dict(trip_id="T", sequence=i, lon=i*.001, lat=0,
+                   occurred_at=(start + timedelta(seconds=i*step)).isoformat())
+              for i in reversed(range(10)) if i not in (4, 5)]
+    return trip, plan, points
+
+
+def test_reorder_and_coverage():
+    trip, plan, points = trace()
+    route = reconstruct(trip, plan, points)
+    assert (route.gps_coverage_pct, route.max_gap_seconds) == (80, 60)
+    assert not route.issue and route.actual_km == Decimal("1.002")
+    assert reconstruct(*trace(21)).issue
+    assert reconstruct(trip, plan, points[:1]+points[2:]).issue
+    for bad in (points[1:], points[:-1], points+[points[1]], [dict(points[0], trip_id="X")]+points[1:]):
+        with pytest.raises(ValueError):
+            reconstruct(trip, plan, bad)
+
+
+def test_meter_mismatch_and_demo_components():
+    assert DEMO.components == dict(fixed_cents=3800, rate_cents=1400, unit_metres=300,
+                                   billed_units=43, eligible_units=33)
+    for fare in (dict(FARE, billed_units=42), dict(FARE, fixed_cents=3700), dict(FARE, currency="USD")):
+        with pytest.raises(ValueError):
+            calculate("T-101", TRIP, ROUTE, fare, PAYMENT)
+
+
+def test_payment_overlap_and_repeated_notifications():
+    paid = dict(payment_id="A", obligation="ride", status="settled", amount="640.00",
+                currency="INR", refundable_cents=60000)
+    correction = dict(paid, status="correction", amount="40.00")
+    ledger = [dict(paid, status="pending"), paid, dict(paid, event_id="repeat"), correction]
+    assert balance(ledger, "INR") == PAYMENT
+    assert not balance(ledger[:1], "INR")
+    for other in (dict(paid, payment_id="B"), dict(paid, amount="639.00"),
+                  dict(correction, obligation="other"), dict(correction, currency="USD")):
+        assert not balance(ledger+[other], "INR")

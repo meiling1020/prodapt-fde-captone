@@ -3,15 +3,14 @@
 from datetime import datetime, timezone
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..agents.support import DEMO_FARE, analyse_dispute
+from ..agents.support import investigate
 from ..database import get_db
-from ..models import Account, AuditEvent, Case, ReportOriginal, RiderAlias
-from ..security.access import assigned_case, current_account
+from ..models import Account, AuditEvent, Case
+from ..security.access import COOKIE, assigned_case, current_account
 from .auth import require_same_origin
 
 router = APIRouter()
@@ -30,7 +29,7 @@ class ChatRequest(AnalysisRequest):
     question: str = Field(min_length=1, max_length=1000, repr=False)
 
 
-def support_result(db: Session, case: Case, question: str | None) -> dict:
+async def support_result(request: Request, db: Session, case: Case, question: str | None) -> dict:
     """Only a fixed fare task is available. Free text cannot initiate a data lookup."""
     if question and question.casefold().rstrip("?") not in {"analyse dispute", "analyze dispute"}:
         # Deny by default. Even an indirect request cannot trigger location reconstruction.
@@ -45,19 +44,8 @@ def support_result(db: Session, case: Case, question: str | None) -> dict:
                   if location else "Only fare dispute analysis is available.")
         raise HTTPException(403, detail)
 
-    # Check the stored case, trip and Rider link together. A new report that names
-    # the demo trip must never inherit its evidence. No narrative enters the agent.
-    evidence = None
-    if case.id == "C-101" and case.category == "fare_dispute":
-        linked = db.scalar(
-            select(ReportOriginal.case_id)
-            .join(RiderAlias, RiderAlias.alias == ReportOriginal.rider_alias)
-            .where(ReportOriginal.case_id == case.id, ReportOriginal.trip_id == DEMO_FARE.trip_id,
-                   RiderAlias.reference == "R-101")
-        )
-        if linked:
-            evidence = DEMO_FARE
-    return analyse_dispute(case.id, evidence)
+    # MCP binds the case to the stored trip and rider. No question text leaves this handler.
+    return await investigate(db.get_bind(), request.cookies[COOKIE], case.id)
 
 
 # The summary is a session-protected read. Only POSTs need the origin guard.
@@ -70,16 +58,16 @@ def case_summary(case_id: str, account: Account = Depends(current_account),
 
 
 @router.post("/cases/{case_id}/analysis", dependencies=[Depends(require_same_origin)])
-def analyse_case(case_id: str, body: AnalysisRequest = AnalysisRequest(),
-                 account: Account = Depends(current_account), db: Session = Depends(get_db)):
+async def analyse_case(request: Request, case_id: str, body: AnalysisRequest = AnalysisRequest(),
+                       account: Account = Depends(current_account), db: Session = Depends(get_db)):
     """Recheck permissions and assignment on each request, including retries."""
     case = assigned_case(db, account, case_id)
-    return support_result(db, case, body.question)
+    return await support_result(request, db, case, body.question)
 
 
 @router.post("/chat", dependencies=[Depends(require_same_origin)])
-def case_question(body: ChatRequest, account: Account = Depends(current_account),
-                  db: Session = Depends(get_db)):
+async def case_question(request: Request, body: ChatRequest, account: Account = Depends(current_account),
+                        db: Session = Depends(get_db)):
     """Use the same access checks and restricted task list as the workbench."""
     case = assigned_case(db, account, body.case_id)
-    return support_result(db, case, body.question)
+    return await support_result(request, db, case, body.question)

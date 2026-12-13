@@ -9,10 +9,14 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.agents.support import DEMO_FARE, analyse_dispute
+from app.agents.support import analyse_dispute
+from app.services.fares import calculate, demo_records
+from app.services.routes import Route
 from app.models import AuditEvent, Case, ReportOriginal
 from app.services.intake import SAMPLES
 
+TRIP, SUMMARY, FARE, PAYMENT = demo_records().values()
+DEMO_FARE = calculate("T-101", TRIP, Route.from_summary(SUMMARY), FARE, PAYMENT)
 pytestmark = pytest.mark.anyio
 ANALYSIS = "/cases/C-101/analysis"
 

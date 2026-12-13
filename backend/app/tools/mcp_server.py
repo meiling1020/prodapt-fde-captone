@@ -12,14 +12,18 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from ..agents.support import DEMO_FARE
+from ..services.fares import balance, demo_records, tariff
+from ..services.ingest import evidence
+from ..services.routes import reconstruct
 from ..models import Case, DriverReview, ReportOriginal, RiderAlias, SourceEvent, ToolAudit
 from ..security.access import digest, permissions, session_account
 from ..security.scopes import TASKS, ToolRead, ToolScope, permits_read
 
+DEMO = demo_records()
+
 TOOLS = {
     "trip_summary": "Read coarse pickup and drop-off zones and trip duration.",
-    "route_summary": "Read the GPS schedule and coverage without coordinates.",
+    "route_summary": "Read distance, duration and GPS quality without coordinates.",
     "fare_breakdown": "Read the fare estimate and billed components.",
     "payment_status": "Read payment states and amounts without payment identifiers.",
     "driver_profile": "Read the assigned compliance profile's document count.",
@@ -53,7 +57,7 @@ def binding(db, account, agent, task, case_id):
     if not link or not link.trip_id:
         raise PermissionError
     if case_id == "C-101":
-        if (link.trip_id, link.reference) != (DEMO_FARE.trip_id, "R-101"):
+        if (link.trip_id, link.reference) != ("T-101", "R-101"):
             raise PermissionError
         version = "v1"
     else:
@@ -69,7 +73,10 @@ def binding(db, account, agent, task, case_id):
             SourceEvent.trip_id == link.trip_id, SourceEvent.processed_at.is_not(None),
             SourceEvent.source.in_(("trips", "traces", "points", "fares", "payments"))
         ).order_by(SourceEvent.source, SourceEvent.reference))
-        version = digest(dispute.fingerprint + "".join(hashes))
+        fare = db.get(SourceEvent, ("fares", link.trip_id))
+        policy = db.get(SourceEvent, ("policies", fare.payload["policy_id"])) if fare and fare.processed_at else None
+        policy_hash = policy.fingerprint if policy and policy.processed_at else ""
+        version = digest(dispute.fingerprint + policy_hash + "".join(hashes))
     return ToolScope(case_id=case_id, task=task, assigned_to=account.id, workspace="support",
                      trip_id=link.trip_id, evidence_version=version)
 
@@ -79,42 +86,30 @@ def project(db, scope, name):
     if name == "driver_profile":
         return {"document_count": db.get(DriverReview, scope.case_id).document_count}
     if scope.case_id == "C-101":
-        route = DEMO_FARE.route
-        return {
-            "trip_summary": {"currency": "INR", "fixture": True},
-            "route_summary": {"expected_km": str(route.expected_km), "actual_km": str(route.actual_km),
-                              "coverage_pct": route.gps_coverage_pct, "max_gap_seconds": route.max_gap_seconds},
-            "fare_breakdown": {"currency": "INR", "estimated_fare": str(DEMO_FARE.estimated)},
-            "payment_status": {"currency": "INR", "settled": str(DEMO_FARE.settled),
-                               "previous_corrections": str(DEMO_FARE.prior_corrections)},
-        }[name]
+        return DEMO[name]
 
     trip = db.get(SourceEvent, ("trips", scope.trip_id)).payload
     if name == "trip_summary":
-        return {k: trip[k] for k in ("pickup_zone", "dropoff_zone", "trip_time", "currency")}
-    if name in ("fare_breakdown", "route_summary"):
-        source = "fares" if name == "fare_breakdown" else "traces"
-        record = db.get(SourceEvent, (source, scope.trip_id))
-        if not record or not record.processed_at:
-            return {"status": "needs_review"}
-        if name == "fare_breakdown":
-            components = {k: record.payload[k] for k in ("fixed_cents", "cents_per_100m", "billed_units")}
-            return dict(components, estimated_fare=trip["estimated_fare"], currency=trip["currency"])
-        times = [datetime.fromisoformat(t) for t in db.scalars(select(SourceEvent.event_time).where(
-            SourceEvent.source == "points", SourceEvent.trip_id == scope.trip_id,
-            SourceEvent.processed_at.is_not(None)).order_by(SourceEvent.event_time))]
-        if len(times) < 2:
-            return {"status": "needs_review"}
-        return {"interval_seconds": record.payload["interval_seconds"], "samples": len(times),
-                "expected": record.payload["expected"],
-                "max_gap_seconds": max((b-a).total_seconds() for a, b in zip(times, times[1:]))}
-    if name == "payment_status":
-        events = db.scalars(select(SourceEvent.payload).where(
-            SourceEvent.source == "payments", SourceEvent.trip_id == scope.trip_id,
-            SourceEvent.processed_at.is_not(None)).order_by(SourceEvent.event_time, SourceEvent.reference))
-        rows = [{k: row[k] for k in ("status", "amount", "currency")} for row in events]
-        return {"events": rows} if rows else {"status": "needs_review"}
-    raise PermissionError
+        return {k: trip[k] for k in ("pickup_zone", "dropoff_zone", "trip_time", "currency", "final_fare")}
+    if name == "route_summary":
+        plan = db.get(SourceEvent, ("traces", scope.trip_id))
+        if plan and plan.processed_at:
+            _, points = evidence(db, "points", scope.trip_id)
+            return reconstruct(trip, plan.payload, points).summary()
+    elif name == "fare_breakdown":
+        fare = db.get(SourceEvent, ("fares", scope.trip_id))
+        if fare and fare.processed_at:
+            policy = db.get(SourceEvent, ("policies", fare.payload["policy_id"]))
+            if policy and policy.processed_at:
+                return tariff(trip, fare.payload, policy.payload)
+    elif name == "payment_status":
+        _, events = evidence(db, "payments", scope.trip_id)
+        if events:
+            rows = [{k: row[k] for k in ("status", "amount", "currency")} for row in events]
+            return {"events": rows, **balance(events, trip["currency"])}
+    else:
+        raise PermissionError
+    return {"status": "needs_review"}
 
 
 @asynccontextmanager

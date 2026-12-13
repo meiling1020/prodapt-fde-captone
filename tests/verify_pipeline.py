@@ -141,3 +141,44 @@ async def test_v4_tool_reads(pipeline):
                 assert not result.isError and required in result.structuredContent
                 assert not any(field in str(result) for field in (
                     "driver_id", "rider_id", "payment_id", "description", "latlon", "provenance"))
+
+
+@pytest.mark.anyio
+async def test_development_fares(pipeline):
+    import time
+    from app.agents.support import investigate
+    from app.models import LoginSession
+    from app.security.access import digest
+
+    engine, _ = pipeline
+    cookie = secrets.token_urlsafe(32)
+    with Session(engine) as db, db.begin():
+        db.add(LoginSession(token_hash=digest(cookie), account_id="OP-01", expires_at=int(time.time())+300))
+        refs = db.scalars(select(SourceEvent.reference).where(SourceEvent.source == "disputes")).all()
+
+    # Finish all predictions before opening the development answer file.
+    results = {ref: await investigate(engine, cookie, ref) for ref in refs}
+    labels = (V4 / "evaluation/development_disputes.jsonl").read_text().splitlines()
+    assert len(results) == len(labels) == 10
+    for label in map(json.loads, labels):
+        result = results[label["case_id"]]
+        assert result["recommendation"] == label["gt_decision"], label["scenario"]
+        assert result.get("amount") == (label["amount"] or ("0.00" if label["gt_decision"] == "no_refund" else None))
+        if "amount" in result:
+            assert result["currency"] == "USD" and result["evidence"][1].startswith("NYC-fare-v")
+        assert not any(k in json.dumps(result) for k in ('"lat"', '"lon"', 'payment_id', 'rider_id', 'driver_id'))
+
+
+def test_unverified_fare_policy(pipeline):
+    from app.services.fares import tariff
+
+    engine, _ = pipeline
+    with Session(engine) as db:
+        fare = db.scalar(select(SourceEvent.payload).where(SourceEvent.source == "fares"))
+        trip = db.get(SourceEvent, ("trips", fare["trip_id"])).payload
+        policy = db.get(SourceEvent, ("policies", fare["policy_id"])).payload
+        assert tariff(trip, fare, policy)["currency"] == "USD"
+        for change in ({"effective_to": trip["pickup_time"]}, {"city": "other"},
+                       {"version": 99}, {"clauses": ["changed"]}):
+            with pytest.raises(ValueError):
+                tariff(trip, fare, dict(policy, **change))

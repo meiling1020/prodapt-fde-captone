@@ -231,7 +231,7 @@ The Fraud Agent handles one GPS jump scenario. The operator stays in the workben
 
 ### Check the deviation and calculate a recommendation
 
-The ₹380 estimate and ₹640 charge come from PDF p. 1. The distances and refund calculation follow PRD §§6.1–6.2. This detailed investigation uses four-second samples. Routine prototype trips use downsampled traces with their own recorded intervals. Assume no authorised detour, valid payment evidence and a synthetic policy covering the verified excess.
+The ₹380 estimate and ₹640 charge come from PDF p. 1. The distances and refund calculation follow PRD §§6.1–6.2. This detailed investigation uses four-second samples. Routine prototype trips use downsampled traces with their own recorded intervals. Assume no authorised detour, valid payment evidence and a synthetic policy covering the verified excess. The [prototype tariff](DEVELOPER_GUIDE.md#analyse-the-sample-fare-dispute) rounds to the nearest 300 metres. The service derives ₹500 from 33 eligible units. The example shows internal evidence after GPS processing.
 
 **Sample input**
 
@@ -245,7 +245,7 @@ The ₹380 estimate and ₹640 charge come from PDF p. 1. The distances and refu
   "estimated_fare": "380.00",
   "final_fare": "640.00",
   "settled_fare": "640.00",
-  "correct_fare": "500.00",
+  "tariff": {"base_inr": 38, "rate_inr": 14, "unit_metres": 300, "billed_units": 43},
   "prior_corrections": "40.00",
   "remaining_refundable": "600.00",
   "policy": "DEMO-FARE-v1 §2"

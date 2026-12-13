@@ -1210,6 +1210,8 @@ dependencies = [
     { name = "fastapi" },
     { name = "mcp" },
     { name = "pillow" },
+    { name = "pyproj", version = "3.7.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "pyproj", version = "3.8.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "sqlalchemy" },
     { name = "uvicorn" },
 ]
@@ -1219,8 +1221,6 @@ dev = [
     { name = "httpx" },
     { name = "pyarrow" },
     { name = "pypdf" },
-    { name = "pyproj", version = "3.7.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "pyproj", version = "3.8.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "pyshp" },
     { name = "pytest" },
     { name = "reportlab" },
@@ -1232,6 +1232,7 @@ requires-dist = [
     { name = "fastapi", specifier = ">=0.115" },
     { name = "mcp", specifier = ">=1.12,<2" },
     { name = "pillow", specifier = ">=13.0.0" },
+    { name = "pyproj", specifier = ">=3.7.2" },
     { name = "sqlalchemy", specifier = ">=2.0,<3" },
     { name = "uvicorn", specifier = ">=0.30" },
 ]
@@ -1241,7 +1242,6 @@ dev = [
     { name = "httpx", specifier = ">=0.27,<1" },
     { name = "pyarrow", specifier = ">=26.0.1" },
     { name = "pypdf", specifier = ">=7.3.1" },
-    { name = "pyproj", specifier = ">=3.7.2" },
     { name = "pyshp", specifier = ">=3.1.14" },
     { name = "pytest", specifier = ">=8" },
     { name = "reportlab", specifier = ">=5.1.3" },
