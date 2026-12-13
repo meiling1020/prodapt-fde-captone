@@ -18,7 +18,7 @@ The first 50 shuffled October test trips have dispute examples and the next 100 
 
 ## Replay
 
-Use the [source layout and setup](../../../../README.md#five-month-nyc-sample-v2). Skip generation if v2 exists. Run from the capstone directory.
+Use the [source layout and setup](../../../DATA_GUIDE.md#five-month-nyc-sample-v2). Skip generation if v2 exists. Run from the capstone directory.
 
 ```sh
 PYTHONPATH=backend backend/.venv/bin/python scripts/generate_data.py --version v2

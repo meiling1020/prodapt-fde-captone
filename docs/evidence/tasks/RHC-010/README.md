@@ -31,7 +31,7 @@ The first pass published 98,752 ordinary records in batches. The 200 safety form
 
 ## Replay
 
-Use the [project setup](../../../../README.md#import-v4-development-data). The first command uses the configured database and is safe to repeat on the same inputs. The verification suites create temporary stores.
+Use the [project setup](../../../DATA_GUIDE.md#import-v4-development-data). The first command uses the configured database and is safe to repeat on the same inputs. The verification suites create temporary stores.
 
 ```sh
 PYTHONPATH=backend backend/.venv/bin/python -m scripts.ingest_data

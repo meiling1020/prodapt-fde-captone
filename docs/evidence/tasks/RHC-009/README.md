@@ -4,7 +4,7 @@
 
 ## Replay
 
-Run from the capstone directory after [backend setup](../../../../README.md#run-locally). The offline sync checked an existing environment. The first pytest command requires the [frozen local dataset](../../../../README.md#generate-the-local-dataset). The regression suite and smoke drill run without downloaded records.
+Run from the capstone directory after [backend setup](../../../DEVELOPER_GUIDE.md#run-locally). The offline sync checked an existing environment. The first pytest command requires the [frozen local dataset](../../../DATA_GUIDE.md#generate-the-local-dataset). The regression suite and smoke drill run without downloaded records.
 
 ```sh
 UV_CACHE_DIR=.runtime/uv-cache uv sync --project backend --locked --offline
@@ -30,6 +30,6 @@ All 19 privacy checks and four local dataset checks passed. All 109 regression t
 
 ## Boundaries and files
 
-[Text and metadata](../../../../backend/app/security/privacy.py) and [image handling](../../../../backend/app/security/images.py) are local helpers. [Support](../../../../backend/app/agents/support.py) uses the approved clause check. [Manifest](../../../../backend/pyproject.toml) and [lockfile](../../../../backend/uv.lock) move the existing Pillow version into runtime dependencies. [Privacy checks](../../../../tests/test_privacy.py) and [v1 checks](../../../../tests/verify_dataset.py) use synthetic records. See the [README](../../../../README.md#local-privacy-boundaries), [task checkpoint](../../../TASKS.md) and [evidence index](../../index.md).
+[Text and metadata](../../../../backend/app/security/privacy.py) and [image handling](../../../../backend/app/security/images.py) are local helpers. [Support](../../../../backend/app/agents/support.py) uses the approved clause check. [Manifest](../../../../backend/pyproject.toml) and [lockfile](../../../../backend/uv.lock) move the existing Pillow version into runtime dependencies. [Privacy checks](../../../../tests/test_privacy.py) and [v1 checks](../../../../tests/verify_dataset.py) use synthetic records. See the [README](../../../DEVELOPER_GUIDE.md#local-privacy-boundaries), [task checkpoint](../../../TASKS.md) and [evidence index](../../index.md).
 
 The caller must supply current authorisation, trusted layout hashes and a protected token key. Fixed masks support reviewed synthetic layouts only. Arbitrary image detection and open-ended prose sanitisation are untested. No raw evidence is attached. Hosted CI, OpenAI, local SLM, deployed MCP, vector storage and live telemetry were untested. RHC-013, RHC-015 and RHC-017 own downstream integration. RHC-028 must repeat the leakage checks on actual connected paths. EV-02 remains blocked on panel delivery.

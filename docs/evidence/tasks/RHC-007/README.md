@@ -4,7 +4,7 @@
 
 ## Replay
 
-From the capstone directory after [backend setup](../../../../README.md#run-locally), run the following commands.
+From the capstone directory after [backend setup](../../../DEVELOPER_GUIDE.md#run-locally), run the following commands.
 
 ```sh
 backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/test_contracts.py -q -W error --tb=short
@@ -34,6 +34,6 @@ Passing input SHA-256 was `09dfcd2d120ce6c08f890f9656ad3ea920f9bc326946bb1f7351b
 
 ## Scope and limitations
 
-[Contracts](../../../../backend/app/contracts.py) share the case type with [intake](../../../../backend/app/services/intake.py). [Agent permissions](../../../../backend/app/security/scopes.py) are pure checks exercised by [the tests](../../../../tests/test_contracts.py). Documentation changes cover the [project README](../../../../README.md#data-contracts-and-agent-permissions), [task checkpoint](../../../TASKS.md) and [EV-01 index](../../index.md).
+[Contracts](../../../../backend/app/contracts.py) share the case type with [intake](../../../../backend/app/services/intake.py). [Agent permissions](../../../../backend/app/security/scopes.py) are pure checks exercised by [the tests](../../../../tests/test_contracts.py). Documentation changes cover the [project README](../../../DEVELOPER_GUIDE.md#data-contracts-and-agent-permissions), [task checkpoint](../../../TASKS.md) and [EV-01 index](../../index.md).
 
 RHC-010 owns storage of pending assignments and ingestion reconciliation. RHC-013 owns MCP dispatch and fresh server bindings. RHC-026 owns denial logging. Approval checks here validate record shape only. No release gate or end-to-end privacy claim follows from these tests. Hosted CI, browser, OpenAI, local SLM, embeddings and external systems were untested in this backend increment. EV-02 remains blocked on the panel pack.

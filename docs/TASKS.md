@@ -42,6 +42,8 @@ For each ticket, update EV-01 with its requirement IDs, changed files, replay st
 
 **RHC-012 checkpoint · 13 December 2026.** About four minutes (0.07 h) including local verification. [The full ledger and incident agreed](evidence/tasks/RHC-012/README.md). All 15 focused checks, 150 regression tests and the local smoke drill passed. Remaining baseline effort is 29.5 hours plus two provisional panel hours. Daily capacity remains unconfirmed. At eight hours per day allow four more working days and retain the Day 4 review. Next is RHC-013 for read-only MCP tools.
 
+**RHC-013 checkpoint · 13 December 2026.** About five minutes (0.08 h) including dependency setup and verification. [All 13 focused checks and 159 regressions passed](evidence/tasks/RHC-013/README.md), including the v4 tool reads in the focused suite. The smoke drill passed. Remaining baseline effort is 28.5 hours plus two provisional panel hours. Capacity is unconfirmed. At eight hours per day reserve four working days and retain the Day 4 review. Next is RHC-014 for route and fare reconstruction.
+
 ## M0 · First protected case
 
 | Ticket | Block | Hours | After | PRD references | Objective and likely files | Acceptance test and evidence | Status |
@@ -123,7 +125,7 @@ RHC-010 closed the deterministic and import portions of A, C and G locally. See 
 
 | Ticket | Block | Hours | After | PRD references | Objective and likely files | Acceptance test and evidence | Status |
 | --- | --- | ---: | --- | --- | --- | --- | --- |
-| RHC-013 | C | 1 | 005, 009 | FR-15 FR-20 SEC-04 SEC-09 | Expose shared read-only MCP trip, route, fare, driver and payment tools with identity and version checks. `tools/server.py`, `tests/test_tools.py` | Deny stale versions, ungranted tools and unrelated resources. Confirm no tool can execute actions. | Todo |
+| RHC-013 | C | 1 | 005, 009 | FR-15 FR-20 SEC-04 SEC-09 | Expose shared read-only MCP trip, route, fare, driver and payment tools with identity and version checks. `tools/mcp_server.py`, `tests/test_tools.py` | Deny stale versions, ungranted tools and unrelated resources. Confirm no tool can execute actions. | [Done locally](evidence/tasks/RHC-013/README.md) |
 | RHC-014 | C | 1.5 | 010, 013 | FR-03 FR-04 BR-02 BR-03 BR-06 BR-07 | Use v4 evidence for findings D and E. Reconstruct ordered routes and fare components. Replace the fixture calculation with verified evidence. `services/routes.py`, `services/fares.py` | Test PRD distance and duration boundaries, 80% coverage, gaps over 60s, prior corrections, refund cap and no overlapping compensation. | Todo |
 | RHC-015 | C | 1.5 | 010, 013 | FR-07 BR-04 SEC-09 | Index permitted documents in ChromaDB and BM25. Fuse by RRF and verify citations. `services/search.py`, `tests/test_search.py` | Check city, date, category, access and policy ties. Deny safety reports even to Admins in similar cases. Abstain on unresolved policy. | Todo |
 | RHC-016 | C | 1 | 014, 015 | FR-16 FR-20 SEC-04 | Send Support’s typed GPS request to Fraud and return reliability to the same dispute. `agents/support.py`, `agents/fraud.py` | Trace a clean control with no handoff and an unexplained jump yielding needs_review. Reject stale or mismatched results. | Todo |

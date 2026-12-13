@@ -31,4 +31,4 @@ git diff --check
 
 Six v4 checks, 30 combined dataset checks and 117 regression tests passed. Suites overlap. The [small tests](../../../../tests/test_data.py) cover overwrite refusal, missing and ambiguous policies, return trips, missing points, pending payments, credits and caps. [Smoke](../../../../ci/smoke.py) passed. The [temporary drill](../../../../ci/verify_smoke.py) blocked the intentional failure with exit 1 and passed the corrected copy with exit 0. Corrected build input digest was `eac4cff236e78e2110f91c8cb867d6e05304c3a09748ba2ad8fbf58d1d919ef5`.
 
-See the [schema and generation instructions](../../../../README.md#evidence-linked-disputes-v4), [task findings](../../../TASKS.md) and [EV-01](../../index.md). RHC-010 imports development evidence. RHC-014 implements the live calculation. RHC-029 evaluates held-out predictions separately.
+See the [schema and generation instructions](../../../DATA_GUIDE.md#evidence-linked-disputes-v4), [task findings](../../../TASKS.md) and [EV-01](../../index.md). RHC-010 imports development evidence. RHC-014 implements the live calculation. RHC-029 evaluates held-out predictions separately.

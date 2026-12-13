@@ -4,7 +4,7 @@
 
 ## Replay from the capstone directory
 
-Follow the [local setup](../../../../README.md#run-locally) first. The tests provision isolated accounts automatically.
+Follow the [local setup](../../../DEVELOPER_GUIDE.md#run-locally) first. The tests provision isolated accounts automatically.
 
 ```sh
 backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests -q -W error --tb=short

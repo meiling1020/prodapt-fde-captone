@@ -4,7 +4,7 @@
 
 ## Replay
 
-Use the [project setup](../../../../README.md#run-locally) and [frontend prerequisites](../../../../README.md#frontend-checks). From `capstone/` run the following commands. The first install may need registry access. The verified repeat used the cached packages with `--offline`.
+Use the [project setup](../../../DEVELOPER_GUIDE.md#run-locally) and [frontend prerequisites](../../../DEVELOPER_GUIDE.md#frontend-checks). From `capstone/` run the following commands. The first install may need registry access. The verified repeat used the cached packages with `--offline`.
 
 ```sh
 backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests -q -W error --tb=short

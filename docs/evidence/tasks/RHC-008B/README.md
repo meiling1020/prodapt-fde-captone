@@ -10,7 +10,7 @@
 | July 2026 | 19,699,267 | 10,000 | 66 | 72 | 0.9081 |
 | October 2026 (test) | 21,371,528 | 10,000 | 65 | 72 | 0.9757 |
 
-The CSV counts both samples using the same monthly demand groups and [band definitions](../../../../README.md#stratified-nyc-sample-v3). For each row, compare the selected count with 10,000 times the eligible count divided by that month's eligible total. All 360 nonempty combinations were represented in v3 versus 327 in v2. Some combinations have just one trip. This improves coverage but leaves substantial uncertainty for rare groups. Geographic coverage is measured by demand band, not by individual zone.
+The CSV counts both samples using the same monthly demand groups and [band definitions](../../../DATA_GUIDE.md#stratified-nyc-sample-v3). For each row, compare the selected count with 10,000 times the eligible count divided by that month's eligible total. All 360 nonempty combinations were represented in v3 versus 327 in v2. Some combinations have just one trip. This improves coverage but leaves substantial uncertainty for rare groups. Geographic coverage is measured by demand band, not by individual zone.
 
 The [generator](../../../../scripts/generate_data.py) scans the required Parquet columns in batches and retains compact group codes. The second pass reads selected records by position without replacement. Eligibility requires in-month local pickup, usable pickup and drop-off zones, ordered timestamps, positive duration, finite nonnegative distance and finite positive base fare. Different monthly populations have equal sample sizes. Weight by eligible volume for pooled population estimates.
 
@@ -18,7 +18,7 @@ The sample has 40,000 development trips and 10,000 October 2026 test trips. The 
 
 ## Replay and verification
 
-Use the [local setup](../../../../README.md#run-locally) and the same five downloaded files as v2. Skip generation for an existing v3. The explicit checks require all three local datasets.
+Use the [local setup](../../../DEVELOPER_GUIDE.md#run-locally) and the same five downloaded files as v2. Skip generation for an existing v3. The explicit checks require all three local datasets.
 
 ```sh
 PYTHONPATH=backend backend/.venv/bin/python scripts/generate_data.py --version v3
@@ -34,4 +34,4 @@ Local smoke passed. The disposable failure returned 1 and restoration returned 0
 
 ## Consolidated verifier
 
-The [single verifier](../../../../tests/verify_dataset.py) now shares the record, link and temporal checks. The counts above describe the original run. On 12 December 2026 the [combined command](../../../../README.md#verify-frozen-datasets) passed 12 checks locally. The individual filters passed four v1 checks, three v2 checks and four v3 checks. The twelfth check compares versions and runs only in the full suite. All frozen output hashes matched. Local smoke passed, the intentional failure returned 1 and the corrected build returned 0.
+The [single verifier](../../../../tests/verify_dataset.py) now shares the record, link and temporal checks. The counts above describe the original run. On 12 December 2026 the [combined command](../../../DATA_GUIDE.md#verify-frozen-datasets) passed 12 checks locally. The individual filters passed four v1 checks, three v2 checks and four v3 checks. The twelfth check compares versions and runs only in the full suite. All frozen output hashes matched. Local smoke passed, the intentional failure returned 1 and the corrected build returned 0.

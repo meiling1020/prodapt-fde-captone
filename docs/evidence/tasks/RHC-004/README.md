@@ -4,7 +4,7 @@
 
 ## Replay
 
-Follow the [project setup](../../../../README.md#run-locally). From the capstone directory run the following checks.
+Follow the [project setup](../../../DEVELOPER_GUIDE.md#run-locally). From the capstone directory run the following checks.
 
 ```sh
 backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/test_intake.py::test_s1_offline_once_with_durable_deadline -q -W error --log-cli-level=INFO --log-cli-format='%(message)s'

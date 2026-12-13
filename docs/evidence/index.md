@@ -21,6 +21,7 @@ Use the [task list](../TASKS.md) and [PRD](../PRD.md) to trace each entry. Outco
 | RHC-011 | FR-02, BR-05 | Local incident groups, ranking, zone roll-up and late revisions | Passed locally | [Five development incidents](tasks/RHC-011/README.md) |
 | RHC-011A | FR-01, FR-02, FR-05, FR-13, EV-03 | Consolidation and direct JSONL loading | Passed locally | [Regression evidence](tasks/RHC-011A/README.md) |
 | RHC-012 | FR-02, BR-03, SEC-01 | Distinct settlements, corrections and affected rider aliases | Passed locally | [Payment reconciliation](tasks/RHC-012/README.md) |
+| RHC-013 | FR-15, FR-20, SEC-04, SEC-09 | Five scoped read-only tools, isolation, revocation and version checks | Passed locally | [MCP evidence](tasks/RHC-013/README.md) |
 | RHC-022 | FR-09, FR-12, FR-13, SEC-04 | Browser receipts, login, role navigation and protected fare recommendation | Passed locally | [React workflow](tasks/RHC-022/README.md) |
 | RHC-030 | EV-03 | Functional, security and AI promotion gates | Untested | Scheduled in [M6](../TASKS.md#m6--evaluation-and-release-gates) |
 | RHC-031 | EV-02 | Panel issue remediation and verification | Blocked | Awaiting panel pack under PRD Q-01 |

@@ -68,7 +68,12 @@ def digest(token: str) -> str:
 def current_account(request: Request, db: Session = Depends(get_db)) -> Account:
     """Resolve the cookie on every request so a revoked session stops working immediately."""
     token = request.cookies.get(COOKIE, "")
-    login = db.get(LoginSession, digest(token)) if token else None
+    return session_account(db, digest(token))
+
+
+def session_account(db: Session, token_hash: str) -> Account:
+    """HTTP and in-process tools both check expiry and revocation on every read."""
+    login = db.get(LoginSession, token_hash)
     if not login or login.expires_at <= time.time():
         raise HTTPException(401, "Authentication required")
     # Read roles and grants from the database. The cookie carries no permissions.

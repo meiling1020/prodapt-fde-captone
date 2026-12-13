@@ -118,3 +118,26 @@ def test_full_payment_ledger(pipeline):
         item, = full["affected"]
         assert db.get(RiderAlias, "R-301").alias == item["rider"]
         assert item["currency"] == "INR" and item["unresolved_cents"] == 38000
+
+
+@pytest.mark.anyio
+async def test_v4_tool_reads(pipeline):
+    import time
+    from app.models import LoginSession
+    from app.security.access import digest
+    from app.tools.mcp_server import connect
+
+    engine, _ = pipeline
+    cookie = secrets.token_urlsafe(32)
+    with Session(engine) as db, db.begin():
+        db.add(LoginSession(token_hash=digest(cookie), account_id="OP-01", expires_at=int(time.time())+300))
+        refs = db.scalars(select(SourceEvent.reference).where(SourceEvent.source == "disputes")).all()
+    assert len(refs) == 10
+    for ref in refs:
+        async with connect(engine, cookie, agent="support", task="fare_dispute", case_id=ref) as (mcp, args):
+            for name, required in (("trip_summary", "pickup_zone"), ("route_summary", "samples"),
+                                   ("fare_breakdown", "fixed_cents"), ("payment_status", "events")):
+                result = await mcp.call_tool(name, args)
+                assert not result.isError and required in result.structuredContent
+                assert not any(field in str(result) for field in (
+                    "driver_id", "rider_id", "payment_id", "description", "latlon", "provenance"))

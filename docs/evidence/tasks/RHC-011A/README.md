@@ -9,7 +9,7 @@
 
 ## Replay
 
-Run from the capstone directory with the [local setup](../../../../README.md#run-locally). Explicit verification needs the frozen datasets and local source files.
+Run from the capstone directory with the [local setup](../../../DEVELOPER_GUIDE.md#run-locally). Explicit verification needs the frozen datasets and local source files.
 
 ```sh
 backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/test_access.py tests/test_intake.py tests/test_dispute.py tests/test_ingest.py tests/verify_pipeline.py -q -W error --tb=short

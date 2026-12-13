@@ -4,7 +4,7 @@
 
 ## Reproduce
 
-Use the [local source layout](../../../../README.md#generate-the-local-dataset) and locked backend environment. Run from the capstone directory. The first output path must be unused. On an existing installation keep v1 intact, skip its generation and use an unused repeat path.
+Use the [local source layout](../../../DATA_GUIDE.md#generate-the-local-dataset) and locked backend environment. Run from the capstone directory. The first output path must be unused. On an existing installation keep v1 intact, skip its generation and use an unused repeat path.
 
 ```sh
 UV_CACHE_DIR=.runtime/uv-cache uv sync --project backend --locked --offline

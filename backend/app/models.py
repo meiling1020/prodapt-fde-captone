@@ -118,3 +118,25 @@ class IncidentRevision(Base):
     event: Mapped[str]
     alert_count: Mapped[int]
     ticket_count: Mapped[int]
+
+
+class DriverReview(Base):
+    """A separate assignment for compliance. Never expose the original driver ID."""
+    __tablename__ = "restricted_driver_reviews"
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    assigned_to: Mapped[str | None] = mapped_column(ForeignKey("accounts.id"))
+    driver_id: Mapped[str]
+    evidence_version: Mapped[str]
+    document_count: Mapped[int]
+
+
+class ToolAudit(Base):
+    """Record only server-known metadata, even for malformed or denied calls."""
+    __tablename__ = "tool_audit"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    occurred_at: Mapped[str]
+    actor_id: Mapped[str | None]
+    tool: Mapped[str]
+    allowed: Mapped[bool]
