@@ -55,6 +55,12 @@ def open_database(path: Path | None = None):
         # Write-ahead logging lets readers keep working while a write is in progress.
         connection.exec_driver_sql("PRAGMA journal_mode=WAL")
         Base.metadata.create_all(connection)
+        queue_columns = connection.exec_driver_sql("PRAGMA table_info(safety_queue)").all()
+        if not any(column.name == "follow_up_case_id" for column in queue_columns):
+            # Old queue rows keep their timestamps and initially have no follow-up link.
+            connection.exec_driver_sql(
+                "ALTER TABLE safety_queue ADD COLUMN follow_up_case_id VARCHAR REFERENCES cases(id)"
+            )
         # Revoke every open session in the same transaction as the access change.
         connection.exec_driver_sql("""
             CREATE TRIGGER IF NOT EXISTS revoke_on_account_change

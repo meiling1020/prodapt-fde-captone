@@ -7,6 +7,10 @@ type QueueItem = {
   severity: Severity | null
   queue_received_at: string
   queue_deadline: string | null
+  review_target: string | null
+  follow_up_case_id: string | null
+  advisory: "flagged" | "unavailable" | null
+  assigned_to_me: boolean
   human_acknowledged_at: string | null
   needs_trip_follow_up: boolean
   policy: string
@@ -22,6 +26,26 @@ type Filter = "All" | typeof severities[number]
 
 function received(value: string | null, fallback: string) {
   return value ? <time dateTime={value}>{utc.format(new Date(value))}</time> : fallback
+}
+
+function SafetyGuidance({ caseId }: { caseId: string }) {
+  const [state, setState] = useState<"idle" | "loading" | "available" | "unavailable">("idle")
+  async function check() {
+    setState("loading")
+    try {
+      await api("/safety/" + encodeURIComponent(caseId) + "/guidance")
+      setState("available")
+    } catch {
+      setState("unavailable")
+    }
+  }
+  return <>
+    <button className="outline" onClick={check} disabled={state === "loading"}>
+      {state === "loading" ? "Checking guidance…" : "Verify Safety Agent guidance"}
+    </button>
+    {state === "available" && <p role="status">Safety Agent guidance checked for this case.</p>}
+    {state === "unavailable" && <p role="status">Safety Agent guidance unavailable. Use the local checklist.</p>}
+  </>
 }
 
 function QueueView() {
@@ -74,11 +98,16 @@ function QueueView() {
       <dl className="facts">
         <dt>Queue receipt</dt><dd>{received(current.queue_received_at, "Unavailable")}</dd>
         <dt>Routing deadline</dt><dd>{received(current.queue_deadline, "Unavailable")}</dd>
+        {current.review_target && <><dt>Human review target</dt><dd>{received(current.review_target, "Unavailable")}</dd></>}
+        {current.follow_up_case_id && <><dt>Linked safety case</dt><dd>{current.follow_up_case_id}</dd></>}
         <dt>Human acknowledgement</dt><dd>{received(current.human_acknowledged_at, "Pending")}</dd>
         <dt>Policy</dt><dd>{current.policy}</dd>
       </dl>
+      {current.advisory === "flagged" && <p><strong>Advisory flag · human review requested</strong></p>}
+      {current.advisory === "unavailable" && <p>Advisory screening unavailable. Follow the local checklist.</p>}
       <h3>Next 15 minutes</h3>
       <ol>{current.next_15_minutes.map(action => <li key={action}>{action}</li>)}</ol>
+      {current.assigned_to_me && <SafetyGuidance key={current.case_id} caseId={current.case_id} />}
     </section>}
   </div>
 }

@@ -81,7 +81,7 @@ class AuditEvent(Base):
 
 
 class SafetyQueueItem(Base):
-    """One durable queue entry per case. Only S1 has a deadline in this increment."""
+    """One durable queue entry per case, with the original routing deadline."""
     __tablename__ = "safety_queue"
 
     case_id: Mapped[str] = mapped_column(ForeignKey("cases.id"), primary_key=True)
@@ -92,6 +92,18 @@ class SafetyQueueItem(Base):
     queue_deadline: Mapped[str | None]
     # Opening the queue does not mean a person has acknowledged the case.
     human_acknowledged_at: Mapped[str | None]
+    follow_up_case_id: Mapped[str | None] = mapped_column(ForeignKey("cases.id"))
+
+
+class SafetyAdvisory(Base):
+    """One protected screening result per case. Store no provider payload."""
+    __tablename__ = "safety_advisories"
+
+    case_id: Mapped[str] = mapped_column(ForeignKey("cases.id"), primary_key=True)
+    evidence_version: Mapped[str]
+    mode: Mapped[str]
+    status: Mapped[str]
+    screened_at: Mapped[str]
 
 
 class SourceEvent(Base):

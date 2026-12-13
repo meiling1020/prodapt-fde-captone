@@ -326,7 +326,7 @@ async def test_delayed_commit_alert_keeps_urgent_case(access, monkeypatch, caplo
 @pytest.mark.parametrize("description,severity", [
     ("The driver is refusing to let me out right now.", "S1"),
     ("The driver keeps driving even though I have repeatedly asked him to stop.", None),
-    ("I was trapped earlier but I am safe now.", None),
+    ("I was trapped earlier but I am safe now.", "S2"),
     ("I was trapped earlier but I am safe now. I cannot exit right now.", "S1"),
 ])
 async def test_mislabelled_regressions(access, description, severity, sign_in, request_headers):

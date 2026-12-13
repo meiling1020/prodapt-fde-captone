@@ -1,6 +1,7 @@
 """Local ride-hailing copilot API."""
 
-from contextlib import asynccontextmanager
+import asyncio
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 from time import monotonic
 
@@ -8,6 +9,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
+from .agents.safety import worker as safety_worker
 from .database import open_database
 from .services.ingest import drain
 from .routers import auth, cases, events, incidents, reports, safety
@@ -19,11 +21,17 @@ def create_app(database_path: Path | None = None) -> FastAPI:
     async def lifespan(app: FastAPI):
         """Open the database at startup and release its connections at shutdown."""
         app.state.engine = open_database(database_path)
+        screening = None
         try:
             # Resume committed evidence after an interrupted local import.
             drain(app.state.engine)
+            screening = asyncio.create_task(safety_worker(app.state.engine))
             yield
         finally:
+            if screening is not None:
+                screening.cancel()
+                with suppress(asyncio.CancelledError):
+                    await screening
             app.state.engine.dispose()
 
     api = FastAPI(title="Ride-hailing copilot", lifespan=lifespan)

@@ -33,7 +33,7 @@ By default, fare analysis shows up to two relevant policy clauses. [Tune search 
 
 **Explore Support.** The sidebar shows the screens available to the signed-in account. The workbench shows pickup and drop-off zones and answers scoped fare questions such as “Why was the fare higher?”. The incident board shows published incident windows in local city time. [Load evidence and try the Support views](docs/DEVELOPER_GUIDE.md#try-the-support-views).
 
-**Review Safety.** Sign in as **ADM-01** to open the restricted, read-only Safety queue. It shows queue receipt, routing deadline, acknowledgement status and the review checklist. [Try the Safety queue](docs/DEVELOPER_GUIDE.md#try-the-admin-safety-view).
+**Review Safety.** Sign in as **ADM-01** to open the restricted, read-only Safety queue. It shows S1–S4, routing and review times, acknowledgement status and the local checklist. S1 routing works independently of optional advisory screening and MCP guidance. [Try the Safety queue](docs/DEVELOPER_GUIDE.md#try-the-admin-safety-view).
 
 ## Design diagrams
 

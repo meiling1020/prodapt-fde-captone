@@ -13,11 +13,12 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from . import safety
 from ..services.fares import balance, tariff
 from ..services.ingest import evidence
 from ..services.routes import reconstruct
 from ..services.search import fare_source, policy_search
-from ..models import Case, DriverReview, ReportOriginal, RiderAlias, SourceEvent, ToolAudit
+from ..models import Case, DriverReview, ReportOriginal, RiderAlias, Role, SafetyQueueItem, SourceEvent, ToolAudit
 from ..security.access import digest, permissions, session_account
 from ..security.scopes import TASKS, ToolRead, ToolScope, permits_read
 
@@ -28,6 +29,9 @@ TOOLS = {
     "route_summary": "Read distance, duration and GPS quality without coordinates.",
     "fare_breakdown": "Read the fare estimate and billed components.",
     "payment_status": "Read payment states and amounts without payment identifiers.",
+    "classify_safety_report": "Re-evaluate deterministic severity and routing deadline.",
+    "get_safety_policy": "Read the applicable local safety policy and review steps.",
+    "get_safety_case_status": "Read queue receipt, routing deadline and human acknowledgement.",
     "driver_profile": "Read the assigned compliance profile's document count.",
 }
 DENIED = "Tool read unavailable"
@@ -49,6 +53,15 @@ def binding(db, account, agent, task, case_id):
                          driver_id=review.driver_id, evidence_version=version)
 
     case = db.get(Case, case_id)
+    if task == "safety_review":
+        if (account.role != Role.ADMIN or not case or case.access_label != "safety"
+                or case.assigned_to != account.id):
+            raise PermissionError
+        queued, original = db.get(SafetyQueueItem, case_id), db.get(ReportOriginal, case_id)
+        if not queued or not original:
+            raise PermissionError
+        return ToolScope(case_id=case_id, task=task, assigned_to=account.id, workspace="safety",
+                         evidence_version=safety.evidence_version(queued, original))
     if (task not in ("fare_dispute", "gps_investigation") or not case
             or case.assigned_to != account.id or case.access_label != "support"
             or case.category != "fare_dispute"):
@@ -85,6 +98,8 @@ def project(db, scope, name, routes):
     route = routes.get(key)
     if name == "policy_search":
         return policy_search(db, scope, route)
+    if scope.task == "safety_review":
+        return safety.projection(db, scope.case_id, name)
     if name == "driver_profile":
         return {"document_count": db.get(DriverReview, scope.case_id).document_count}
     trip = db.get(SourceEvent, ("trips", scope.trip_id)).payload

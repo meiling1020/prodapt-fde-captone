@@ -38,6 +38,17 @@ class FareFacts(BaseModel):
     route_deviation: bool
 
 
+class SafetyFacts(BaseModel):
+    # Vocabulary is fixed. The original wording, identity and location never enter it.
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+    category: Literal["safety", "ordinary"]
+    access_obstacle: bool
+    movement_control: bool
+    explicit_risk_word: bool
+    ongoing: bool | None
+    injury: bool | None
+
+
 @dataclass(frozen=True)
 class Guidance:
     mode: Literal["openai", "local_slm", "rules_only"] = "rules_only"
@@ -83,6 +94,14 @@ class Generator:
     async def fare(self, facts: FareFacts, deadline: float) -> Guidance:
         if type(facts) is not FareFacts:
             return Guidance()
+        return await self._generate(facts, deadline)
+
+    async def safety(self, facts: SafetyFacts, deadline: float) -> Guidance:
+        if type(facts) is not SafetyFacts:
+            return Guidance()
+        return await self._generate(facts, deadline)
+
+    async def _generate(self, facts: FareFacts | SafetyFacts, deadline: float) -> Guidance:
         deadline = min(deadline, monotonic() + self.config.generation_timeout_seconds)
         config = self.config
         for mode, model, url in (
@@ -107,7 +126,7 @@ class Generator:
                 LOG.info("generation provider=%s model=%s outcome=unavailable latency_ms=%d",
                          mode, model, (monotonic() - started) * 1000)
                 continue
-            except (RejectedOutput, ValueError, TypeError, KeyError, IndexError):
+            except (RejectedOutput, ValueError, TypeError, KeyError, IndexError, AttributeError):
                 LOG.info("generation provider=%s model=%s outcome=rejected latency_ms=%d",
                          mode, model, (monotonic() - started) * 1000)
                 break
@@ -117,12 +136,19 @@ class Generator:
         return Guidance()
 
     async def request(self, mode, model, url, facts):
-        choices = NOTES[facts.recommendation]
+        screening = isinstance(facts, SafetyFacts)
+        field = "decision" if screening else "note"
+        choices = ({"review": "Request human safety review", "clear": "No additional flag"}
+                   if screening else NOTES[facts.recommendation])
+        instruction = ("Review only the supplied protected indicators. An access obstacle or movement control "
+                       "can raise a concern even with no explicit risk word. Choose review for possible danger. "
+                       "Clear only means no additional flag. " if screening else
+                       "Choose one approved note for the verified fare result. ")
         payload = {
             "model": model,
             "messages": [
-                {"role": "system", "content": 'Choose one approved note for the verified fare result. '
-                 'Return only a JSON object with one key, "note", and its option ID.'},
+                {"role": "system", "content": instruction
+                 + f'Return only a JSON object with one key, "{field}", and its option ID.'},
                 {"role": "user", "content": json.dumps({"facts": facts.model_dump(), "options": choices})},
             ],
             "response_format": {"type": "json_object"},
@@ -152,12 +178,13 @@ class Generator:
         if choice.get("finish_reason") != "stop" or message.get("refusal") or message.get("tool_calls"):
             raise RejectedOutput()
         note = json.loads(message["content"])
-        if not isinstance(note, dict) or set(note) != {"note"} or note["note"] not in choices:
+        if not isinstance(note, dict) or set(note) != {field} or note[field] not in choices:
             raise RejectedOutput()
         usage = reply.get("usage") or {}
         tokens = usage.get("total_tokens") if isinstance(usage, dict) else None
         # Render reviewed text only. Never return or log the provider's response body.
-        return choices[note["note"]], tokens if type(tokens) is int and tokens >= 0 else "unmeasured"
+        answer = note[field] if screening else choices[note[field]]
+        return answer, tokens if type(tokens) is int and tokens >= 0 else "unmeasured"
 
 
 generator = Generator(settings)

@@ -12,10 +12,10 @@ from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.orm import Session
 
 from ..contracts import CaseType
-from ..models import Account, AuditEvent, Case, ReportOriginal, Role
+from ..models import Account, AuditEvent, Case, ReportOriginal, Role, SafetyAdvisory
 from ..security.access import permissions
 from ..security.privacy import rider_alias
-from .triage import assess, enqueue
+from .triage import REASON_SEVERITY, assess, enqueue
 
 
 class SafetyIndicators(BaseModel):
@@ -32,6 +32,7 @@ class RiderReport(BaseModel):
     rider_id: str = Field(pattern=r"^R-[A-Za-z0-9_-]{1,48}$")
     trip_id: str | None = Field(default=None, pattern=r"^T-[A-Za-z0-9_-]{1,48}$")
     type: CaseType
+    follow_up_case_id: str | None = Field(default=None, pattern=r"^C-[A-Za-z0-9_-]{1,48}$")
     description: str = Field(min_length=1, max_length=2000, repr=False)
     reported_at: AwareDatetime
     safety_indicators: SafetyIndicators = Field(default_factory=SafetyIndicators)
@@ -65,6 +66,15 @@ def record_report(
     """Stage a report in the caller's transaction. The caller commits before replying."""
     validated_at = validated_at or datetime.now(timezone.utc)
     reason = assess(report)
+    alias = rider_alias(db, report.rider_id)
+    linked_safety_case = None
+    if reason == "safety_follow_up":
+        # A public reference never proves ownership or exposes the prior case.
+        linked_safety_case = db.scalar(select(Case.id).join(ReportOriginal)
+            .where(Case.id == report.follow_up_case_id, Case.access_label == "safety",
+                   ReportOriginal.rider_alias == alias))
+        if not linked_safety_case:
+            reason = "needs_review"
     restricted = reason is not None
     label = "safety" if restricted else "support"
     category = "safety" if restricted else report.type
@@ -88,13 +98,20 @@ def record_report(
     case = db.get(Case, case_id)
     original = db.get(ReportOriginal, case_id)
     fields = dict(
-        rider_alias=rider_alias(db, report.rider_id), submitted_type=report.type,
+        rider_alias=alias, submitted_type=report.type,
         description=report.description, trip_id=report.trip_id,
         reported_at=report.reported_at.astimezone(timezone.utc).isoformat(),
         indicators=report.safety_indicators.model_dump(),
     )
+    if report.follow_up_case_id:
+        fields["indicators"]["follow_up_case_id"] = report.follow_up_case_id
     if original and any(getattr(original, key) != value for key, value in fields.items()):
         raise ReplayConflict
+    message = "We received your fare complaint." if category == "fare_dispute" else "We received your report."
+    if original and case.access_label == "safety" and not restricted:
+        advisory = db.get(SafetyAdvisory, case_id)
+        if advisory and advisory.status == "flagged":
+            return case_id, message, None
     # A replay must not change a pending or subsequently claimed assignment.
     if (case.category, case.access_label) != (category, label) or (
         not restricted and case.assigned_to != owner_id
@@ -109,6 +126,11 @@ def record_report(
         db.add(ReportOriginal(case_id=case_id, needs_trip_follow_up=report.trip_id is None, **fields))
         db.add(AuditEvent(case_id=case_id, event="report_received",
                           occurred_at=validated_at.isoformat()))
+        if REASON_SEVERITY.get(reason) != "S1":
+            # Only the separate worker can turn this marker into a model request.
+            db.execute(insert(SafetyAdvisory).values(
+                case_id=case_id, evidence_version="", mode="rules_only", status="pending", screened_at=""
+            ).on_conflict_do_nothing(index_elements=["case_id"]))
     elif restricted:
         # An older demo database may have a report but no queue yet.
         # Preserve the original intake time so replay cannot hide a late escalation.
@@ -118,6 +140,5 @@ def record_report(
         if first_seen:
             validated_at = datetime.fromisoformat(first_seen)
 
-    deadline = enqueue(db, case_id, reason, validated_at) if reason else None
-    message = "We received your fare complaint." if category == "fare_dispute" else "We received your report."
+    deadline = enqueue(db, case_id, reason, validated_at, follow_up_case_id=linked_safety_case) if reason else None
     return case_id, message, deadline

@@ -15,6 +15,7 @@ function CustomFields() {
       <option value="payment">Payment</option><option value="lost_item">Lost item</option>
       <option value="safety">Safety</option>
     </select></label>
+    <label>Prior safety case (optional)<input name="follow_up_case_id" placeholder="C-123" /></label>
     <label>Description<textarea name="description" required maxLength={2000} rows={3} /></label>
     {Object.entries({ immediate_danger: "Immediate danger?", ongoing: "Still happening?", injury: "Any injuries?" })
       .map(([name, text]) => <label key={name} className="indicator">{text}

@@ -56,7 +56,8 @@ def test_v4_import_and_replay(pipeline):
     assert totals == imported + seeded
     assert imported == dict(zones=265, trips=40003, safety=200, policies=20, traces=2000,
                           points=35838, alerts=600, tickets=20000, payments=16, fares=10, disputes=10)
-    assert queue == {None: 150, "S1": 50}
+    # Frozen follow-ups lack a verified prior case link, so they stay in restricted review.
+    assert queue == {None: 50, "S1": 50, "S2": 50, "S3": 50}
     assert first["published"] == sum(imported.values()) - 210
     for source, result in first["sources"].items():
         assert result["rejected"] == 0

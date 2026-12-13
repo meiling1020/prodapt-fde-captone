@@ -1,0 +1,42 @@
+"""Protected read-only projections used by the Safety Agent's MCP tools."""
+
+import hashlib
+import json
+from datetime import datetime
+
+from ..models import Case, ReportOriginal, SafetyQueueItem
+from ..services.intake import SafetyIndicators
+from ..services.triage import POLICY, REASON_SEVERITY, assess_signals, deadline_for, policy_steps
+
+
+def evidence_version(item, original):
+    # The digest binds the current report and queue state without exposing either.
+    values = [original.description, original.indicators, original.submitted_type,
+              original.needs_trip_follow_up, item.severity, item.reason, item.follow_up_case_id,
+              item.validated_at, item.queue_deadline, item.queue_received_at, item.human_acknowledged_at]
+    return hashlib.sha256(json.dumps(values, sort_keys=True).encode()).hexdigest()
+
+
+def projection(db, case_id, tool):
+    case = db.get(Case, case_id)
+    item, original = db.get(SafetyQueueItem, case_id), db.get(ReportOriginal, case_id)
+    if not item or not original:
+        raise PermissionError
+    if tool == "classify_safety_report":
+        indicators = SafetyIndicators.model_validate({
+            key: value for key, value in original.indicators.items() if key in SafetyIndicators.model_fields
+        })
+        reason = assess_signals(original.submitted_type, original.description, indicators,
+                                "follow_up_case_id" in original.indicators)
+        if reason == "safety_follow_up" and not item.follow_up_case_id:
+            reason = "needs_review"
+        deadline = deadline_for(datetime.fromisoformat(item.validated_at), REASON_SEVERITY.get(reason))
+        return {"severity": REASON_SEVERITY.get(reason), "reason": reason or "needs_review",
+                "queue_deadline": deadline.isoformat() if deadline else None}
+    if tool == "get_safety_policy":
+        return {"policy": POLICY, "version": "v1",
+                "next_15_minutes": policy_steps(item.severity, original.needs_trip_follow_up, bool(case.assigned_to))}
+    if tool == "get_safety_case_status":
+        return {"severity": item.severity, "queue_received_at": item.queue_received_at,
+                "queue_deadline": item.queue_deadline, "human_acknowledged_at": item.human_acknowledged_at}
+    raise PermissionError

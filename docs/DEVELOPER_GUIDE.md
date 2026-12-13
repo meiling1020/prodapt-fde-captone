@@ -135,11 +135,19 @@ Ordinary cases go to OP-01. A safety category, positive indicator or recognised 
 2. Sign in as ADM-01 and call `GET /safety`. Find one C-202 entry with S1 severity, a missing-trip flag and a deadline 60 seconds after server validation. The checklist is local. Opening the queue leaves `human_acknowledged_at` empty.
 3. Sign in as OP-01. The queue returns 403 and `GET /cases/C-202` returns 404. Only active Admins with the safety-team grant see unassigned queue entries. Once assigned, only the assigned Safety Admin sees the entry.
 
-The demo treats an immediate-danger answer, recognised urgent language such as being unable to exit, or an ongoing incident with injury as S1. These are provisional rules. Other safety concerns stay restricted for prompt review with severity unset until RHC-018. Ordinary complaints receive no severity.
+The demo treats an immediate-danger answer, recognised urgent language such as being unable to exit, or an ongoing incident with injury as S1. These are provisional rules. Explicit past and resolved serious incidents can be S2. Concerning driving on a completed trip can be S3. A follow-up with no new risk requires a verified prior safety case for S4. Ambiguous safety concerns stay restricted for prompt review with severity unset.
 
 The backend writes the case, restricted report, queue entry and audit events together without contacting a model, MCP or search. `queue_received_at` records the queue write inside the transaction. The application logs elapsed time through commit at INFO and missed deadlines or write failures at ERROR. These are local logs, with no external paging. A database from RHC-003 gains the queue table on startup. Replay C-202 to enqueue an older example using its original receipt time. Existing reports are not bulk migrated.
 
 SQLite stores the original text, submitted category, missing-trip follow-up flag, trip reference, report time and indicators separately from the case summary. A random Rider alias links to a separate reference table. The audit stores the case ID, event and server time. These are application-level controls. Anyone with direct access to the database file can read the originals.
+
+## Review safety advisory detection
+
+The backend records durable S1 receipt without starting model screening. Other newly recorded Rider report cases, including ordinary support cases, can be screened after intake commits. The local worker picks up pending checks from SQLite. The model receives a fixed set of permitted indicators, such as an access-obstacle flag and whether an event is ongoing. Case IDs, raw text, rider identities and precise locations stay out of provider requests.
+
+The worker uses the [optional model configuration](#optional-model-assistance). Its only decisions are request human review and no additional flag. A flag restricts a Support case and can add it to the human review queue. It preserves the original validation time and any existing severity, queue deadline or acknowledgement. A missing, invalid or failed result leaves the first route in place. Regular ticket events that do not create a report case still use deterministic ingestion checks. Those records are outside the advisory worker's scope.
+
+To exercise the local policy, submit the C-202 sample or a synthetic custom report as Support. Sign in as ADM-01 to open the [Safety queue](#try-the-admin-safety-view), filter by severity and inspect routing and human review times separately. For S4, the custom report needs a prior safety case reference belonging to the same rider and a follow-up without new risk indicators. Missing or unverified links go to restricted manual review. Use **Verify Safety Agent guidance** on an assigned item to run the read-only MCP calls. The queue and its local checklist stay readable during MCP failures. See the [verification evidence](evidence/tasks/RHC-018/README.md).
 
 ## Analyse the sample fare dispute
 
@@ -257,7 +265,7 @@ Run the small MCP suite without downloads after installing the locked dependenci
 backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/test_tools.py -q -W error --tb=short
 ```
 
-The [pipeline suite](../tests/verify_pipeline.py) also checks all ten v4 development disputes. Support checks the route first. C-101 continues through all five tools. The jump case goes straight to Fraud. Safety Agent guidance and licence OCR remain scheduled separately. Direct safety escalation continues without MCP. See [RHC-013 evidence](evidence/tasks/RHC-013/README.md).
+The [pipeline suite](../tests/verify_pipeline.py) also checks all ten v4 development disputes. Support checks the route first. C-101 continues through all five tools. The jump case goes straight to Fraud. Safety Agent guidance uses the separate protected review path. Licence OCR remains scheduled separately. Direct safety escalation continues without MCP. See [RHC-013 evidence](evidence/tasks/RHC-013/README.md).
 
 ## Investigate a GPS jump
 
@@ -310,7 +318,7 @@ See [RHC-023 verification](evidence/tasks/RHC-023/README.md) for the isolated br
 
 1. Submit the simulated Safety concern through Rider report. Sign in as **ADM-01** to open **Safety queue**.
 2. Open **C-202**. The queue displays the severity, receipt time, routing deadline, current human acknowledgement and checklist. Timestamps are labelled UTC.
-3. Use the severity filters or refresh the queue. Viewing and refreshing the report leave the acknowledgement unchanged. The view supports only the protected read. It has no buttons for acknowledgement, licence reveal, approval or suspension.
+3. Use the severity filters or refresh the queue. Viewing and refreshing the report leave the acknowledgement unchanged. The view supports only the protected read. It has no buttons for acknowledgement, licence reveal, approval or suspension. An assigned reviewer can separately verify Safety Agent guidance with the read-only MCP tools.
 
 Other roles do not see the link unless they meet the backend’s Admin and Safety team requirements. [Safety design reference](UI_DESIGN_REFERENCE.md#safety-queue--safety-team-grant)
 
