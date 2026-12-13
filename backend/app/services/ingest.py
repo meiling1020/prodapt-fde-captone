@@ -7,7 +7,7 @@ from collections import Counter
 from datetime import datetime, timezone
 from typing import Literal
 
-from pydantic import Field, StrictInt
+from pydantic import Field, StrictBool, StrictInt
 from sqlalchemy import insert, select
 from sqlalchemy.orm import Session
 
@@ -90,6 +90,7 @@ class Policy(Contract):
     effective_from: Timestamp
     effective_to: Timestamp
     clauses: list[Text] = Field(min_length=1)
+    overrides_global: StrictBool = False
 
 
 class Fare(Contract):

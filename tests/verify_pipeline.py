@@ -144,9 +144,11 @@ async def test_v4_tool_reads(pipeline):
 
 
 @pytest.mark.anyio
-async def test_development_fares(pipeline):
+@pytest.mark.parametrize("offline", [False, True], ids=["configured", "no-model"])
+async def test_development_fares(pipeline, offline, monkeypatch, tmp_path):
     import time
     from app.agents.support import investigate
+    from app.services import search
     from app.models import LoginSession
     from app.security.access import digest
 
@@ -156,6 +158,8 @@ async def test_development_fares(pipeline):
         db.add(LoginSession(token_hash=digest(cookie), account_id="OP-01", expires_at=int(time.time())+300))
         refs = db.scalars(select(SourceEvent.reference).where(SourceEvent.source == "disputes")).all()
 
+    if offline:
+        monkeypatch.setattr(search, "MODEL", tmp_path / "absent")
     # Finish all predictions before opening the development answer file.
     results = {ref: await investigate(engine, cookie, ref) for ref in refs}
     labels = (V4 / "evaluation/development_disputes.jsonl").read_text().splitlines()
@@ -165,6 +169,9 @@ async def test_development_fares(pipeline):
         assert result["recommendation"] == label["gt_decision"], label["scenario"]
         assert result.get("amount") == (label["amount"] or ("0.00" if label["gt_decision"] == "no_refund" else None))
         if "amount" in result:
+            if offline:
+                assert result["retrieval_mode"] == "bm25_only"
+            assert len(result["policy_clauses"]) == 5
             assert result["currency"] == "USD" and result["evidence"][1].startswith("NYC-fare-v")
         assert not any(k in json.dumps(result) for k in ('"lat"', '"lon"', 'payment_id', 'rider_id', 'driver_id'))
 
@@ -182,3 +189,19 @@ def test_unverified_fare_policy(pipeline):
                        {"version": 99}, {"clauses": ["changed"]}):
             with pytest.raises(ValueError):
                 tariff(trip, fare, dict(policy, **change))
+
+
+def test_scoped_related_evidence(pipeline):
+    from datetime import datetime, timezone
+    from app.services.search import similar
+
+    engine, _ = pipeline
+    start = datetime(2025, 1, 1, tzinfo=timezone.utc)
+    end = datetime(2027, 1, 1, tzinfo=timezone.utc)
+    with Session(engine) as db:
+        allowed = set(db.scalars(select(SourceEvent.reference).where(SourceEvent.source == "disputes")))
+        allowed.update(i.incident_id for i in correlate(db, record=False))
+    hits = similar(engine, "OP-01", "NYC", "fare", start, end)
+    assert hits and set(hits) <= allowed
+    assert not similar(engine, "OP-01", "Bengaluru", "fare", start, end)
+    assert not similar(engine, "ADM-01", "NYC", "safety", start, end)

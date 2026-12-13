@@ -9,7 +9,7 @@ Run commands from the project root unless a section specifies another directory.
 | Start the app | [Backend](#run-locally) · [Accounts and HTTPS](#try-the-protected-case) · [React and certificates](#run-the-react-console) |
 | Try the workflows | [Rider reports](#simulate-a-rider-report) · [Safety](#try-immediate-safety-escalation) · [Fare disputes](#analyse-the-sample-fare-dispute) |
 | Investigate incidents | [Rank likely causes](#rank-incident-causes-locally) · [Check affected riders](#check-affected-riders) |
-| Review access | [Contracts](#data-contracts-and-agent-permissions) · [MCP tools](#shared-read-only-mcp-tools) · [Privacy](#local-privacy-boundaries) |
+| Review access | [Contracts](#data-contracts-and-agent-permissions) · [MCP tools](#shared-read-only-mcp-tools) · [Policy search](#hybrid-policy-search) · [Privacy](#local-privacy-boundaries) |
 | Run checks | [Frontend](#frontend-checks) · [Backend](#test-offline) · [CI smoke](#ci-smoke-check) |
 
 ## Run locally
@@ -177,13 +177,31 @@ After [importing v4 development data](DATA_GUIDE.md), use the same analysis requ
 3. Round to the nearest 100 m and apply the fixed fee and rate. The billed meter must match the trip total and a single settled payment. Multiple distinct settlements or unmatched credits require review.
 4. Subtract prior corrections once and cap the proposal at remaining refundable funds. See [RHC-014 results](evidence/tasks/RHC-014/README.md).
 
+## Hybrid policy search
+
+After installing the backend dependencies, run this optional command once from the project root with internet access.
+
+```sh
+PYTHONPATH=backend backend/.venv/bin/python -m app.services.search
+```
+
+Chroma checks the MiniLM archive and extracts it into `.runtime/minilm/`. Expect 384 dimensions. The app reuses these local weights and stores embeddings alongside SQLite in a separate `.chroma/` directory. Keep both out of Git. No hosted API key is needed.
+
+Run [C-101](#analyse-the-sample-fare-dispute) and inspect the analysis response. With local weights and a working index, expect `retrieval_mode` to be `hybrid`. A missing model, vector error or five-second timeout yields `bm25_only`. The same access and citation checks apply in both modes.
+
+1. The Support Agent calls `policy_search` with the case ID and evidence version. The server derives the trip, city, category and event time. C-101 uses its own synthetic clause. Imported fares use the reviewed NYC clauses in force at pickup. Missing, ambiguous or unverified coverage requires manual review.
+2. BM25 ranks keyword matches. ChromaDB ranks semantic matches using local MiniLM embeddings. Both use a fixed fare query and permitted clauses. Reciprocal Rank Fusion adds `1 / (60 + rank)` per branch, with up to 20 candidates each and five final clauses. Stable IDs break ties.
+3. The server rechecks the session, assignment and current policy before returning citations. The meter and policy must agree. Ranking never determines the refund amount.
+
+[Search evidence](evidence/tasks/RHC-015/README.md) includes the offline fallback and safety exclusions. Related case and incident lookup is an internal service. It uses assigned fare case categories and incident counts, with no raw reports or chat in embeddings.
+
 ## Shared read-only MCP tools
 
 After [backend setup](#run-locally), the backend can open an in-process [MCP session](../backend/app/tools/mcp_server.py) using the locked Python SDK. No additional listener or API key is required. The backend binds one signed-in session, task, specialist and assigned case to each connection. Tool arguments cannot select another user or widen access.
 
 | Backend-selected task | Available reads |
 | --- | --- |
-| Support fare dispute | `trip_summary`, `route_summary`, `fare_breakdown`, `payment_status` |
+| Support fare dispute | `trip_summary`, `route_summary`, `fare_breakdown`, `payment_status`, `policy_search` |
 | Fraud GPS investigation | `route_summary` only |
 | Driver Compliance review | `driver_profile` returns the assigned review's document count only |
 
@@ -195,7 +213,7 @@ Run the small MCP suite without downloads after installing the locked dependenci
 backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/test_tools.py -q -W error --tb=short
 ```
 
-The [pipeline suite](../tests/verify_pipeline.py) also checks all ten v4 development disputes. Support uses all four fare tools for both C-101 and imported cases. Full agent orchestration, policy search, GPS investigation, Safety review and licence OCR remain scheduled separately. Direct safety escalation continues without MCP. See [RHC-013 evidence](evidence/tasks/RHC-013/README.md).
+The [pipeline suite](../tests/verify_pipeline.py) also checks all ten v4 development disputes. Support uses all five fare tools for both C-101 and imported cases. Full agent orchestration, GPS investigation, Safety review and licence OCR remain scheduled separately. Direct safety escalation continues without MCP. See [RHC-013 evidence](evidence/tasks/RHC-013/README.md).
 
 ## Rank incident causes locally
 

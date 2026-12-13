@@ -4,10 +4,12 @@ version = "0.1.0"
 requires-python = ">=3.11"
 dependencies = [
     "argon2-cffi>=23.1",
+    "chromadb>=1,<2",
     "fastapi>=0.115",
     "mcp>=1.12,<2",
     "pillow>=13.0.0",
     "pyproj>=3.7.2",
+    "rank-bm25>=0.2.2,<1",
     "sqlalchemy>=2.0,<3",
     "uvicorn>=0.30",
 ]

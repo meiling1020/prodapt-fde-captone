@@ -18,10 +18,14 @@ async def test_only_protected_reads(access, sign_in, caplog):
     await sign_in()
     async with connect(engine, client.cookies[COOKIE], **SUPPORT) as (mcp, args):
         tools = (await mcp.list_tools()).tools
-        assert {t.name for t in tools} == {"trip_summary", "route_summary", "fare_breakdown", "payment_status"}
+        assert {t.name for t in tools} == {"trip_summary", "route_summary", "fare_breakdown", "payment_status", "policy_search"}
         for tool in tools:
             assert tool.annotations.readOnlyHint and not tool.annotations.destructiveHint
-            result = await mcp.call_tool(tool.name, args)
+            if tool.name == "policy_search":
+                assert "trip_id" not in tool.inputSchema["properties"]
+                assert (await mcp.call_tool(tool.name, args)).isError
+            inputs = {k: args[k] for k in tool.inputSchema["required"]}
+            result = await mcp.call_tool(tool.name, inputs)
             assert not result.isError and result.structuredContent
             assert "R-101" not in str(result) and "description" not in str(result)
         for change in ({"trip_id": "T-999"}, {"case_id": "C-202"}, {"evidence_version": "old"},
@@ -33,7 +37,7 @@ async def test_only_protected_reads(access, sign_in, caplog):
     assert "secret-marker" not in caplog.text
     with Session(engine) as db:
         flags = db.scalars(select(ToolAudit.allowed)).all()
-        assert flags.count(True) == 4 and flags.count(False) == 12
+        assert flags.count(True) == 5 and flags.count(False) == 13
         assert db.get(Case, "C-101").assigned_to == "OP-01"
 
 

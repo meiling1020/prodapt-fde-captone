@@ -20,8 +20,8 @@ The [task list](TASKS.md) uses blocks A–G so work can move across days without
 | --- | --- | ---: | --- |
 | A · First case | 001 → 006 → 002–005 → 022 | 7 | CI smoke check, sign-in, simulated receipt, cited refund and denied home address. Route C-202 once without models or MCP. |
 | B · Protected data and incidents | 007–012 | 6.5 | Reproducible fixtures, image masking, four input sources, replay, three ranked incidents and reconciled duplicate charges. |
-| C · Dispute evidence | 013–017 | 6.5 | Shared tools, protected route, hybrid citations, Fraud handoff and model fallback. |
-| D · Specialist and approval flows | 018–021 → 023–025 | 7.5 | LLM-assisted detection of implicit danger after routing, Safety Agent guidance, licence review, two independently approved actions and separate Driver access. |
+| C · Dispute evidence and Support workbench | 013–017 → 023 | 7.5 | Shared tools, protected route, hybrid citations, Fraud handoff and model fallback. Immediately after 017, demonstrate the incident board, coarse map and scoped chat in React. |
+| D · Specialist and approval flows | 018–021 → 024–025 | 6.5 | LLM-assisted detection of implicit danger after routing, Safety Agent guidance, licence review, two independently approved actions and separate Driver access. |
 | E · Release gates | 026–030 | 7 | Trace all four specialists and six scenarios. Show the security reports, evaluation and three blocked and corrected promotion pairs. |
 | F · Recovery and scale | 032–035 | 5 | Restore failed dependencies, verify rollback and corrections, measure load and reconcile the design with actual coverage. |
 | G · Release and presentation | 036–037 | 3.5 | Reproduce the staged build, check the evidence pack and rehearse the ten-minute demo. |
@@ -32,10 +32,10 @@ These are alternative ways to schedule the same work. The daily figures show eff
 
 | Available days | Suggested allocation in ticket order | Baseline hours per day |
 | --- | --- | --- |
-| 4 · Conservative window | A + 007–009 / 010–019 / 020–021 + 023–030 / F + G | 10.5 / 12 / 12 / 8.5 |
-| 5 | A + 007 / 008–013 / 014–019 / 020–021 + 023–029 / 030 + F + G | 8 / 6.5 / 8 / 10 / 10.5 |
-| 6 | A / B / C / D / E / F + G | 7 / 6.5 / 6.5 / 7.5 / 7 / 8.5 |
-| 7 | A / B / C / D / E / F / G | 7 / 6.5 / 6.5 / 7.5 / 7 / 5 / 3.5 |
+| 4 · Conservative window | A + 007–009 / 010–017 → 023 → 018–019 / 020–021 + 024–030 / F + G | 10.5 / 13 / 11 / 8.5 |
+| 5 | A + 007 / 008–013 / 014–017 → 023 → 018–019 / 020–021 + 024–029 / 030 + F + G | 8 / 6.5 / 9 / 9 / 10.5 |
+| 6 | A / B / C / D / E / F + G | 7 / 6.5 / 7.5 / 6.5 / 7 / 8.5 |
+| 7 | A / B / C / D / E / F / G | 7 / 6.5 / 7.5 / 6.5 / 7 / 5 / 3.5 |
 
 At eight hours a day, four days provide 32 hours, leaving an 11-hour gap before panel work. Six days provide 48 hours, leaving three hours after the provisional panel allowance. If capacity is tight, report the shortfall early and preserve mandatory checks. Do not assume overtime.
 

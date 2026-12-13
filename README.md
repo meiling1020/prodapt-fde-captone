@@ -29,6 +29,8 @@ Open [RideDesk](https://127.0.0.1:5173/). If your browser warns about HTTPS, [ve
 
 **Try the demo.** Submit **Fare dispute**, sign in as **OP-01**, then open **Workbench → Analyse dispute** for **C-101**. Expect a [₹100 recommendation](docs/DEVELOPER_GUIDE.md#analyse-the-sample-fare-dispute) with trip and policy citations. No refund is issued.
 
+Policy search works offline with BM25. [Enable hybrid search](docs/DEVELOPER_GUIDE.md#hybrid-policy-search) to add local MiniLM embeddings and ChromaDB.
+
 ## Design diagrams
 
 These diagrams include planned features. See [implementation progress](docs/TASKS.md) for what works today.
@@ -82,6 +84,7 @@ These diagrams include planned features. See [implementation progress](docs/TASK
 │   │   ├── incidents.py           Incident grouping and cause ranking
 │   │   ├── payments.py            Duplicate charges and affected riders
 │   │   ├── routes.py              GPS quality and route reconstruction
+│   │   ├── search.py              Hybrid retrieval and policy citations
 │   │   └── fares.py               Meter, policy and settlement checks
 │   └── security/
 │       ├── access.py              Sessions and user permissions
@@ -115,6 +118,7 @@ These diagrams include planned features. See [implementation progress](docs/TASK
 │   ├── test_intake.py
 │   ├── test_payments.py
 │   ├── test_privacy.py
+│   ├── test_search.py
 │   ├── test_smoke.py
 │   ├── test_tools.py
 │   ├── verify_dataset.py          Offline dataset checks

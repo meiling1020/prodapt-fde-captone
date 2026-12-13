@@ -162,7 +162,7 @@ def group_zones(groups, width):
     return local, buckets
 
 
-def correlate(db, window_minutes=30):
+def correlate(db, window_minutes=30, *, record=True):
     """Build a deterministic snapshot and stage its audit in the caller's transaction."""
     if type(window_minutes) is not int or not 1 <= window_minutes <= 1440:
         raise ValueError("Window must be 1 to 1440 whole minutes")
@@ -190,6 +190,9 @@ def correlate(db, window_minutes=30):
         item = Incident(identity, city, service, family, start, start+width, zones,
                         alerts, tickets, len(payment_ids), causes, uncertainty)
         incidents.append(item)
+        # Read-only retrieval must not create an incident revision.
+        if not record:
+            continue
         # Store only digests and counts. A replay leaves the audit unchanged.
         version = token([[asdict(z) for z in zones], sorted(payment_ids)])
         # A late burst can change the anchor of a merged incident. Check all

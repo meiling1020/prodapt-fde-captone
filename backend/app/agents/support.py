@@ -1,4 +1,4 @@
-"""Support can recommend a refund only from four authorised, consistent reads."""
+"""Support can recommend a refund only from authorised, consistent reads."""
 
 from decimal import Decimal
 
@@ -13,8 +13,10 @@ async def investigate(engine, token, case_id):
     try:
         async with connect(engine, token, agent="support", task="fare_dispute", case_id=case_id) as (client, args):
             records = {}
-            for name in ("trip_summary", "route_summary", "fare_breakdown", "payment_status"):
-                result = await client.call_tool(name, args)
+            for name in ("trip_summary", "route_summary", "fare_breakdown", "payment_status", "policy_search"):
+                inputs = args if name != "policy_search" else {
+                    "case_id": case_id, "evidence_version": args["evidence_version"]}
+                result = await client.call_tool(name, inputs)
                 if result.isError or not result.structuredContent:
                     return needs_review(case_id, "Evidence unavailable. Check access and retry.")
                 records[name] = result.structuredContent
@@ -24,11 +26,18 @@ async def investigate(engine, token, case_id):
             return needs_review(case_id, route.issue)
         if "settled" not in records["payment_status"]:
             return needs_review(case_id, "Check for pending, duplicate or conflicting payment records.")
+        policy = records["policy_search"]
+        if not policy.get("policy") or policy["policy"] != records["fare_breakdown"].get("policy"):
+            return needs_review(case_id, "The applicable policy is missing or ambiguous.")
         fare = calculate(args["trip_id"], records["trip_summary"], route,
                          records["fare_breakdown"], records["payment_status"])
     except (PermissionError, ValueError, KeyError):
         return needs_review(case_id, "Check the trip link, GPS, fare policy and settlement for conflicts.")
-    return analyse_dispute(case_id, fare)
+    result = analyse_dispute(case_id, fare)
+    result["retrieval_mode"] = policy["mode"]
+    if result["evidence"]:
+        result["policy_clauses"] = policy["citations"]
+    return result
 
 
 def needs_review(case_id: str, reason: str) -> dict:

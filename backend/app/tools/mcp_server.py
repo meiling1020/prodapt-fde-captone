@@ -4,6 +4,7 @@ import json
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 
+from anyio import to_thread
 from fastapi import HTTPException
 from mcp import types
 from mcp.server.lowlevel import Server
@@ -15,6 +16,7 @@ from sqlalchemy.orm import Session
 from ..services.fares import balance, demo_records, tariff
 from ..services.ingest import evidence
 from ..services.routes import reconstruct
+from ..services.search import fare_source, policy_search
 from ..models import Case, DriverReview, ReportOriginal, RiderAlias, SourceEvent, ToolAudit
 from ..security.access import digest, permissions, session_account
 from ..security.scopes import TASKS, ToolRead, ToolScope, permits_read
@@ -22,6 +24,7 @@ from ..security.scopes import TASKS, ToolRead, ToolScope, permits_read
 DEMO = demo_records()
 
 TOOLS = {
+    "policy_search": "Find verified fare clauses applicable to the assigned case.",
     "trip_summary": "Read coarse pickup and drop-off zones and trip duration.",
     "route_summary": "Read distance, duration and GPS quality without coordinates.",
     "fare_breakdown": "Read the fare estimate and billed components.",
@@ -83,6 +86,8 @@ def binding(db, account, agent, task, case_id):
 
 def project(db, scope, name):
     """Select approved fields only. Missing evidence never falls back to another case."""
+    if name == "policy_search":
+        return policy_search(db, scope)
     if name == "driver_profile":
         return {"document_count": db.get(DriverReview, scope.case_id).document_count}
     if scope.case_id == "C-101":
@@ -125,11 +130,18 @@ async def connect(engine, session_token, *, agent, task, case_id):
     # Session-local handlers isolate simultaneous specialists without a network port.
     server = Server("ride-desk")
 
+    def inputs(name):
+        # Policy lookup uses the server's case link. A caller cannot choose a trip.
+        return {k: v for k, v in args.items() if name != "policy_search" or k != "trip_id"}
+
     @server.list_tools()
     async def list_tools():
-        schema = {"type": "object", "properties": {k: {"type": "string"} for k in args},
-                  "required": list(args), "additionalProperties": False}
-        return [types.Tool(name=name, description=description, inputSchema=schema,
+        def schema(name):
+            keys = inputs(name)
+            return {"type": "object", "properties": {k: {"type": "string"} for k in keys},
+                    "required": list(keys), "additionalProperties": False}
+
+        return [types.Tool(name=name, description=description, inputSchema=schema(name),
                            annotations=types.ToolAnnotations(readOnlyHint=True, destructiveHint=False))
                 for name, description in TOOLS.items() if name in TASKS[task][2]]
 
@@ -140,12 +152,23 @@ async def connect(engine, session_token, *, agent, task, case_id):
                 user = session_account(db, token_hash)
                 actor = user.id
                 current = binding(db, user, agent, task, case_id)
-                if name not in TOOLS or arguments != args or current != scope:
+                if name not in TOOLS or arguments != inputs(name) or current != scope:
                     raise PermissionError
                 request = ToolRead(tool=name, driver_id=current.driver_id, **arguments)
                 if not permits_read(user, agent, current, request):
                     raise PermissionError
-                result = project(db, current, name)
+                candidate = project(db, current, name)
+                if name == "policy_search" and "policy" in candidate:
+                    # Recheck the live session and source after potentially slow ranking.
+                    with Session(engine) as fresh:
+                        live = session_account(fresh, token_hash)
+                        if binding(fresh, live, agent, task, case_id) != scope:
+                            raise PermissionError
+                        source = fare_source(fresh, scope)
+                        if (not source or source[0] != candidate["policy"]
+                                or set(source[1]) != set(candidate["citations"])):
+                            raise PermissionError
+                result = candidate
             except (HTTPException, PermissionError, ValueError, KeyError, TypeError):
                 pass
             db.add(ToolAudit(actor_id=actor, tool=name if name in TOOLS else "unknown",
@@ -156,7 +179,7 @@ async def connect(engine, session_token, *, agent, task, case_id):
     # tool name or invalid argument in a warning or validation message.
     async def call_tool(message):
         try:
-            result = read(message.params.name, message.params.arguments)
+            result = await to_thread.run_sync(read, message.params.name, message.params.arguments)
         except SQLAlchemyError:
             # A failed audit write also blocks disclosure.
             result = None
