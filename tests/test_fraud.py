@@ -1,0 +1,106 @@
+"""Exercise the Support-to-Fraud boundary with a real local MCP session."""
+
+import json
+from datetime import timedelta
+
+import pytest
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.agents import fraud
+from app.models import Account, GPSReview, SourceEvent, ToolAudit
+from app.services.ingest import Importer, drain
+from scripts.generate_data import bengaluru
+
+pytestmark = pytest.mark.anyio
+ANALYSIS = "/cases/C-301/analysis"
+
+
+@pytest.fixture
+async def jump(access, sign_in):
+    client, engine, _ = access
+    await sign_in()
+    loader = Importer(engine, {"A": (12.95, 77.58), "B": (12.97, 77.59)})
+    trip = next(bengaluru())
+    plan = dict(trip_id=trip.trip_id, interval_seconds=60, expected=11,
+                planned_metres=2200, planned_seconds=600)
+    # The middle sample alone would require travelling over 100 metres per second.
+    points = [dict(trip_id=trip.trip_id, sequence=i, lon=77.58,
+                   lat=13.25 if i == 5 else 12.95 + i*.002,
+                   occurred_at=(trip.pickup_time + timedelta(seconds=i*60)).isoformat())
+              for i in range(11)]
+    case = dict(case_id="C-301", trip_id=trip.trip_id, type="fare_dispute", assigned_to="OP-01",
+                description="Check my fare private-marker", access_label="support", evidence_version="v1")
+    for source, rows in (("trips", [trip.model_dump(mode="json")]), ("traces", [plan]),
+                         ("points", points), ("disputes", [case])):
+        assert loader.ingest(source, rows)["accepted"] == len(rows)
+    drain(engine)
+    return client, engine
+
+
+async def test_jump_links_request_finding_and_review(jump, request_headers, caplog):
+    client, engine = jump
+    result = (await client.post(ANALYSIS, headers=request_headers)).json()
+    assert result["recommendation"] == "needs_review" and "amount" not in result
+    assert result["gps_review"] == dict(reliability="uncertain", uncertainty="unexplained_jump",
+                                        evidence=["route_summary", "gps_consistency"])
+    with Session(engine) as db:
+        trace, = db.scalars(select(GPSReview)).all()
+        assert trace.case_id == trace.request["case_id"] == result["case_id"] == "C-301"
+        assert trace.request["trip_id"] == "T-301" and trace.request["reason"] == "gps_jump"
+        assert trace.request["evidence_version"] and trace.actor_id == "OP-01"
+        assert trace.finding == result["gps_review"] and trace.disposition == "needs_review"
+        assert db.scalars(select(ToolAudit.tool).order_by(ToolAudit.id)).all() == [
+            "route_summary", "route_summary", "gps_consistency"]
+        output = json.dumps([result, trace.request, trace.finding]) + caplog.text
+        assert not any(marker in output for marker in ("private-marker", "77.58", "13.25", "R-301", "D-301"))
+
+
+async def test_longer_route_alone_does_not_delegate(access, sign_in, request_headers):
+    client, engine, _ = access
+    await sign_in()
+    result = (await client.post("/cases/C-101/analysis", headers=request_headers)).json()
+    assert result["route_deviation"] and result["amount"] == "100.00" and "gps_review" not in result
+    with Session(engine) as db:
+        assert not db.scalar(select(GPSReview))
+        assert "gps_consistency" not in db.scalars(select(ToolAudit.tool)).all()
+
+
+@pytest.mark.parametrize("failure", ["case_id", "trip_id", "evidence_version", "late", "revoked",
+                                     "unavailable", "timeout", "inconclusive"])
+async def test_untrusted_or_unavailable_result(jump, request_headers, monkeypatch, failure):
+    client, engine = jump
+
+    async def respond(engine, token, request):
+        if failure == "timeout":
+            raise TimeoutError("private-marker")
+        if failure == "unavailable":
+            return None
+        if failure in ("late", "revoked"):
+            # Evidence or authority changes while Fraud is working.
+            with Session(engine) as db, db.begin():
+                if failure == "late":
+                    db.get(SourceEvent, ("traces", "T-301")).fingerprint = "revision"
+                else:
+                    db.get(Account, "OP-01").active = False
+        elif failure == "inconclusive":
+            return fraud.GPSFinding(request=request, uncertainty="inconclusive")
+        else:
+            request = request.model_copy(update={failure: "private-marker"})
+        return fraud.GPSFinding(request=request, uncertainty="unexplained_jump")
+
+    monkeypatch.setattr(fraud, "investigate", respond)
+    result = (await client.post(ANALYSIS, headers=request_headers)).json()
+    assert result["recommendation"] == "needs_review" and "amount" not in result
+    assert "private-marker" not in json.dumps(result)
+    with Session(engine) as db:
+        trace = db.scalar(select(GPSReview))
+        if failure == "revoked":
+            assert not trace and "gps_review" not in result
+            return
+        expected = {"late": "stale", "timeout": "unavailable", "unavailable": "unavailable",
+                    "inconclusive": "inconclusive"}.get(failure, "rejected")
+        assert trace.finding["uncertainty"] == expected
+        assert "private-marker" not in json.dumps([trace.finding, trace.request])
+        if failure != "inconclusive":
+            assert trace.finding["evidence"] == []

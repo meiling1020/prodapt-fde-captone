@@ -1,11 +1,20 @@
 """Support can recommend a refund only from authorised, consistent reads."""
 
+import asyncio
+from datetime import datetime, timezone
 from decimal import Decimal
 
+from fastapi import HTTPException
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
+
+from . import fraud
+from ..models import GPSReview
+from ..security.access import digest, session_account
 from ..security.privacy import FARE_SUMMARY, protected_text
 from ..services.fares import FARE_POLICY, FareEvidence, calculate
 from ..services.routes import Route
-from ..tools.mcp_server import connect
+from ..tools.mcp_server import binding, connect
 
 
 async def investigate(engine, token, case_id):
@@ -13,14 +22,21 @@ async def investigate(engine, token, case_id):
     try:
         async with connect(engine, token, agent="support", task="fare_dispute", case_id=case_id) as (client, args):
             records = {}
-            for name in ("trip_summary", "route_summary", "fare_breakdown", "payment_status", "policy_search"):
+            handoff = None
+            for name in ("route_summary", "trip_summary", "fare_breakdown", "payment_status", "policy_search"):
                 inputs = args if name != "policy_search" else {
                     "case_id": case_id, "evidence_version": args["evidence_version"]}
                 result = await client.call_tool(name, inputs)
                 if result.isError or not result.structuredContent:
                     return needs_review(case_id, "Evidence unavailable. Check access and retry.")
                 records[name] = result.structuredContent
-        # A jump can also break the meter comparison. Explain the GPS problem first.
+                # Stop before reading payments or policy when distance cannot be trusted.
+                if name == "route_summary" and result.structuredContent.get("gps_jump") is True:
+                    handoff = fraud.GPSRequest(**args)
+                    break
+        # Close Support's tool session before opening the narrower Fraud session.
+        if handoff:
+            return await review_jump(engine, token, handoff)
         route = Route.from_summary(records["route_summary"])
         if route.issue:
             return needs_review(case_id, route.issue)
@@ -37,6 +53,46 @@ async def investigate(engine, token, case_id):
     result["retrieval_mode"] = policy["mode"]
     if result["evidence"]:
         result["policy_clauses"] = policy["citations"]
+    return result
+
+
+async def review_jump(engine, token, request: fraud.GPSRequest):
+    """A failed or stale handoff must never fall through to a refund."""
+    try:
+        async with asyncio.timeout(5):
+            finding = await fraud.investigate(engine, token, request)
+    except Exception:
+        # Do not expose transport errors, tokens or rejected evidence to the operator.
+        finding = None
+
+    reason = "unavailable"
+    evidence = []
+    if isinstance(finding, fraud.GPSFinding):
+        if finding.request == request:
+            reason = finding.uncertainty
+            evidence = list(finding.evidence)
+        else:
+            reason = "rejected"
+
+    try:
+        with Session(engine) as db, db.begin():
+            # Check current assignment and version in the same transaction as the trace.
+            db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+            actor = session_account(db, digest(token))
+            current = binding(db, actor, "support", "fare_dispute", request.case_id)
+            if (current.trip_id, current.evidence_version) != (request.trip_id, request.evidence_version):
+                reason, evidence = "stale", []
+            outcome = dict(reliability="uncertain", uncertainty=reason, evidence=evidence)
+            db.add(GPSReview(case_id=request.case_id, actor_id=actor.id,
+                             occurred_at=datetime.now(timezone.utc).isoformat(),
+                             request=request.model_dump(), finding=outcome, disposition="needs_review"))
+    except (HTTPException, PermissionError, SQLAlchemyError):
+        return needs_review(request.case_id, "The investigation could not be verified. Check access and retry.")
+
+    message = ("A GPS jump makes the measured distance unreliable." if reason == "unexplained_jump"
+               else "The GPS jump could not be verified against current evidence.")
+    result = needs_review(request.case_id, message + " A distance-based refund requires manual review.")
+    result["gps_review"] = outcome
     return result
 
 

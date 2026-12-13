@@ -26,6 +26,7 @@ DEMO = demo_records()
 TOOLS = {
     "policy_search": "Find verified fare clauses applicable to the assigned case.",
     "trip_summary": "Read coarse pickup and drop-off zones and trip duration.",
+    "gps_consistency": "Check for implausible speed between consecutive GPS samples.",
     "route_summary": "Read distance, duration and GPS quality without coordinates.",
     "fare_breakdown": "Read the fare estimate and billed components.",
     "payment_status": "Read payment states and amounts without payment identifiers.",
@@ -91,16 +92,22 @@ def project(db, scope, name):
     if name == "driver_profile":
         return {"document_count": db.get(DriverReview, scope.case_id).document_count}
     if scope.case_id == "C-101":
+        if name == "gps_consistency":
+            return {"status": "consistent"}
         return DEMO[name]
 
     trip = db.get(SourceEvent, ("trips", scope.trip_id)).payload
     if name == "trip_summary":
         return {k: trip[k] for k in ("pickup_zone", "dropoff_zone", "trip_time", "currency", "final_fare")}
-    if name == "route_summary":
+    if name in ("route_summary", "gps_consistency"):
         plan = db.get(SourceEvent, ("traces", scope.trip_id))
         if plan and plan.processed_at:
             _, points = evidence(db, "points", scope.trip_id)
-            return reconstruct(trip, plan.payload, points).summary()
+            route = reconstruct(trip, plan.payload, points)
+            if name == "gps_consistency":
+                # Recheck published legs inside the restricted processor. No points leave it.
+                return {"status": "implausible_speed" if route.gps_jump else "consistent"}
+            return route.summary()
     elif name == "fare_breakdown":
         fare = db.get(SourceEvent, ("fares", scope.trip_id))
         if fare and fare.processed_at:

@@ -202,7 +202,7 @@ After [backend setup](#run-locally), the backend can open an in-process [MCP ses
 | Backend-selected task | Available reads |
 | --- | --- |
 | Support fare dispute | `trip_summary`, `route_summary`, `fare_breakdown`, `payment_status`, `policy_search` |
-| Fraud GPS investigation | `route_summary` only |
+| Fraud GPS investigation | `route_summary`, `gps_consistency` |
 | Driver Compliance review | `driver_profile` returns the assigned review's document count only |
 
 The [permission checks](../backend/app/security/scopes.py) apply on every call. Reassignment, revoked access or a changed evidence version invalidates the old binding. Reopen the session after changes. Only published evidence is visible. A late payment invalidates earlier results after publication. The protected audit table stores the time, known actor, tool and outcome. No tool can change a case, approve a refund or execute an action.
@@ -213,7 +213,21 @@ Run the small MCP suite without downloads after installing the locked dependenci
 backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/test_tools.py -q -W error --tb=short
 ```
 
-The [pipeline suite](../tests/verify_pipeline.py) also checks all ten v4 development disputes. Support uses all five fare tools for both C-101 and imported cases. Full agent orchestration, GPS investigation, Safety review and licence OCR remain scheduled separately. Direct safety escalation continues without MCP. See [RHC-013 evidence](evidence/tasks/RHC-013/README.md).
+The [pipeline suite](../tests/verify_pipeline.py) also checks all ten v4 development disputes. Support checks the route first. C-101 continues through all five tools. The jump case goes straight to Fraud. Safety Agent guidance and licence OCR remain scheduled separately. Direct safety escalation continues without MCP. See [RHC-013 evidence](evidence/tasks/RHC-013/README.md).
+
+## Investigate a GPS jump
+
+For a local check without dataset downloads, run the [handoff tests](../tests/test_fraud.py) from the project root.
+
+```sh
+backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/test_fraud.py tests/test_tools.py -q -W error --tb=short
+```
+
+1. **Support** checks the route first. C-101 travels 3 km farther than planned and retains the ₹100 recommendation. Only an implausible jump triggers the handoff. The prototype uses the existing speed threshold above 100 m/s between consecutive samples.
+2. **Fraud** receives the case, trip, evidence version and reason through an internal typed request. A separate MCP session reads the route summary and rechecks consistency against the same published GPS samples. Exact points stay inside the route service.
+3. **Support** rechecks access and evidence before recording the request, finding and disposition in the restricted `gps_reviews` table. The analysis response contains `gps_review` with reliability, uncertainty and tool references. A jump leaves the cause unknown and the distance unreliable. The operator receives `needs_review` without a refund amount. No suspension or payment follows.
+
+An inconclusive, unavailable, mismatched or stale check cannot authorise a recommendation. The prototype waits up to five seconds for Fraud. Revoked access blocks disclosure of the finding. See [RHC-016 evidence](evidence/tasks/RHC-016/README.md).
 
 ## Rank incident causes locally
 

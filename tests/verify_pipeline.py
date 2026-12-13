@@ -167,6 +167,11 @@ async def test_development_fares(pipeline, offline, monkeypatch, tmp_path):
     for label in map(json.loads, labels):
         result = results[label["case_id"]]
         assert result["recommendation"] == label["gt_decision"], label["scenario"]
+        # Gaps, delays and ordinary detours must not trigger the jump investigation.
+        if label["scenario"] == "jump":
+            assert result["gps_review"]["uncertainty"] == "unexplained_jump"
+        else:
+            assert "gps_review" not in result
         assert result.get("amount") == (label["amount"] or ("0.00" if label["gt_decision"] == "no_refund" else None))
         if "amount" in result:
             if offline:

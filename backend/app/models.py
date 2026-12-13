@@ -140,3 +140,16 @@ class ToolAudit(Base):
     actor_id: Mapped[str | None]
     tool: Mapped[str]
     allowed: Mapped[bool]
+
+
+class GPSReview(Base):
+    """Protected trace of one Support request, Fraud response and final disposition."""
+    __tablename__ = "gps_reviews"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    case_id: Mapped[str] = mapped_column(ForeignKey("cases.id"))
+    actor_id: Mapped[str] = mapped_column(ForeignKey("accounts.id"))
+    occurred_at: Mapped[str]
+    request: Mapped[dict] = mapped_column(JSON)
+    finding: Mapped[dict] = mapped_column(JSON)
+    disposition: Mapped[str]

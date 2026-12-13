@@ -74,7 +74,8 @@ These diagrams include planned features. See [implementation progress](docs/TASK
 │   │   ├── events.py              Incoming event batches
 │   │   └── incidents.py           Payment evidence for an incident
 │   ├── agents/
-│   │   └── support.py             Fare dispute recommendations
+│   │   ├── support.py             Fare dispute recommendations
+│   │   └── fraud.py               GPS jump investigation
 │   ├── tools/
 │   │   └── mcp_server.py          Read-only tools and access checks
 │   ├── services/                  Business rules
@@ -113,6 +114,7 @@ These diagrams include planned features. See [implementation progress](docs/TASK
 │   ├── test_data.py
 │   ├── test_dispute.py
 │   ├── test_fares.py
+│   ├── test_fraud.py
 │   ├── test_incidents.py
 │   ├── test_ingest.py
 │   ├── test_intake.py
@@ -148,7 +150,7 @@ These diagrams include planned features. See [implementation progress](docs/TASK
 | I want to… | Go to |
 | --- | --- |
 | Set up accounts or troubleshoot HTTPS | [Accounts](docs/DEVELOPER_GUIDE.md#try-the-protected-case) · [Local HTTPS](docs/DEVELOPER_GUIDE.md#run-the-react-console) |
-| Explore the workflows | [User journeys and examples](docs/USER_JOURNEYS_AND_DATA.md) · [API walkthrough](docs/DEVELOPER_GUIDE.md#simulate-a-rider-report) |
+| Explore the workflows | [User journeys and examples](docs/USER_JOURNEYS_AND_DATA.md) · [API walkthrough](docs/DEVELOPER_GUIDE.md#simulate-a-rider-report) · [GPS handoff](docs/DEVELOPER_GUIDE.md#investigate-a-gps-jump) |
 | Generate, import or verify data | [Data guide](docs/DATA_GUIDE.md) · [Incident analysis](docs/DEVELOPER_GUIDE.md#rank-incident-causes-locally) |
 | Run tests or check results | [Backend](docs/DEVELOPER_GUIDE.md#test-offline) · [Frontend](docs/DEVELOPER_GUIDE.md#frontend-checks) · [CI](docs/DEVELOPER_GUIDE.md#ci-smoke-check) · [Evidence](docs/evidence/index.md) |
 | Understand the design | [Architecture and ADRs](docs/ARCHITECTURES.md) · [Developer guide](docs/DEVELOPER_GUIDE.md) · [MCP tools](docs/DEVELOPER_GUIDE.md#shared-read-only-mcp-tools) |
