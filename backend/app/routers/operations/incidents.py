@@ -2,6 +2,7 @@
 
 import os
 import secrets
+from time import monotonic
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -12,6 +13,7 @@ from sqlalchemy.orm import Session
 from ...database import get_db
 from ...models import Account, Role
 from ...security.access import current_account, permissions
+from ...services.audit import store_traces, trace_event
 from ...services.evidence.geography import coarse_zone
 from ...services.operations.incidents import RULES, correlate
 from ...services.operations.ingest import Importer, drain
@@ -39,13 +41,17 @@ def receive(batch: Batch, request: Request):
     if len(token) < 32 or not secrets.compare_digest(supplied.encode(), f"Bearer {token}".encode()):
         raise HTTPException(401, "Ingestion identity required")
     importer = Importer(request.app.state.engine)
+    started = monotonic()
     try:
         if batch.source != "alerts":
             importer.load_links({r["trip_id"] for r in batch.records if isinstance(r.get("trip_id"), str)})
         counts = importer.ingest(batch.source, batch.records)
         drain(importer.engine)
+        store_traces(importer.engine, [trace_event("event_ingestion", "rejected_records" if counts["rejected"] else "processed",
+                                                   duration_ms=round((monotonic() - started) * 1000))])
         return counts
     except SQLAlchemyError:
+        store_traces(importer.engine, [trace_event("event_ingestion", "error", duration_ms=round((monotonic() - started) * 1000))])
         raise HTTPException(503, "Storage unavailable. Replay the batch.") from None
 
 
@@ -58,8 +64,10 @@ def require_support(account: Account = Depends(current_account)):
 @router.get("/incidents", dependencies=[Depends(require_support)])
 def incident_list(city: Literal["Bengaluru", "NYC"] | None = None, db: Session = Depends(get_db)):
     # Correlation includes member references internally. Project aggregates explicitly.
-    incidents = [item for item in reversed(correlate(db, record=False))
+    traces = []
+    incidents = [item for item in reversed(correlate(db, record=False, traces=traces))
                  if item.city in CITIES and (city is None or item.city == city)]
+    store_traces(db.get_bind(), traces)
     return {"has_more": len(incidents) > 50, "items": [{
         "incident_id": item.incident_id, "city": item.city,
         "service": item.service if item.service in SERVICES else "other",
@@ -76,10 +84,12 @@ def incident_payments(incident_id: str, db: Session = Depends(get_db)):
     if len(key) < 32:
         raise HTTPException(503, "Payment evidence unavailable")
     # The caller cannot widen the incident window or select arbitrary trips.
-    incident = next((item for item in correlate(db)
+    traces = []
+    incident = next((item for item in correlate(db, traces=traces)
                      if item.incident_id == incident_id and item.service == "payments"), None)
     if not incident:
         raise HTTPException(404, "Record unavailable")
     result = reconcile(db, key, incident)
     db.commit()  # Keep the same opaque rider alias on the next authorised read.
+    store_traces(db.get_bind(), traces)
     return result

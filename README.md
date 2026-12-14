@@ -47,6 +47,8 @@ Use the category tabs above either Workbench list. Support Agent chat can answer
 
 Open **Licence reviews** as ADM-01 to compare masked documents. Choose **Verify licence → Reveal current licence** to briefly inspect the current synthetic image and OCR result. Propose a refund as OP-01 and switch to ADM-01 to review it under **Approvals**. See the [developer guide](docs/DEVELOPER_GUIDE.md) for OCR setup, incident review and the separate suspension reviewer.
 
+Open **Audit** as ADM-01 and select **View trace** on a **TKT-101** event to follow analysis and approval. [Audit walkthrough](docs/DEVELOPER_GUIDE.md#review-the-audit-trail)
+
 ## Test and regenerate data
 
 Run backend tests from the capstone directory. Run the frontend build and Chrome check from `frontend/`. See the [Developer Guide](docs/DEVELOPER_GUIDE.md#run-checks) for prerequisites and CI smoke commands.
@@ -74,9 +76,9 @@ backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/verify_datase
 
 See the [validation contracts](backend/app/contracts.py), [action API walkthrough](docs/DEVELOPER_REFERENCE.md#try-sensitive-action-approval) and [design contracts](docs/ARCHITECTURES.md#4-contracts-and-access).
 
-### Upgrade an existing demo
+### Local database schema
 
-Restart the API after updating. Startup renames the SQLite `cases` table and its reference columns to Ticket names. Existing IDs change prefix on startup, for example `C-101` becomes `TKT-101`. Linked records, Safety follow-ups and approval versions are preserved. Clients that call the API directly should switch from `/cases` to `/tickets` and from `case_id` to `ticket_id`. The generated dataset keeps its original format.
+API startup creates missing tables, including the audit trace table. For a database from before the Ticket rename, point `COPILOT_DB_PATH` to a fresh file and run `npm run seed`. Keep the original database if you need its history. The frozen dataset keeps its original format.
 
 ## Design diagrams
 

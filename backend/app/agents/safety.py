@@ -17,6 +17,7 @@ from starlette.concurrency import run_in_threadpool
 from ..models import Account, AuditEvent, Ticket, ReportOriginal, Role, SafetyAdvisory, SafetyQueueItem
 from ..security.access import permissions
 from ..services import generation
+from ..services.audit import model_traces, store_traces
 from ..services.tickets.triage import enqueue
 
 LOG = logging.getLogger(__name__)
@@ -115,6 +116,7 @@ async def screen_case(engine, ticket_id):
     result = (await generation.generator.safety(facts, monotonic() + 4)
               if facts is not None else generation.Guidance())
     await run_in_threadpool(store_result, engine, ticket_id, version, result)
+    await run_in_threadpool(store_traces, engine, model_traces(ticket_id, result))
 
 
 def pending_ids(engine):

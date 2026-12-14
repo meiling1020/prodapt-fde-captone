@@ -11,7 +11,8 @@ from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.orm import Session
 
 from ...database import open_database
-from ...models import IncidentRevision, SourceEvent
+from ...models import IncidentRevision, ReportOriginal, SourceEvent
+from ..audit import store_traces, trace_event
 
 EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 BOUNDARY = timedelta(minutes=5)
@@ -162,7 +163,7 @@ def group_zones(groups, width):
     return local, buckets
 
 
-def correlate(db, window_minutes=30, *, record=True):
+def correlate(db, window_minutes=30, *, record=True, traces: list[dict] | None = None):
     """Build a deterministic snapshot and stage its audit in the caller's transaction."""
     if type(window_minutes) is not int or not 1 <= window_minutes <= 1440:
         raise ValueError("Window must be 1 to 1440 whole minutes")
@@ -190,6 +191,13 @@ def correlate(db, window_minutes=30, *, record=True):
         item = Incident(identity, city, service, family, start, start+width, zones,
                         alerts, tickets, len(payment_ids), causes, uncertainty)
         incidents.append(item)
+        if traces is not None:
+            # Link only stored reports whose trips occur in this incident's member evidence.
+            trip_ids = {trip for key in keys for _, trip in groups[key].values() if trip}
+            if trip_ids:
+                known_tickets = db.scalars(select(ReportOriginal.ticket_id).where(ReportOriginal.trip_id.in_(trip_ids)))
+                traces.extend(trace_event("correlation", "matched", ticket_id=ticket_id, incident_id=identity)
+                              for ticket_id in known_tickets)
         # Read-only retrieval must not create an incident revision.
         if not record:
             continue
@@ -212,8 +220,10 @@ if __name__ == "__main__":
     # A local operator can inspect aggregate results without exposing member IDs.
     engine = open_database()
     try:
+        traces = []
         with Session(engine) as session, session.begin():
-            results = correlate(session)
+            results = correlate(session, traces=traces)
+        store_traces(engine, traces)
         for item in results:
             summary = asdict(item)
             summary["zones"] = [dict(zone=z.zone, alerts=len(z.alerts), tickets=len(z.tickets),

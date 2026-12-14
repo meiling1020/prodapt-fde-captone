@@ -70,6 +70,14 @@ If an older demo is missing tickets, stop the API and rerun the seed to load the
 | <a name="try-driver-licence-review"></a>Licence review | As **ADM-01**, open **Licence reviews** and select **LC-55120**. Provision the local LiteParse OCR model for expiry and identifier checks. Masked previews remain available without OCR. [Licence walkthrough](DEVELOPER_REFERENCE.md#try-driver-licence-review) |
 | <a name="try-sensitive-action-approval"></a>Refund and suspension decisions | As **OP-01**, analyse TKT-101 and choose **Propose refund**. Switch to **ADM-01** and open **Approvals** to decide, execute or reverse the simulation. For suspension, propose from assigned TKT-302 and switch to a different Admin with the Trust and Safety Lead grant. The standard seed creates one Admin, so the second reviewer is exercised in isolated tests. [Approval walkthrough](DEVELOPER_REFERENCE.md#try-sensitive-action-approval) |
 
+## Review the audit trail
+
+1. Analyse **TKT-101** as **OP-01**. To record an approved action, propose the refund and approve it from the separate **ADM-01** session.
+2. Open **Audit** as **ADM-01** and select **View trace** on a **TKT-101** event. Read the linked events in chronological order. Ticket intake, analysis, model mode and action events share a trace ID. Published evidence and incident correlation appear when those stages record linked events.
+3. Select **Back to recent events** to see access denials and licence reveals too. The operational metrics cover the full local database. [API and metric definitions](DEVELOPER_REFERENCE.md#read-the-audit-feed)
+
+If Audit asks for the updated API, restart `npm run api` from `frontend/` and click **Retry**.
+
 ## Try the Driver views
 
 1. Rerun `npm run seed` with the API stopped if the current local database is missing the sample records or the zone catalogue. The seed loads both and preserves existing passwords.

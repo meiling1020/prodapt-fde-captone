@@ -1,11 +1,20 @@
 """Record read denials and present existing audit records in a common format."""
 
+import logging
 from datetime import datetime, timezone
+from decimal import Decimal
+from uuid import NAMESPACE_URL, uuid5
 
 from sqlalchemy import case, func, literal, select, union_all
+from sqlalchemy.dialects.sqlite import insert
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from ..models import AccessAudit, ActionAudit, ActionProposal, AuditEvent, RevealAudit, ToolAudit
+from ..models import (AccessAudit, ActionAudit, ActionProposal, AuditEvent, Refund, ReportOriginal,
+                      RevealAudit, SafetyQueueItem, SourceEvent, StoredTrip, Ticket, ToolAudit, TraceEvent)
+from .evidence.geography import trip_city
+
+LOG = logging.getLogger(__name__)
 
 
 def record_access_denial(db: Session, resource: str, reason: str, actor_id: str | None = None) -> None:
@@ -15,7 +24,32 @@ def record_access_denial(db: Session, resource: str, reason: str, actor_id: str 
     db.commit()
 
 
-def audit_feed(db: Session, limit: int) -> list[dict]:
+def trace_event(stage: str, outcome: str, *, occurred_at: str | None = None, **fields) -> dict:
+    return dict(stage=stage, outcome=outcome, occurred_at=occurred_at or datetime.now(timezone.utc).isoformat(), **fields)
+
+
+def store_traces(engine, entries: list[dict]) -> None:
+    if not entries:
+        return
+    # Observability writes have their own short transaction, after the business operation.
+    try:
+        with Session(engine) as db, db.begin():
+            db.execute(insert(TraceEvent).on_conflict_do_nothing(), entries)
+    except SQLAlchemyError:
+        LOG.warning("Trace storage unavailable")
+
+
+def model_traces(ticket_id: str, guidance) -> list[dict]:
+    entries = [trace_event("model", attempt.outcome, ticket_id=ticket_id, provider=attempt.provider,
+                           duration_ms=attempt.duration_ms, tokens=attempt.tokens, cost_microusd=attempt.cost_microusd)
+               for attempt in guidance.attempts]
+    if guidance.mode == "rules_only" or not entries:
+        entries.append(trace_event("model", "fallback" if guidance.mode == "rules_only" else "accepted",
+                                   ticket_id=ticket_id, provider=guidance.mode))
+    return entries
+
+
+def audit_feed(db: Session, limit: int, ticket_id: str | None = None) -> list[dict]:
     """Return recent safe event metadata. Each source keeps its own write path and history."""
     denial_prefix = "access_denied:"
     denied_ticket = AuditEvent.event.startswith(denial_prefix, autoescape=True)
@@ -41,6 +75,63 @@ def audit_feed(db: Session, limit: int) -> list[dict]:
                literal("reveal"), RevealAudit.field, RevealAudit.outcome, RevealAudit.purpose,
                literal(None), literal(None)),
     ).subquery()
-    rows = db.execute(select(entries).order_by(entries.c.occurred_at.desc(), entries.c.source,
-                                               entries.c.id.desc()).limit(limit)).mappings()
-    return [dict(row) for row in rows]
+    history = select(entries, literal(None).label("incident_id"), literal(None).label("duration_ms"),
+                     literal(None).label("provider"), literal(None).label("tokens"), literal(None).label("cost_microusd"))
+    telemetry = select(literal("trace"), TraceEvent.id, TraceEvent.occurred_at, literal(None), TraceEvent.stage,
+                       literal("operations"), TraceEvent.outcome, literal(None), TraceEvent.ticket_id, literal(None),
+                       TraceEvent.incident_id, TraceEvent.duration_ms, TraceEvent.provider, TraceEvent.tokens,
+                       TraceEvent.cost_microusd)
+    rows = union_all(history, telemetry).subquery()
+    query = select(rows)
+    if ticket_id is not None:
+        query = query.where(rows.c.ticket_id == ticket_id)
+    result = []
+    for row in db.execute(query.order_by(rows.c.occurred_at.desc(), rows.c.source, rows.c.id.desc()).limit(limit)).mappings():
+        # Use the trusted persisted ticket ID so intake and actions share a trace across requests.
+        trace_id = str(uuid5(NAMESPACE_URL, f"ride-desk/ticket/{row['ticket_id']}")) if row["ticket_id"] else None
+        result.append(dict(row) | {"trace_id": trace_id})
+    return result
+
+
+def audit_metrics(db: Session) -> dict:
+    """Summarise all stored records. Missing measurements remain null."""
+    refunded = select(ActionProposal.ticket_id).join(Refund, Refund.action_id == ActionProposal.id).where(
+        Refund.reversed_at.is_(None)).distinct().subquery()
+    cities: dict[str, dict] = {}
+    for provenance, contacts, refunds in db.execute(
+        select(StoredTrip.provenance, func.count(Ticket.id), func.count(refunded.c.ticket_id))
+        .select_from(Ticket)
+        .outerjoin(ReportOriginal, ReportOriginal.ticket_id == Ticket.id)
+        .outerjoin(StoredTrip, StoredTrip.id == ReportOriginal.trip_id)
+        .outerjoin(refunded, refunded.c.ticket_id == Ticket.id).group_by(StoredTrip.provenance)
+    ):
+        name = (trip_city(db, provenance) if provenance else None) or "Unknown"
+        totals = cities.setdefault(name, {"city": name, "contacts": 0, "refunded_tickets": 0})
+        totals["contacts"] += contacts
+        totals["refunded_tickets"] += refunds
+    for totals in cities.values():
+        totals["refund_rate"] = totals["refunded_tickets"] / totals["contacts"]
+
+    pending, oldest = db.execute(select(func.count(), func.min(SourceEvent.received_at))
+                                 .where(SourceEvent.processed_at.is_(None))).one()
+    latest = db.scalar(select(func.max(SourceEvent.processed_at)))
+    errors = db.scalar(select(func.count()).where(TraceEvent.stage == "event_ingestion", TraceEvent.outcome == "error"))
+    safety_ms = db.scalar(select(func.avg((func.julianday(SafetyQueueItem.queue_received_at)
+                                          - func.julianday(SafetyQueueItem.validated_at)) * 86_400_000)))
+    first_resolution = (select(ActionProposal.ticket_id, func.min(ActionAudit.occurred_at).label("at"))
+                        .join(ActionAudit, ActionAudit.action_id == ActionProposal.id)
+                        .where(ActionAudit.event == "verified").group_by(ActionProposal.ticket_id).subquery())
+    resolution_ms = db.scalar(select(func.avg((func.julianday(first_resolution.c.at)
+                                               - func.julianday(Ticket.created_at)) * 86_400_000))
+                              .join_from(Ticket, first_resolution, Ticket.id == first_resolution.c.ticket_id))
+    models = [{"provider": provider, "outcome": outcome, "count": count, "tokens": tokens,
+               "estimated_cost_usd": str(Decimal(cost).scaleb(-6)) if cost is not None else None}
+              for provider, outcome, count, tokens, cost in db.execute(
+                  select(TraceEvent.provider, TraceEvent.outcome, func.count(), func.sum(TraceEvent.tokens),
+                         func.sum(TraceEvent.cost_microusd)).where(TraceEvent.stage == "model")
+                  .group_by(TraceEvent.provider, TraceEvent.outcome).order_by(TraceEvent.provider, TraceEvent.outcome))]
+    return {"cities": [cities[name] for name in sorted(cities)], "pipeline": {
+        "pending": pending, "oldest_pending_seconds": max(0, int((datetime.now(timezone.utc) - datetime.fromisoformat(oldest)).total_seconds())) if oldest else None,
+        "last_published_at": latest, "storage_errors": errors,
+    }, "mean_safety_receipt_ms": max(0, round(safety_ms)) if safety_ms is not None else None,
+        "mean_first_resolution_ms": max(0, round(resolution_ms)) if resolution_ms is not None else None, "models": models}

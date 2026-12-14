@@ -50,9 +50,19 @@ class SafetyFacts(BaseModel):
 
 
 @dataclass(frozen=True)
+class ModelAttempt:
+    provider: str
+    outcome: str
+    duration_ms: int
+    tokens: int | None = None
+    cost_microusd: int | None = None
+
+
+@dataclass(frozen=True)
 class Guidance:
     mode: Literal["openai", "local_slm", "rules_only"] = "rules_only"
     note: str = ""
+    attempts: tuple[ModelAttempt, ...] = ()
 
     def fields(self):
         return {
@@ -104,6 +114,7 @@ class Generator:
     async def _generate(self, facts: FareFacts | SafetyFacts, deadline: float) -> Guidance:
         deadline = min(deadline, monotonic() + self.config.generation_timeout_seconds)
         config = self.config
+        attempts = []
         for mode, model, url in (
             ("openai", config.openai_model, OPENAI_URL),
             ("local_slm", config.local_slm_model, LOCAL_URL),
@@ -115,6 +126,7 @@ class Generator:
                 break
             if mode == "openai" and not self.reserve_openai():
                 LOG.info("generation provider=openai outcome=budget_blocked")
+                attempts.append(ModelAttempt(mode, "budget_blocked", 0))
                 continue
             # Leave room for the backup inside the same overall deadline.
             timeout = min(remaining, config.openai_timeout_seconds) if mode == "openai" else remaining
@@ -123,17 +135,24 @@ class Generator:
                 async with asyncio.timeout(timeout):
                     note, usage = await self.request(mode, model, url, facts)
             except (TimeoutError, httpx.TransportError, ProviderUnavailable):
+                attempts.append(ModelAttempt(mode, "unavailable", round((monotonic() - started) * 1000)))
                 LOG.info("generation provider=%s model=%s outcome=unavailable latency_ms=%d",
                          mode, model, (monotonic() - started) * 1000)
                 continue
             except (RejectedOutput, ValueError, TypeError, KeyError, IndexError, AttributeError):
+                attempts.append(ModelAttempt(mode, "rejected", round((monotonic() - started) * 1000)))
                 LOG.info("generation provider=%s model=%s outcome=rejected latency_ms=%d",
                          mode, model, (monotonic() - started) * 1000)
                 break
             LOG.info("generation provider=%s model=%s outcome=accepted latency_ms=%d tokens=%s",
                      mode, model, (monotonic() - started) * 1000, usage)
-            return Guidance(mode, note)
-        return Guidance()
+            tokens = usage if isinstance(usage, int) else None
+            # Use the configured upper rate for an estimate. Missing usage stays unknown.
+            cost = (round(tokens * config.openai_max_usd_per_million_tokens)
+                    if mode == "openai" and tokens is not None else None)
+            attempts.append(ModelAttempt(mode, "accepted", round((monotonic() - started) * 1000), tokens, cost))
+            return Guidance(mode, note, tuple(attempts))
+        return Guidance(attempts=tuple(attempts))
 
     async def request(self, mode, model, url, facts):
         screening = isinstance(facts, SafetyFacts)

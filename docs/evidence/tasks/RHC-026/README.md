@@ -1,14 +1,36 @@
-# RHC-026 · Audit foundation and workflow simplification
+# RHC-026 · End-to-end tracing and protected Audit
 
-14 December 2026 · Partial · NFR-09, EV-01, SEC-08
+14 December 2026 · NFR-09, EV-01, SEC-08
 
+## End-to-end trace and Audit view
+
+- The [Audit walkthrough](../../../DEVELOPER_GUIDE.md#review-the-audit-trail) uses the existing event history and an additive telemetry table. Audited ticket intake, evidence publication, a deduplicated incident match, fare analysis, model activity, approval and verified execution share one opaque trace ID. Trace records store fixed fields and exclude report text, prompts, evidence payloads and credentials.
+- Admins with the audit grant can read recent events, filter by exact Ticket ID and see summary metrics. A ticket-filtered view includes ticket-linked events. The unfiltered view also includes protected licence reveals and read denials without a ticket reference.
+- **Passed** · The synthetic TKT-101 API journey checked the trace and simulated refund from a second human account. It denied Support and an Admin without the audit grant. The mocked OpenAI fare response reported 57 tokens, equivalent to an estimated USD 0.000570 at the configured upper rate. Synthetic private markers and credentials did not appear in the response or captured logs.
+- **Passed** · `npm run build` and `npm test` from `frontend/`. Chrome verified the protected Audit navigation, Ticket ID filter, a shared analysis and approval trace, and the city metrics table.
+- **Passed** · `backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/verify_pipeline.py -q -W error --tb=short`. Eight development replay and workflow checks passed, including duplicate replay.
+- **Passed** · `COPILOT_VERIFY_LITEPARSE_OCR=1 backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests -q -W error --tb=short`. All 279 backend tests passed, including local OCR. `backend/.venv/bin/python ci/smoke.py` passed on rerun.
+- **Failed during development** · The first end-to-end regression exposed a missing Rider field in the published trip lookup. A later run exposed a test grant that had not persisted and a model assertion that also picked up an asynchronous Safety attempt. The corrected run uses the stored Rider link, persists the grant and selects the accepted fare result. The initial smoke returned a pytest failure before those corrections.
+- **Untested** · Live-provider billing and production load. The Audit page measures the local database. Historical events remain readable, and new measurements begin after startup. If SQLite cannot accept trace writes, there may be gaps and an application warning. The city and time-window operations dashboard remains optional under FR-19.
+
+### Audit sidebar follow-up
+
+- The running API still returned the earlier audit response without metrics or Ticket ID filtering. Restarted `npm run api` with the existing SQLite file and verified that the Admin session could load Audit and apply the exact Ticket ID filter through the RideDesk frontend origin.
+- **Passed** · `npm run build` and `npm test` from `frontend/`. Chrome received the older response, displayed a restart message, recovered with **Retry**, and loaded the filtered trace.
+
+### Simplified Audit navigation
+
+- The general Audit feed opens directly. **View trace** on a ticket-linked event shows that ticket's recorded events in chronological order. **Back to recent events** returns to the feed, including security events with no ticket reference. The same Admin grant protects both views.
+- **Passed** · `npm run build` and `npm test` from `frontend/`. Chrome confirmed the Ticket ID field was gone, opened the TKT-101 trace from an event, checked the shared trace ID and event order through verified execution, and returned to the licence reveal events.
+
+## Audit foundation and workflow simplification
+
+- Backend simplifications and the first protected feed were committed as `a2687015`.
 - The [protected audit feed](../../../DEVELOPER_REFERENCE.md#read-the-audit-feed) uses one projection across existing access, ticket, action, tool and reveal tables. Driver ownership, Support assignment, Safety reader grants and invalid HTTP sessions share the `access_audit` writer. Missing actors remain unset. The existing home-address audit event and the workflow-specific audit writes are preserved.
 - Action origin and body validation share one endpoint-to-event mapping. Admin and Support share the Workbench row component. The [restricted sample contact](../../../../data/samples/restricted_contacts.json) is seeded in SQLite and read only after the live reveal grant and assignment check. SQLite startup calls named migrations in the same order and keeps its existing transaction boundaries.
 - **Passed** · `COPILOT_VERIFY_LITEPARSE_OCR=1 backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests -q -W error --tb=short` ran 279 tests. Coverage includes legacy access-audit migration, normal anonymous sign-in probes, denied reads, the audit grant, safe feed fields, and a reveal with the contact row removed.
 - **Passed** · `backend/.venv/bin/python ci/smoke.py`, plus `npm run build` and `npm test` from `frontend/`. Chrome verified shared Workbench columns and row selection, existing approval flows, and restricted reveals against isolated data.
 - **Passed** · `npm run seed` migrated the local SQLite database. A read-only comparison with the backup confirmed the existing audit history, tickets and accounts were preserved, and foreign keys passed. Restarted the local API after seeding.
-
-The React audit view, end-to-end correlation, operational metrics and remaining denial coverage are open under RHC-026.
 
 ## Operations router consolidation
 

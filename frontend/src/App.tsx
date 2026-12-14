@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import { createRoot } from "react-dom/client"
 import { api, RequestError, type Account } from "./api"
+import { Audit } from "./Audit"
 import { DriverTrips } from "./Driver"
 import { Incidents } from "./Incidents"
 import { Report } from "./Report"
@@ -46,6 +47,22 @@ function Login({ onLogin }: { onLogin: (user: Account) => void }) {
   </form>
 }
 
+function availablePages(user: Account) {
+  const admin = user.role === "Admin"
+  const support = user.permissions.includes("support")
+  const safety = admin && user.permissions.includes("safety_team")
+  // The same ordered list drives the landing page and sidebar. The API still checks every request.
+  return [
+    { id: "report", label: "Rider report", allowed: user.permissions.includes("report_issue") },
+    { id: "work", label: "Workbench", allowed: support || safety },
+    { id: "incidents", label: "Incidents", allowed: support && user.role === "Support Agent" },
+    { id: "licences", label: "Licence reviews", allowed: admin && user.permissions.includes("compliance") },
+    { id: "approvals", label: "Approvals", allowed: support || safety || (admin && user.permissions.some(
+      grant => grant === "refund_approval" || grant === "trust_and_safety_lead")) },
+    { id: "audit", label: "Audit", allowed: admin && user.permissions.includes("audit") },
+  ].filter(page => page.allowed)
+}
+
 function App() {
   const [user, setUser] = useState<Account | null>(null)
   const [page, setPage] = useState("login")
@@ -57,14 +74,7 @@ function App() {
   function enter(account: Account | null) {
     active.current = account
     setUser(account)
-    const adminWorkbench = account?.role === "Admin" && account.permissions.some(grant =>
-      grant === "safety_team" || grant === "support")
-    setPage(account?.permissions.includes("report_issue") ? "report"
-      : account?.role === "Driver" ? "driver"
-      : adminWorkbench || (account?.role === "Support Agent" && account.permissions.includes("support")) ? "work"
-      : account?.permissions.includes("compliance") ? "licences"
-      : account?.permissions.some(grant => ["refund_approval", "trust_and_safety_lead"].includes(grant)) ? "approvals"
-      : account ? "profile" : "login")
+    setPage(account ? (account.role === "Driver" ? "driver" : availablePages(account)[0]?.id ?? "profile") : "login")
     setNotice("")
   }
 
@@ -120,22 +130,10 @@ function App() {
     {loading ? <p role="status">Checking session…</p> : <Login onLogin={enter} />}
   </main>
 
-  const support = user.role === "Support Agent" && user.permissions.includes("support")
-  const safety = user?.role === "Admin" && user.permissions.includes("safety_team")
-  const compliance = user?.role === "Admin" && user.permissions.includes("compliance")
-  const approvals = user.permissions.includes("support") || safety || (user?.role === "Admin"
-    && user.permissions.some(grant => ["refund_approval", "trust_and_safety_lead"].includes(grant)))
   const driver = user.role === "Driver"
   const ownTrips = user.permissions.includes("own_trips")
   const ownEarnings = user.permissions.includes("own_earnings")
-  // List implemented screens only, using the same grants as the content below.
-  const destinations = [
-    { id: "work", label: "Workbench", allowed: support || safety || (user.role === "Admin" && user.permissions.includes("support")) },
-    { id: "incidents", label: "Incidents", allowed: support && user?.role === "Support Agent" },
-    { id: "licences", label: "Licence reviews", allowed: compliance },
-    { id: "approvals", label: "Approvals", allowed: approvals },
-    { id: "report", label: "Rider report", allowed: user.permissions.includes("report_issue") },
-  ].filter(destination => destination.allowed)
+  const destinations = availablePages(user)
   const available = (id: string) => destinations.some(destination => destination.id === id)
   return <div className="app-shell">
     <header className="sidebar">
@@ -152,7 +150,7 @@ function App() {
         </div>
       </nav>}
     </header>
-    <main className={page === "work" || page === "driver" ? "workbench-main" : undefined}>
+    <main className={["work", "driver", "audit"].includes(page) ? "workbench-main" : undefined}>
       {notice && <p role="alert">{notice}</p>}
       {loading && <p role="status">Checking session…</p>}
       <div hidden={loading} key={user.account_id}>
@@ -165,6 +163,7 @@ function App() {
           <LicenceReviews canReveal={!!user?.permissions.includes("licence_unmask")} />}
         {page === "approvals" && available(page) && user && <Approvals account={user} />}
         {page === "incidents" && available("incidents") && <Incidents />}
+        {page === "audit" && available("audit") && <Audit />}
         {page === "profile" && user && <section className="panel narrow">
           <h1>{user.role} account</h1>
           <p>Signed in as {user.account_id}</p>

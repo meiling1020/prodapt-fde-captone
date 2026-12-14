@@ -1,9 +1,11 @@
 """Ticket views, Support analysis and chat, and Admin ticket deletion."""
 
 from datetime import datetime, timezone
+from time import monotonic
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -12,6 +14,7 @@ from ...agents.support import FareFollowUp, answer_ticket_overview, investigate
 from ...database import get_db
 from ...models import Account, ActionProposal, AuditEvent, Role, SafetyQueueItem, Ticket, ReportOriginal
 from ...security.access import COOKIE, assigned_case, current_account, permissions
+from ...services.audit import store_traces, trace_event
 from ..auth import require_same_origin
 from .safety import visible_safety_items
 
@@ -96,7 +99,11 @@ async def support_result(request: Request, db: Session, case: Ticket, question: 
         raise HTTPException(403, detail)
 
     # MCP binds the case to the stored trip and rider. No question text leaves this handler.
+    started = monotonic()
     result = await investigate(db.get_bind(), request.cookies[COOKIE], case.id, follow_up=follow_up, use_model=not chat)
+    await run_in_threadpool(store_traces, db.get_bind(), [trace_event(
+        "support_chat" if chat else "dispute_analysis", result["recommendation"], ticket_id=case.id,
+        duration_ms=round((monotonic() - started) * 1000))])
     if follow_up:
         result["chat_topic"] = follow_up
         result.setdefault("chat_answer", "I can't answer from the current evidence. " + result["explanation"])

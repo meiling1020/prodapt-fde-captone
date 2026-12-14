@@ -13,8 +13,9 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
 from ...contracts import TicketRecord, Contract, Currency, Money, Text, Timestamp, Trip
-from ...models import Driver, SourceEvent, StoredTrip
+from ...models import Driver, ReportOriginal, SourceEvent, StoredTrip
 from ...ticket_ids import canonical_ticket_id
+from ..audit import store_traces, trace_event
 from ..tickets.intake import RiderReport, record_report
 from ..tickets.triage import assess
 
@@ -70,6 +71,7 @@ class Trace(Contract):
 
 class TripLink(Contract):
     """A stream needs only these fields from a previously validated trip."""
+    rider_id: Text
     pickup_time: Timestamp
     dropoff_time: Timestamp
     currency: Currency
@@ -153,13 +155,21 @@ def drain(engine, size=250):
     while True:
         with engine.begin() as db:
             # The ledger itself is the evidence store. Publish visibility atomically.
-            result = db.exec_driver_sql("""
+            at = now().isoformat()
+            published = db.exec_driver_sql("""
                 UPDATE restricted_source_events SET processed_at=?
                 WHERE rowid IN (SELECT rowid FROM restricted_source_events
                                 WHERE processed_at IS NULL ORDER BY rowid LIMIT ?)
-            """, (now().isoformat(), size))
-            processed += result.rowcount
-        if result.rowcount < size:
+                RETURNING trip_id
+            """, (at, size)).scalars().all()
+            trip_ids = {trip_id for trip_id in published if trip_id}
+            ticket_ids = db.scalars(select(ReportOriginal.ticket_id)
+                                    .where(ReportOriginal.trip_id.in_(trip_ids))).all() if trip_ids else []
+        # Never put trace writes on the restricted intake or publication transaction.
+        store_traces(engine, [trace_event("evidence_publication", "published", occurred_at=at, ticket_id=ticket_id)
+                              for ticket_id in ticket_ids])
+        processed += len(published)
+        if len(published) < size:
             return processed
 
 

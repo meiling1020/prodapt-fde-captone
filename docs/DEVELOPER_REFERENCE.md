@@ -43,11 +43,14 @@ Passwords use Argon2id. The server stores session token digests and invalidates 
 
 - `GET /driver/trips` lists the signed-in Driver's published trips. `GET /driver/trips/{trip_id}` returns one trip with its ID, permitted coarse zones and UTC pickup and drop-off times.
 - `GET /driver/earnings` lists the signed-in Driver's earnings. `GET /driver/earnings/{earning_id}` returns one entry with its ID, trip ID, exact decimal amount as text and currency. Ownership comes from the linked published trip. The sample uses a recorded amount from [synthetic fixtures](../data/samples/driver_records.json).
-- Use a Driver session over HTTPS. A different Driver's reference and a missing reference both return HTTP 404 with `Record unavailable.`. Each denied lookup records the actor, resource type, reason and timestamp in the protected `access_audit` table. The supplied reference stays out of the audit record. The protected audit UI is RHC-026.
+- Use a Driver session over HTTPS. A different Driver's reference and a missing reference both return HTTP 404 with `Record unavailable.`. Each denied lookup records the actor, resource type, reason and timestamp in the protected `access_audit` table. The supplied reference stays out of the audit record. Review denials from [Audit](DEVELOPER_GUIDE.md#review-the-audit-trail).
 
 ## Read the audit feed
 
-`GET /audit` requires an Admin session with the `audit` grant. Use `limit` to fetch 1–100 recent events. The response projects safe metadata from the existing access, ticket, tool, action and reveal audit tables. The source and ID together identify an event. Test the route from the RideDesk browser origin at `/api/audit` after signing in as an entitled Admin.
+- `GET /audit` requires an Admin session with the `audit` grant. Use `limit` to fetch 1–100 recent events and `ticket_id` to select an exact ticket, for example `/api/audit?ticket_id=TKT-101` from the signed-in RideDesk browser.
+- The source and numeric ID identify an event. A stable trace ID connects recorded ticket intake, evidence publication, incident matches, dispute analysis, model attempts and sensitive actions. Access, tool and reveal events without a safe ticket reference appear in the unfiltered feed. Historical audits remain readable. Trace measurements start when the updated backend runs.
+- City counts use stored tickets grouped by their trip's registered city. Refund rate is the share of tickets with an active simulated refund. Unknown cities are shown separately. Resolution time runs from ticket creation to its first verified action. Safety time runs from validated intake to durable queue receipt.
+- Pipeline health shows pending event count, oldest pending age, last publication time and recorded storage errors. Model usage counts attempts by provider and outcome. Reported tokens are summed when available. OpenAI cost uses the configured upper rate and is an estimate. Any unavailable measurement is shown as unmeasured.
 
 ## Simulate a Rider report
 

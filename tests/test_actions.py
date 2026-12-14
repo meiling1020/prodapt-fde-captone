@@ -3,6 +3,7 @@
 import asyncio
 import secrets
 
+import httpx
 import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -10,7 +11,10 @@ from sqlalchemy.orm import Session
 from app.models import Account, ActionAudit, ActionProposal, Ticket, Role, SourceEvent, SuspensionReview
 from app.security.access import PASSWORDS
 from app.seeds.demo import seed_suspension
+from app.services import generation
 from app.services.actions.approvals import APPROVAL_GRANTS
+from app.services.operations.ingest import Importer
+from app.settings import Settings
 
 pytestmark = pytest.mark.anyio
 
@@ -60,6 +64,76 @@ async def action_access(access, sign_in, request_headers):
                                  })
 
     return client, engine, login, get_draft, submit, decide
+
+
+async def test_refund_traces_link_published_evidence_to_the_verified_action(
+    action_access, request_headers, monkeypatch, caplog,
+):
+    client, engine, login, get_draft, submit, decide = action_access
+    fixture_marker = "private-trace-canary"
+    ingest_token = secrets.token_urlsafe(32)
+    monkeypatch.setenv("COPILOT_INGEST_TOKEN", ingest_token)
+    monkeypatch.setenv("OPENAI_API_KEY", "fixture-trace-key")
+    model = generation.Generator(Settings(
+        _env_file=None, openai_model="fixture", openai_session_budget_usd="1",
+        openai_max_usd_per_million_tokens="10",
+    ), httpx.MockTransport(lambda request: httpx.Response(200, json={
+        "choices": [{"message": {"content": '{"note":"approval"}'}, "finish_reason": "stop"}],
+        "usage": {"total_tokens": 57},
+    })))
+    monkeypatch.setattr(generation, "generator", model)
+    scope = dict(city="Bengaluru", zone="A", service="payments", error_family="timeout_retry",
+                 occurred_at="2026-12-12T12:30:00Z")
+    # Publish a synthetic Support signal for the same trip using the normal event endpoint.
+    importer = Importer(engine)
+    importer.load_links({"T-101"})
+    assert importer.ingest("tickets", [dict(scope, ticket_id="trace-signal", trip_id="T-101",
+                                           text=fixture_marker, channel="chat", bitext_row=1)])["accepted"] == 1
+    response = await client.post("/events", headers={"Authorization": f"Bearer {ingest_token}"},
+                                 json={"version": "v4", "source": "alerts",
+                                       "records": [dict(scope, event_id="trace-alert")]})
+    assert response.json()["accepted"] == 1
+    await login("OP-01")
+    board = await client.get("/incidents?city=Bengaluru")
+    incident, = board.json()["items"]
+    assert (await client.get("/incidents?city=Bengaluru")).status_code == 200
+    analysis = await client.post("/tickets/TKT-101/analysis", headers=request_headers)
+    assert analysis.json()["generation_mode"] == "openai"
+    proposed = (await submit(await get_draft(REFUND))).json()
+    assert (await client.get("/audit?ticket_id=TKT-101")).status_code == 403
+
+    await login(APPROVER)
+    assert (await decide(proposed)).status_code == 200
+    effect = await client.post(f"/actions/{proposed['action_id']}/execute", headers=request_headers,
+                               json={"version": proposed["version"]})
+    assert effect.json()["status"] == "verified"
+    assert (await client.get("/audit")).status_code == 403
+    with Session(engine) as db, db.begin():
+        approver = db.get(Account, APPROVER)
+        approver.grants.append("audit")
+    await login(APPROVER)
+    response = await client.get("/audit?ticket_id=TKT-101")
+    assert response.status_code == 200 and response.headers["cache-control"] == "no-store"
+    items = response.json()["items"]
+    assert {item["ticket_id"] for item in items} == {"TKT-101"}
+    assert len({item["trace_id"] for item in items}) == 1 and items[0]["trace_id"]
+    by_event = {item["event"]: item for item in items}
+    assert {"report_received", "evidence_publication", "correlation", "dispute_analysis",
+            "model", "approved", "verified"} <= by_event.keys()
+    assert [item["incident_id"] for item in items if item["event"] == "correlation"] == [incident["incident_id"]]
+    # Background safety screening may also run. Isolate the accepted fare response.
+    fare_attempt, = [item for item in items if item["event"] == "model" and item["outcome"] == "accepted"]
+    assert (fare_attempt["provider"], fare_attempt["tokens"]) == ("openai", 57)
+    assert fare_attempt["duration_ms"] >= 0
+    metrics = response.json()["metrics"]
+    assert metrics["pipeline"]["pending"] == 0 and metrics["pipeline"]["last_published_at"]
+    assert metrics["mean_first_resolution_ms"] is not None
+    assert sum(city["refunded_tickets"] for city in metrics["cities"]) == 1
+    assert {"provider": "openai", "outcome": "accepted", "count": 1, "tokens": 57,
+            "estimated_cost_usd": "0.000570"} in metrics["models"]
+    assert all(marker not in response.text + caplog.text for marker in (
+        fixture_marker, "fixture-trace-key", ingest_token, "trace-signal", "trace-alert",
+    ))
 
 
 @pytest.mark.parametrize("example,target", [(REFUND, "PAY-101"), (SUSPENSION, "D-55120")])

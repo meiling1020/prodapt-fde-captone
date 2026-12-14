@@ -224,6 +224,23 @@ class AccessAudit(Base):
     occurred_at: Mapped[str]
 
 
+class TraceEvent(Base):
+    """Operational measurements contain fixed codes and server-known references only."""
+    __tablename__ = "trace_events"
+    __table_args__ = (UniqueConstraint("stage", "ticket_id", "incident_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ticket_id: Mapped[str | None] = mapped_column(ForeignKey("tickets.id"), index=True)
+    incident_id: Mapped[str | None]
+    stage: Mapped[str]
+    outcome: Mapped[str]
+    occurred_at: Mapped[str] = mapped_column(index=True)
+    duration_ms: Mapped[int | None]
+    provider: Mapped[str | None]
+    tokens: Mapped[int | None]
+    cost_microusd: Mapped[int | None]
+
+
 class DriverReview(Base):
     """A separate assignment for compliance. Never expose the original driver ID."""
     __tablename__ = "restricted_driver_reviews"

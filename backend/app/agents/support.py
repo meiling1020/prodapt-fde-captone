@@ -7,6 +7,7 @@ from time import monotonic
 from typing import Literal
 
 from fastapi import HTTPException
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -14,6 +15,7 @@ from . import fraud
 from ..models import GPSReview, StoredTrip
 from ..security.access import digest, session_account
 from ..services import generation
+from ..services.audit import model_traces, store_traces
 from ..services.evidence.fares import FareEvidence, calculate
 from ..services.evidence.geography import coarse_zone, trip_city
 from ..services.evidence.routes import Route
@@ -114,6 +116,8 @@ async def investigate(engine, token, ticket_id, *, follow_up: FareFollowUp | Non
                 result.update(trip_map(db, current.trip_id))
         except (HTTPException, PermissionError, SQLAlchemyError, ValueError, KeyError):
             return needs_review(ticket_id, "Access or evidence changed. Check the case and retry.")
+        if use_model:
+            await run_in_threadpool(store_traces, engine, model_traces(ticket_id, guidance))
         result.update(guidance.fields())
         if follow_up:
             # Answer from the same verified amounts and citations shown in the workbench.

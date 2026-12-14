@@ -5,7 +5,7 @@
 ## Where to start
 
 - Follow the [delivery order](PLANS.md#delivery-order). In each row, **After** lists prerequisite RHC tickets and **Hours** includes verification and evidence.
-- RHC-025 has local API and browser evidence for Driver-owned trips and earnings. **Next is RHC-026**, end-to-end traces and the protected audit view. Reassess capacity before taking the next increment.
+- RHC-026 adds a local end-to-end trace and the protected Audit view. **Next is RHC-027**, replaying the six assignment questions and four specialist workflows. Reassess capacity before taking the next increment.
 - Start at the relevant milestone below. Earlier estimates and results are in the [delivery checkpoint history](evidence/delivery-checkpoints.md).
 
 ## Record each increment
@@ -45,7 +45,7 @@ RHC-010 closed the deterministic and import portions of A, C and G locally. See 
 
 **RHC-007** · [Defined a denial event](../backend/app/contracts.py) that works without a ticket ID. `access_audit` now handles read denials with or without a known actor. Capture UTC time, opaque actor ID when known, action, resource type, permitted reference and reason code. Exclude credentials, session tokens, raw questions and locations.
 
-**RHC-026** · The [shared audit service](../backend/app/services/audit.py) now records Driver ownership, Support assignment, Safety queue permission and invalid HTTP session denials. The protected `GET /audit` feed includes those events and existing ticket, action, tool and reveal history. The end-to-end trace, React audit view and remaining denial coverage are still open. Preserve the existing home-address refusal and avoid duplicate events.
+**RHC-026** · The [shared audit service](../backend/app/services/audit.py) records Driver ownership, Support assignment, Safety queue permission and invalid HTTP session denials. The protected Audit view includes those events and the existing ticket, action, tool and reveal history. The local trace connects intake through verified action. The broader cross-role denial matrix remains in RHC-028.
 
 **RHC-028** · Test denied queue access, another operator’s ticket, revoked sessions and home-address requests. Verify one sanitised event per attempt in the protected audit view and no resource existence disclosure to the caller.
 
@@ -131,7 +131,7 @@ RHC-010 closed the deterministic and import portions of A, C and G locally. See 
 | RHC-022 | A | 1 | 005 | FR-09 FR-12 FR-13 SEC-04 | Start React shell with demo report, login, role navigation and one protected workbench result. `frontend/src/App.tsx`, `frontend/src/Report.tsx` | Submit TKT-101 and view cited result as Support. Confirm Rider sees only a receipt and no restricted menu. | [Done locally](evidence/tasks/RHC-022/README.md) |
 | RHC-024 | D | 1 | 018, 019, 021, 022 | FR-09 FR-10 SEC-05 SEC-09 | Add restricted safety, licence and approval views using shared ticket components. `frontend/src/Review.tsx`, `routers/reviews/unmask.py` | Switch reviewer accounts and complete both decisions. Check entitled UI-only unmask with reason and audit, and denied attempts. Verify [restricted assignment](#c-s1-delivery-depends-on-one-reviewer). | [Done locally](evidence/tasks/RHC-024/README.md). Reviewer switching, simulated actions, local OCRia-nano and the audited synthetic licence image reveal verified. |
 | RHC-025 | D | 0.5 | 002, 022 | FR-14 NEG-02 SEC-04 | Expose driver-owned trip and earnings view. `routers/drivers.py`, `frontend/src/Driver.tsx` | Owner sees T-401. Changed trip or earnings reference reveals nothing and logs a denial. | [Done locally](evidence/tasks/RHC-025/README.md). Verified owned records, cross-driver and missing-reference denials, and protected audit records. |
-| RHC-026 | E | 1 | 021, 023, 024 | NFR-09 EV-01 SEC-08 | Connect trace IDs across ingestion, analysis, models and actions. Add a protected audit view. `services/audit.py`, `frontend/src/Audit.tsx` | Trace a ticket end to end. Reconcile denials, unmask and approval events, city rates, latency, lag, errors, tokens and cost. Deny unauthorised audit reads. Close [denial recording gaps](#b-missing-access-denial-audits). | Partial. The shared feed and read-denial checks are implemented. The React view and end-to-end traces are pending. |
+| RHC-026 | E | 1 | 021, 023, 024 | NFR-09 EV-01 SEC-08 | Connect trace IDs across ingestion, analysis, models and actions. Add a protected audit view. `services/audit.py`, `frontend/src/Audit.tsx` | Trace a ticket end to end. Reconcile denials, unmask and approval events, city rates, latency, lag, errors, tokens and cost. Deny unauthorised audit reads. Close [denial recording gaps](#b-missing-access-denial-audits). | [Done locally](evidence/tasks/RHC-026/README.md) using fixtures and a mocked provider. |
 | RHC-027 | E | 0.5 | 023, 024, 025, 026 | FR-10 FR-20 FR-15 SEC-04 | Replay the six PDF questions and all four specialist workflows. `tests/test_journeys.py` | Capture tool traces, human decisions and fallback. Prove isolation across tickets, agents and grants. | Todo |
 
 ## M6 · Evaluation and release gates
