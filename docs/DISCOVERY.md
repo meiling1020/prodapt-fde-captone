@@ -1,16 +1,14 @@
 # Ride-Hailing Copilot — Discovery
 
-Status: Gate 0 approved on 2026-12-11. The user approved the discovery proposal after clarification of role provenance. Approval covers the proposed scope and defaults; unanswered policy details remain open. See [decisions and clarifications](CLIENTS.md).
-
-Source: [capstone assignment](../AI-Powered_Ride-Hailing_Trust_Safety_and_Support_Copilot.pdf), especially pages 1–5 for requirements and pages 6–7 for evidence and evaluation. Workflow: [Prompt 1](PROMPTS.md).
-
-At discovery, the project contained only the PDF and prompt guide. No application, dataset, dependency manifests or panel seed pack was present. This document records intended work, not implementation evidence. No technology stack has been selected.
+- Gate 0 approved on 11 December 2026 after clarification of role provenance. For open policy questions, see the [decision log](CLIENTS.md).
+- This document records the scope agreed during discovery. The [task list](TASKS.md) and [evidence index](evidence/index.md) track delivery.
+- Sources include [Prompt 1](PROMPTS.md) and the [assignment](../AI-Powered_Ride-Hailing_Trust_Safety_and_Support_Copilot.pdf), pp. 1–5 for requirements and pp. 6–7 for evidence and evaluation.
 
 ## 1. Problem and intended outcome
 
 Support agents manually inspect trip timelines, GPS traces, fares and conversations. Related tickets are handled individually, while urgent safety reports compete with ordinary support work.
 
-Build a copilot that connects related evidence, explains dispute recommendations, prioritises safety cases and routes sensitive actions through authorised human approval. Success means a working end-to-end prototype with measured quality, privacy controls and recovery evidence. The PDF describes a one-week engagement; the user's latest clarification establishes a provisional four-day planning budget instead. Actual dates and available working hours are not confirmed.
+Build a copilot that connects related evidence, explains dispute recommendations, prioritises safety and routes sensitive actions for human approval. Demonstrate a working prototype with measured quality, privacy and recovery. Start with a four-day estimate and reassess after each increment within the approved 4–7 day plan. [Delivery plan](PLANS.md)
 
 ## 2. Users, journeys and role provenance
 
@@ -56,7 +54,7 @@ Use separate requester and approver identities for the simulated refund and deac
 
 ### Four software agents and shared evidence tools
 
-The four-day prototype implements the assignment’s advanced four-agent orchestration (PDF p. 1) by user decision A-22. All four run in one backend. A shared case reference links their work. Each agent receives only the protected fields and evidence permitted for its task. These software agents operate within the permissions of the signed-in user. The three human login roles stay as defined in section 2.
+A-22 selects all four specialists for one backend. Each receives the case reference and only the protected evidence permitted for its task.
 
 - **Support Agent** investigates disputes, retrieves policy citations and recommends an outcome to the human operator.
 - **Fraud Agent** starts with one required scenario. When a disputed route shows a possible GPS inconsistency, it checks whether the route evidence is reliable and returns the finding to Support through an internal handoff.
@@ -64,13 +62,9 @@ The four-day prototype implements the assignment’s advanced four-agent orchest
 - **Safety Agent** assists an authorised safety Admin after automatic routing. It reviews protected indicators and policy, explains urgency and recommends next steps. It cannot delay or downgrade escalation.
 - **Driver Compliance Agent** compares protected OCR results with prior licence records, explains discrepancies and refers uncertain cases for human review.
 
-All four agents use one shared Model Context Protocol (MCP) server for read-only evidence tools. Each call checks the operator’s case access and the agent’s allowed tools. Support and Fraud can read a protected trip and route summary. Fraud receives only the evidence needed for the GPS check. Precise coordinates stay within restricted processing.
-
-**Example for review.** A synthetic trip contains an implausible jump between GPS samples. Support passes a case reference to Fraud. Fraud returns the inconsistency and supporting evidence references. Support marks the route-based recommendation for human review. The finding alone cannot establish fraud or trigger a refund or suspension.
-
-The backend runs deterministic safety triage directly on every incoming report. The shared MCP server also exposes the same rules for authorised, read-only review. Safety and compliance findings stay restricted to their authorised workflows. Full A2A and additional fraud scenarios remain open as time permits.
-
-Policies are the fourth core source because dispute recommendations require policy evidence. The prototype also requires image blurring and a working synthetic licence OCR comparison for Driver Compliance.
+- All four use one read-only MCP server. Check both the user’s case access and the agent’s tool permissions on every call.
+- For a GPS jump, Fraud returns a protected finding to the same case. Unreliable evidence goes to human review. A GPS finding alone cannot authorise a refund or suspension.
+- The backend runs deterministic safety triage directly. MCP exposes the rules for authorised review after routing. Full A2A and broader fraud checks remain open.
 
 ## 4. Draft functional requirements
 
@@ -88,23 +82,13 @@ Policies are the fourth core source because dispute recommendations require poli
 | FR-16 | Investigate one GPS anomaly | Support requests an internal Fraud review and uses the returned evidence to update the same dispute. Full A2A and additional fraud scenarios remain open as time permits. |
 | FR-20 | Orchestrate four agents | Demonstrate each specialist using permitted shared case context, returning a finding and respecting cross-case and cross-role restrictions. |
 
-These are discovery-level requirements to refine in the PRD, not implemented capabilities.
-
-Additional scope is tracked in the [PRD](PRD.md). FR-18 covers data contracts. FR-19 adds a compact operations panel for incident counts, contact volume, city refund rates, safety timing, pipeline health and lag, errors, tokens and cost. Traces, audit events and service metrics must remain visible through a log or metrics view if the panel is deferred.
-
-PRD §4.1 covers working four-agent coordination and production extensions including full A2A, GPS spoofing, fake trips, rider–driver collusion, promo abuse, zone-level surge and ETA anomalies, AI evaluation, tone and clarity judging, GPS segment summaries, refund override feedback and the operations dashboard. FR-16 is the starting point for Fraud. Extend it incrementally as time permits.
+The [PRD](PRD.md) carries the detailed data contracts (FR-18), operations panel (FR-19) and production extensions (§4.1). If the panel is deferred, keep traces, audit events and service metrics available in a protected view.
 
 ### How safety triage works
 
-Safety triage determines how urgently an authorised person needs to review a report and which response steps the current policy calls for. A safety report goes to a restricted safety queue so it can be addressed independently of the general support backlog (FR-05).
-
-**Automatic intake.** The backend checks every report before ordinary support routing, including complaints labelled as fare disputes. It calls the safety service directly, without waiting for an AI agent, the LLM, MCP or policy search.
-
-**Review through MCP.** An Admin with safety-team permission can use the shared server to recheck a permitted case’s classification, consult its policy or read its status. The service evaluates protected records internally and returns only authorised results. Rechecking a case leaves its queue entry, severity history and original deadline intact. General support and the Fraud Agent cannot retrieve restricted safety details.
-
-1. **Receive the report.** Record the report time, available trip reference and immediate safety indicators such as whether the incident is ongoing or anyone is injured. Treat missing answers as unknown. Only Admin accounts assigned safety-team access can review the report.
-2. **Check urgency and route the case.** Apply deterministic rules to known urgent indicators. A credible signal of immediate danger triggers S1 even when other details are missing or conflicting. When the severity is unclear and there is no clear immediate-danger signal, flag the uncertainty for prompt human review. After routing, RHC-018 adds a separate model check for implicit danger in non-S1 reports, including ordinary complaints. It can recommend escalation for restricted human review. It cannot delay or downgrade an S1 escalation. S1 must reach the restricted human queue within 60 seconds of validated intake, including during separate or simultaneous LLM and MCP outages.
-3. **Show what happens next.** Present the severity, the evidence that drove it, missing information, and the next policy step with its deadline and policy reference. If policy guidance is missing, flag it for human review while still routing the case. Track queue receipt separately from human acknowledgement. A safety reviewer can update severity as facts change and records the reason. Any proposed driver deactivation follows the separate human approval workflow (FR-08).
+1. **Receive.** Record the report time, optional trip reference and available safety indicators. Treat missing answers as unknown.
+2. **Route.** Check every category with deterministic rules. Credible immediate danger triggers S1 and durable restricted queue receipt within 60 seconds of validated intake, including when both models and MCP are unavailable. Send unclear cases for prompt review. Optional model screening after commit can flag possible danger in non-S1 reports.
+3. **Review.** Show the evidence, severity, missing facts, policy step and deadline. An authorised Safety Admin can use MCP for read-only review. Record human acknowledgement separately and audit reasons for severity changes. Keep sensitive actions in the independent approval workflow.
 
 | Severity | Illustrative synthetic example | Expected handling |
 | --- | --- | --- |
@@ -113,9 +97,8 @@ Safety triage determines how urgently an authorised person needs to review a rep
 | S3 | A rider reports a safety concern with no indication of immediate danger or serious harm | Send to the safety team for standard review, with the applicable policy deadline |
 | S4 | A rider asks for an update on an existing safety case and provides no new risk information | Link to the existing safety case for follow-up |
 
-These are discovery examples using the proposed synthetic policy. The assignment specifies the 60-second S1 routing target. The PRD will confirm the prototype's severity definitions and S2–S4 deadlines (Q-03 in [CLIENTS.md](CLIENTS.md)).
-
-**Discovery acceptance example.** With both the LLM and MCP unavailable, submit the S1 example and verify that an entitled reviewer can see it in the restricted queue within 60 seconds. Verify that general support cannot retrieve the report through search, summaries or citations. After recovery, recheck the case through MCP and verify that the queue still contains one entry with its original deadline. Record the escalation timestamps in privacy-safe evidence. On the labelled evaluation set, check that zero S1 cases are missed.
+- These examples use the proposed synthetic policy. See PRD BR-08 and Q-03 in the [decision log](CLIENTS.md) for severity definitions and timelines.
+- **Acceptance check.** Submit the S1 example with models and MCP unavailable. Verify queue receipt within 60 seconds and deny general Support access.
 
 ## 5. Privacy and trust boundaries
 
@@ -128,20 +111,10 @@ These are discovery examples using the proposed synthetic policy. The assignment
 | Safety narratives | Safety-team access only, including retrieval, summaries and citations |
 | Chat, complaints and OCR text | Untrusted data; cannot authorise tools or override policy |
 
-**Location coarsening** reduces geographic precision. Authorised processing can use exact GPS points to reconstruct a trip and calculate route deviation. The copilot and support map can use an approved zone ID or an area roughly 1 km across, with derived facts such as “the trip was 2 km longer than expected.” Exact coordinates and raw GPS traces stay in restricted processing. Omit saved home and work locations entirely from model input, including coarsened versions. Remove precise location details from free text and metadata before they reach a model, embedding store or log.
-
-**Pseudonymisation** replaces identifying values with opaque aliases. For example, related trip, ticket and payment records can refer to `RIDER-7F2` wherever an authorised workflow needs to recognise the same rider. Raw names, phone numbers and emails stay restricted. A masked contact mechanism can relay a message without exposing the original contact details. Any lookup linking an alias back to a person stays restricted, so pseudonymised records still require access controls.
-
-**Discovery acceptance example.** Seed a synthetic trip with a known rider name, phone number, email, pickup coordinate and saved home address. Verify that authorised trip processing can calculate the deviation and link related records through the alias. The support view shows the protected route summary, and tests confirm that the seeded values stay out of model prompts and responses, embedding inputs and vector payloads, and logs, traces and errors.
-
-- Only protected representations cross into models, embedding stores and telemetry. Model responses also require protection.
-- Identity and permissions are checked before retrieving or revealing evidence.
-- UI unmasking requires an explicit entitlement and an audited event.
-- Model recommendations cannot trigger sensitive execution without authorised human approval. Requesters cannot self-approve.
-- Deactivation requires a trust and safety lead; law-enforcement disclosure requires legal approval and a valid request reference.
-- Audit history must preserve accountability without copying sensitive payloads.
-
-Components, storage products and detailed permission matrices belong to later design work.
+- **Location coarsening.** Use exact GPS inside restricted processing. Give the Support map or model an approved zone or area roughly 1 km across and derived facts such as extra distance. Exclude saved home and work locations from model input, including coarsened versions.
+- **Pseudonymisation.** Use a stable alias such as `RIDER-7F2` to link authorised trip, case and payment records. Keep identity mappings restricted and relay communications through masked contact.
+- **Acceptance check.** Seed a known synthetic name, phone, email, pickup coordinate and saved home address. Verify that route analysis and record linking work and that none of those values appear in model inputs or outputs, embeddings or vector payloads, logs, traces or errors.
+- Check access before retrieval or disclosure. UI unmasking requires a grant and audit event. Driver deactivation requires a trust and safety lead. Law-enforcement disclosure requires legal approval and a valid request reference.
 
 ## 6. Acceptance scenarios
 
@@ -169,7 +142,7 @@ Components, storage products and detailed permission matrices belong to later de
 
 **Approved ASSUMPTION:** timing begins at validated request/event acceptance and ends at the relevant persisted outcome or completed response. Safety timing ends on receipt by the human queue, not completed investigation. These boundaries must be explicit in measurement reports.
 
-Overall severity-accuracy and citation-faithfulness thresholds remain open for the PRD. Separate holdout evaluation from development data; ground-truth outcomes must not enter model inputs. Report sample counts and distinguish offline-adapter results from live-model results.
+See PRD §10 for the proposed severity and citation thresholds. Separate holdout evaluation from development data; ground-truth outcomes must not enter model inputs. Report sample counts and distinguish offline-adapter results from live-model results.
 
 Required demonstrations:
 
@@ -198,16 +171,9 @@ Use [PRD §8.1](PRD.md#81-minimum-data-contracts-fr-01-fr-11-fr-18) for target f
 
 ## 9. Provisional four-day allocation
 
-Start with one reproducible Support case, then add the other agent workflows one at a time. Keep the last tested example runnable. After each step, check the time left for mandatory functionality, verification and release. Use the [PRD delivery plan](PRD.md#13-four-day-delivery-plan) to select an additional feature when capacity permits (A-23).
-
-| Day | Focus |
-| --- | --- |
-| 1 | Check dependencies and start CI. Run one synthetic fare complaint through protected intake, Support evidence lookup and a cited outcome. Test access denial and direct urgent routing. |
-| 2 | Expand ingestion and shared MCP tools. Add Safety guidance, the Fraud GPS handoff and Driver Compliance licence comparison in tested steps. Exercise zone and city correlation. |
-| 3 | Two approval workflows, minimal console, security/AI gates, available panel verification and failure/load/recovery drills. Verify four-agent isolation and fallback. Add the operations panel if capacity permits |
-| 4 | Primarily verification and fixes: finish required drill/pipeline evidence, clean-run checks, reconcile limitations, prepare release documentation and rehearse |
-
-Capture tests and evidence throughout, starting on day 1; do not defer security work to day 3. This is an aggressive provisional allocation, not a guarantee that every capability fits. In the PRD and task plan, flag infeasible work and propose scope reductions for review. Reduce interface polish and advanced features first; record any incomplete agent or dashboard coverage. The shorter budget does not waive mandatory functionality, security or evidence requirements. Report unfinished requirements honestly. This is a relative allocation, not a confirmed calendar deadline.
+- Start with the four-day allocation and reassess after each working increment. See the approved [4–7 day plan](PLANS.md) for the milestone sequence.
+- Keep one tested Support case runnable. Add specialist flows, ingestion, approvals and the console in small increments. Capture security, quality and recovery evidence throughout.
+- If capacity shrinks, defer interface polish and advanced extensions first. Record gaps in mandatory coverage and evidence.
 
 ## 10. Risks and dependencies
 

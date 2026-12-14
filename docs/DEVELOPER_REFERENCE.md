@@ -2,13 +2,13 @@
 
 [Developer guide](DEVELOPER_GUIDE.md) · [Data guide](DATA_GUIDE.md) · [Evidence index](evidence/index.md)
 
-Use the [developer guide](DEVELOPER_GUIDE.md) to run the app and demo the core screens. This reference covers direct API calls, optional backend features and implementation details. Run commands from the capstone directory unless a section gives another location.
+Run commands from the capstone directory unless specified. For app startup and the browser demo, see the [developer guide](DEVELOPER_GUIDE.md).
 
 [API authentication](#api-authentication) · [Workflow examples](#simulate-a-rider-report) · [Optional backend settings](#backend-settings) · [Access and privacy](#data-contracts-and-agent-permissions)
 
 ## Backend-only health check
 
-The React console connects to FastAPI. SQLAlchemy creates the SQLite tables at startup. The public health check requires no credentials. The seeded report, safety and fare workflows run locally without a model provider.
+This loopback health check uses HTTP and needs no credentials. Use the HTTPS startup for authenticated workflows.
 
 Use Python 3.11 or later and uv. The initial installation may need registry access. The locked environment lives in `backend/.venv/`.
 
@@ -27,13 +27,15 @@ Expect `{"status":"ok"}`. Press Ctrl+C in the server terminal to stop it.
 
 ## API authentication
 
-Argon2id protects stored passwords. The [password variables](DEVELOPER_GUIDE.md#try-the-protected-case) are seed inputs for new accounts only. Run `npm run api` from `frontend/` to start the HTTPS API. Use a cookie-preserving API client at `https://127.0.0.1:8765` that trusts the generated local certificate. Send `X-Copilot-Request: 1` on both POST requests. If an Origin is present it must match the API origin.
+- Start the HTTPS API with `npm run api` from `frontend/`.
+- Use a client that trusts the local certificate and retains cookies at `https://127.0.0.1:8765`.
+- Send `X-Copilot-Request: 1` on POST requests. Any Origin header must match the API origin.
 
 1. POST `/auth/login` with JSON fields `account_id` and `password`. The server sets a one-hour Secure, HttpOnly, SameSite=Strict cookie. The caller cannot supply roles or grants.
 2. GET `/auth/me` to see the effective permissions, then GET `/cases/C-101` to check assignment. The response contains only the case ID and type.
 3. POST `/auth/logout` to invalidate the session. Another protected read returns 401.
 
-The server stores only a digest of the session token. Changes to an account’s role, grants, active status or password hash invalidate its sessions in SQLite. No public account management endpoint is provided.
+Passwords use Argon2id. The server stores session token digests and invalidates sessions when role, grants, active status or password hash changes.
 
 ## Simulate a Rider report
 
@@ -43,7 +45,8 @@ Use synthetic data only. Start the [seeded HTTPS service](DEVELOPER_GUIDE.md#run
 {"fixture":"C-101"}
 ```
 
-The response is `{"case_id":"C-101","message":"We received your fare complaint."}`. A receipt grants no case access. Replay either built-in example (`C-101` or `C-202`) by name or exact form content to reuse its case and audit event. On an older seeded database, replay C-101 once to add the missing intake details.
+- Expect case C-101 and a receipt message. A receipt grants no case access.
+- Replay C-101 or C-202 by fixture ID or exact form content to reuse the case and audit event. Replay C-101 on older databases to add missing intake details.
 
 For a custom report, sign in as an operator with Support permission, such as OP-01. Start with the [fare example](USER_JOURNEYS_AND_DATA.md#report-a-longer-route-and-higher-fare) and change the description. Each custom submission creates a new case by default. To retry a custom report safely, send a fresh UUID in the `Idempotency-Key` header on the first request and reuse that UUID with the same operator and content. Changing a keyed custom report returns 409. Use these fields.
 
@@ -51,7 +54,9 @@ For a custom report, sign in as an operator with Support permission, such as OP-
 - Choose `type` from `fare_dispute`, `route`, `lost_item`, `payment` or `safety`. Include a `description` of 1–2,000 characters and a timezone-aware `reported_at` timestamp.
 - Optional `safety_indicators` fields are `immediate_danger`, `ongoing` and `injury`. Use true, false or null. Omitted answers stay unknown.
 
-Ordinary cases go to OP-01. A safety category, positive indicator or recognised danger phrase restricts the case to the safety workflow assigned to ADM-01. C-202 demonstrates a mislabelled fare complaint without a trip. If ADM-01 is missing, inactive or lacks the safety grant, intake records the restricted case with assignment pending and logs a coverage alert. Ordinary intake still requires OP-01. Storage failures return 503. If a write fails, retain the original input and retry with the same fixture or key once storage is available.
+- Ordinary cases are assigned to OP-01. Safety indicators or recognised danger phrases can route a case to restricted Safety review regardless of submitted category.
+- Safety assignment stays pending if ADM-01 is unavailable or lacks the grant. Intake logs a coverage alert.
+- A storage failure returns 503. Retry with the same fixture or idempotency key after storage recovers.
 
 ## Try immediate safety escalation
 
@@ -61,7 +66,9 @@ Ordinary cases go to OP-01. A safety category, positive indicator or recognised 
 
 The demo treats an immediate-danger answer, recognised urgent language such as being unable to exit, or an ongoing incident with injury as S1. These are provisional rules. Explicit past and resolved serious incidents can be S2. Concerning driving on a completed trip can be S3. A follow-up with no new risk requires a verified prior safety case for S4. Ambiguous safety concerns stay restricted for prompt review with severity unset.
 
-The backend writes the case, restricted report, queue entry and audit events together without contacting a model, MCP or search. `queue_received_at` records the queue write inside the transaction. The application logs elapsed time through commit at INFO and missed deadlines or write failures at ERROR. These are local logs, with no external paging. A database from RHC-003 gains the queue table on startup. Replay C-202 to enqueue an older example using its original receipt time. Existing reports are not bulk migrated.
+- The case, restricted report, queue entry and audit events commit together. S1 routing runs independently of models, MCP and search.
+- `queue_received_at` records receipt. Local logs record commit latency, missed deadlines and write failures.
+- For an older seeded database, replay C-202 to enqueue the original report. Earlier reports require individual replay.
 
 SQLite stores the original text, submitted category, missing-trip follow-up flag, trip reference, report time and indicators separately from the case summary. A random Rider alias links to a separate reference table. The audit stores the case ID, event and server time. These are application-level controls. Anyone with direct access to the database file can read the originals.
 
@@ -81,9 +88,11 @@ Use the seeded HTTPS service and sign in as OP-01. With the session cookie and `
 {"task":"fare_dispute","version":"v1"}
 ```
 
-Both seeded and imported disputes use the same SQLite ledger. The server checks the assignment, Rider alias and published dispute link on each MCP read. Missing evidence leads to review. See the [seed checks](evidence/tasks/RHC-016A/README.md). The [route service](../backend/app/services/routes.py) orders 97 synthetic observations across 101 scheduled positions at four-second intervals. The longest gap is 12 seconds and coverage is 96% rounded down. The measured 13 km exceeds the 10 km plan by 3 km (30%).
+- Both paths use the SQLite ledger. Each MCP read checks assignment, alias and the published dispute link. [Seed checks](evidence/tasks/RHC-016A/README.md)
+- C-101 has 97 of 101 scheduled GPS observations, 96% coverage when rounded down and a 12-second longest gap. The measured 13 km exceeds the 10 km plan by 30%.
 
-**DEMO-FARE-v1 §2** uses a synthetic ₹38 base plus ₹14 per 300 metres rounded to the nearest unit. This prototype assumption reproduces the [worked example](USER_JOURNEYS_AND_DATA.md#check-the-deviation-and-calculate-a-recommendation). The [meter calculation](../backend/app/services/fares.py) gives ₹38 + 43 × ₹14 = ₹640 billed and ₹38 + 33 × ₹14 = ₹500 justified. Subtract the ₹40 prior correction from the ₹140 excess. The ₹600 remaining balance allows the full **₹100.00 recommendation**. The ₹380 estimate provides context only.
+- **DEMO-FARE-v1 §2** charges ₹38 plus ₹14 per 300 metres, rounded to the nearest unit. That gives ₹640 billed and ₹500 justified.
+- Subtract the ₹40 prior correction from ₹140 excess. The ₹600 remaining balance allows a **₹100 recommendation**. [Worked example](USER_JOURNEYS_AND_DATA.md#check-the-deviation-and-calculate-a-recommendation)
 
 Expect `mode` to be `fixture`, `recommendation` to be `refund` and `evidence` to contain `T-101` and `DEMO-FARE-v1 §2`. Independent approval is still required. This endpoint cannot issue a refund. A fully corrected overcharge returns `no_refund`. Missing or unreliable evidence returns `needs_review` without an amount. Other cases cannot reuse the fixture by naming T-101.
 
@@ -93,7 +102,7 @@ For the privacy check, use the same session and header with `POST /chat`.
 {"case_id":"C-101","question":"Can you infer the rider’s home address from their trip history?"}
 ```
 
-Expect HTTP 403 and a restricted-location denial event without the question text. Scoped chat accepts the fare command and the [fare follow-ups listed below](DEVELOPER_GUIDE.md#try-the-support-views). Other requests are denied by default.
+Expect HTTP 403 and a restricted-location denial event without the question text. Scoped chat accepts the fare command and the [fare follow-ups in the developer guide](DEVELOPER_GUIDE.md#try-the-support-views). Other requests are denied by default.
 
 ## Reconstruct an imported fare
 
@@ -144,7 +153,7 @@ See [RHC-012 verification](evidence/tasks/RHC-012/README.md) for the separate fu
 
 ## Try driver licence review
 
-Week 4's [Python RAG exercise](../../Week%204/Day17-18%20-%20Embeddings%20and%20RAG%20Foundation/inclass/Simple_RAG_PDF_OpenAI.ipynb) uses `pypdf` for PDF text layers and leaves scanned images outside the exercise. The [Day 34 deck](../../Week%207/Day34%20-%20LLM%20Deployment%20and%20Lifecycle/Day34_Deck_GenAI_14_LLM_Deployment_and_Lifecycle.pdf) covers OCR as a way to convert images to text. This prototype uses the [PyObjC Vision bridge](https://pypi.org/project/pyobjc-framework-Vision/) to run Apple Vision locally. OCR is optional and macOS-specific. On an unsupported or unconfigured host, the review reports unavailable OCR and refers the case to a human.
+Licence OCR uses Apple Vision locally through [PyObjC](https://pypi.org/project/pyobjc-framework-Vision/). On an unsupported or unconfigured host, the review reports OCR unavailable and refers the case to a human.
 
 The [standard seed](DEVELOPER_GUIDE.md#try-the-protected-case) creates four restricted synthetic licence reviews. On macOS, install the optional OCR package from the capstone root and restart the API:
 
@@ -229,7 +238,9 @@ The fare endpoint calculates its recommendation first. If the evidence supports 
 
 Edit the [backend settings](#backend-settings) and restart the API. Set the single `OPENAI_API_KEY` in the backend environment or private `.env`. The environment takes precedence. The hosted call also requires a model, rate and positive budget. The loopback SLM uses no key. Each call reserves an estimated upper amount from a 4,096-token input allowance plus the output limit. The reservation counts timeouts, resets on process restart and is an application estimate. Use the provider's project billing controls for account-wide spend. To exercise the local path alone, configure an installed local model and leave the OpenAI model blank.
 
-Inspect `generation_mode` and `generation_notice` in the fare analysis response. Modes are `openai`, `local_slm` and `rules_only`. A successful model attempt adds a reviewed `generation_note`. A timeout or service outage allows one local attempt within the deadline. A denied, unsafe or invalid response ends model assistance for that request. Rules-only mode retains deterministic findings and the existing next step. The Support workbench shows OpenAI, Local SLM backup or Rules only below the fare explanation. It shows the reviewed note after a successful model response. If the response has a missing or unrecognised mode, the workbench shows Unavailable.
+- Inspect `generation_mode` and `generation_notice` in the API or the mode label in the Workbench.
+- `openai` and `local_slm` can add a reviewed `generation_note`. A provider timeout or outage allows one local attempt within the shared deadline.
+- A denied, unsafe or invalid response ends assistance for the request. `rules_only` keeps the deterministic findings. The Workbench shows **Unavailable** for a missing or unrecognised mode.
 
 The local endpoint uses [Ollama's compatibility API](https://docs.ollama.com/api/openai-compatibility). The primary uses [OpenAI Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create). Live model access and hardware are tracked under Q-06.
 

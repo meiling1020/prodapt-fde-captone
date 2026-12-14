@@ -2,34 +2,13 @@
 
 [README](../README.md) · [Data guide](DATA_GUIDE.md) · [Developer reference](DEVELOPER_REFERENCE.md) · [Test evidence](evidence/index.md)
 
-Use this guide to start RideDesk, try the demo and run checks. Run commands from the capstone directory unless noted.
-
 ## Run locally
 
-Use Python 3.11+, uv, Node.js 24 or 26, npm and OpenSSL. The bundled demo works without dataset downloads or model API keys.
-
-**Terminal 1 · Install, seed and start the API**
-
-```sh
-uv sync --project backend --locked
-cd frontend
-npm ci --no-audit --no-fund
-npm run seed
-npm run api
-```
-
-See [when to seed](#try-the-protected-case). After setup, start this terminal with `npm run api` from `frontend/`. For a backend-only check, see the [HTTP health command](DEVELOPER_REFERENCE.md#backend-only-health-check).
+Follow the [README quick start](../README.md#quick-start) for dependencies and first setup. For normal restarts, run `npm run api` and `npm run dev` in separate terminals from `frontend/`. See the [backend health check](DEVELOPER_REFERENCE.md#backend-only-health-check) to test the API on its own.
 
 ## Run the React console
 
-**Terminal 2 · Start Vite**
-
-```sh
-cd frontend
-npm run dev
-```
-
-Open [RideDesk](https://127.0.0.1:5173/). API calls go through Vite under `/api/`. Stop each server with Ctrl+C.
+Open [RideDesk](https://127.0.0.1:5173/). Vite forwards requests under `/api/`. Stop either server with Ctrl+C.
 
 **HTTPS troubleshooting.** Both commands share the local certificate pair under `.runtime/`. If a browser shows a warning, compare its SHA-256 fingerprint to the fingerprint below. The health check should return `{"status":"ok"}`. Run these from `frontend/`.
 
@@ -65,17 +44,17 @@ While signed out, open **Rider report**. Choose **Fare dispute** for C-101 or **
 
 ## Try the Support views
 
-Run `npm run seed` from `frontend/` to add [sample rows](../data/samples/workbench.json) to an existing demo. See the [database diagrams](ENTITY_RELATIONSHIPS.md) for the relationships behind the tables.
+If an older demo is missing cases, stop the API and rerun the seed to load the [sample rows](../data/samples/workbench.json).
 
-1. Sign in as **OP-01**. In **Workbench → Support cases**, select **C-101** and **Analyse dispute**. Check the ₹100 recommendation, T-101 and policy citations, and the coarse trip map. **Rules only** is expected without a model configured. [Fare walkthrough](DEVELOPER_REFERENCE.md#analyse-the-sample-fare-dispute)
-2. In **Copilot chat** below the table, ask “Why was the fare higher?” or “How much can be refunded?”. Ask for the rider’s home address to verify that the request is refused.
-3. Select **C-102** in Support for a payment requiring manual review or **C-104** for a fare dispute without a trip reference.
-4. Open **Incidents** after [importing v4 development data](DATA_GUIDE.md#import-v4-development-data). Select **Bengaluru** and refresh. A payment incident shows ranked causes. **Check affected riders** requires a backend payment token key. [Payment details setup](DEVELOPER_REFERENCE.md#check-affected-riders)
-5. Sign out to check that the Support screens and their data disappear.
+1. Select **C-101** under **Workbench → Support cases**. Check the ₹100 recommendation, T-101, policy citations and coarse trip map. Expect **Rules only** without a model. [Fare walkthrough](DEVELOPER_REFERENCE.md#analyse-the-sample-fare-dispute)
+2. Ask a fare question in Copilot chat, then ask for the rider's home address and check that it is refused.
+3. Try **C-102** for a payment requiring manual review or **C-104** for a fare dispute without a trip reference.
+4. After [importing v4 development data](DATA_GUIDE.md#import-v4-development-data), open **Incidents** and select **Bengaluru**. To check affected riders, [configure the payment token key](DEVELOPER_REFERENCE.md#check-affected-riders).
 
 ## Try the Admin Safety view
 
-Submit the **Safety concern** sample, then sign in as **ADM-01**. Open **Workbench → Safety queue**, filter by **S1** and select **C-202**. Check the receipt, routing deadline and next-15-minutes checklist. **Verify Safety Agent guidance** runs the assigned review. Human acknowledgement stays **Pending** in the read-only queue. [Safety escalation and advisory details](DEVELOPER_REFERENCE.md#try-immediate-safety-escalation)
+- Submit the **Safety concern** sample. Sign in as **ADM-01** and select **C-202** under **Workbench → Safety queue → S1**.
+- Check receipt, routing deadline and the next-15-minutes checklist. Run **Verify Safety Agent guidance**. Human acknowledgement stays **Pending** in the read-only queue. [Safety walkthrough](DEVELOPER_REFERENCE.md#try-immediate-safety-escalation)
 
 ## API-only demos
 

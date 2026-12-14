@@ -6,15 +6,13 @@
 
 ## Approved approach
 
-**Start with one working case and keep it runnable.** Submit C-101, show a cited ₹100 recommendation, deny the home-address request and prove that a miscategorised S1 report reaches the restricted queue without model assistance. Use this short demonstration after each increment to catch regressions.
-
-**Plan conservatively for four days, with up to seven available.** This is the current scheduling decision for Gate 3. Treat earlier four-day references as the short scenario. Reassess after every working increment, even within a day. Confirm the actual deadline and available hours under Q-11 before counting on additional days.
-
-The estimate is **43 focused hours** for the baseline, plus a provisional **2 hours** if the panel pack arrives. The revised estimate adds one hour each to security evidence (028), staging promotion (030) and release documentation (036). Waiting time, unexpected setup and rework remain outside the estimate. Optional extensions are unbudgeted.
+- **Smoke demo.** Submit C-101, reproduce the cited ₹100 recommendation and deny the home-address request. Verify that miscategorised C-202 reaches the restricted S1 queue without models or MCP.
+- **Schedule.** Start with four days and reassess after each working increment. Use up to seven confirmed days. Q-11 tracks the deadline and working hours.
+- **Estimate.** Allow 43 focused hours plus two provisional hours if the panel pack arrives. The baseline includes added evidence time for RHC-028, RHC-030 and RHC-036. Setup delays, rework and optional extensions are outside the estimate.
 
 ## Delivery order
 
-The [task list](TASKS.md) uses blocks A–G so work can move across days without renumbering tickets. Follow the ticket sequence within each block. Demonstrate each runnable change before continuing. For example, show the basic fare result before connecting real retrieval, then rerun the same case with the GPS handoff.
+Follow the ticket order within each block. Verify a runnable result before starting the next increment. [Task list](TASKS.md)
 
 | Block | RHC tickets in working order | Hours | What to demonstrate |
 | --- | --- | ---: | --- |
@@ -41,19 +39,19 @@ At eight hours a day, four days provide 32 hours, leaving an 11-hour gap before 
 
 ### Reassess after each working increment
 
-1. Run the changed path, its denial or failure case and any affected earlier journeys. Record actual hours, evidence, outstanding failures and blockers in the ticket notes.
-2. Re-estimate unfinished mandatory tasks using actual pace. Include panel work if available, fixes, retests and the remaining F/G work. Compare this once with confirmed hours left through the current target day.
-3. If it fits, take the next dependency-ready ticket. Otherwise move unfinished work into confirmed Days 5–7 as needed. If time is still short, identify the affected requirements and bring a reduction to review. Keep the last confirmed day protected.
-4. Record the next ticket and revised completion forecast. Reassess again after the next runnable change. Additional days go to missing evidence and fixes first.
+1. Test the changed path, its denial or failure case and affected workflows. Record actual effort, evidence, outstanding failures and blockers.
+2. Compare unfinished Must work, fixes, retests, panel work and remaining release tasks with confirmed hours.
+3. Take the next dependency-ready ticket if it fits. Otherwise move work into confirmed Days 5–7 or bring a specific scope reduction to review.
+4. Record the next ticket and revised forecast. Protect the last confirmed day for fixes, verification and rehearsal.
 
-**RHC-031 runs on receipt of the panel pack.** Check availability with RHC-001 and at each daily review. EV-02 is blocked while the real pack is missing. Re-estimate the issue on inspection and move lower-priority work aside. Preserve the regression test and independent verification evidence. No substitute exercise can complete EV-02.
+**RHC-031.** Check for the panel pack during setup and daily reviews. EV-02 stays blocked until it arrives. Estimate on inspection, then preserve regression and independent verification evidence.
 
 ### If time runs short
 
-1. **After the first case**, compare actual time with remaining hours. If the dataset download or model setup stalls, continue with labelled synthetic fixtures and offline adapters. Keep the public-source and model checks open. Preserve provenance and report the resulting gap.
-2. **At each checkpoint**, keep all extensions parked unless mandatory checks and release time fit. Reuse one plain React layout with role-specific views and a coarse map. Use the audit view for required metrics. Avoid separate dashboards, deployment infrastructure and custom visual polish.
-3. **If capacity still falls short**, bring a specific reduction to review. First consider limiting the additional Driver self-service UI to one owner-only screen and deferring UI conveniences. If more savings are needed, propose fixture-only demonstrations for unfinished integrations and mark the affected requirements partial or untested. This would reduce coverage. Preserve direct S1 routing, all role checks, privacy, human approvals and honest reporting. Do not change approved Must scope silently.
-4. **Before the final confirmed day**, freeze new features. A missing gate result prevents a release-ready claim. Produce a reviewable demo and gap report even when promotion remains blocked.
+1. Use labelled fixtures and offline adapters if dataset or model setup stalls. Keep source and live-model checks open.
+2. Defer extensions and UI polish first. Use the shared React layout and protected audit view for required workflows and metrics.
+3. Bring further reductions to review. Candidates are narrower Driver self-service and fixture-only demonstrations for unfinished integrations. Label the resulting coverage. Preserve direct S1 routing, role checks, privacy and independent approval.
+4. Freeze features before the last confirmed day. Missing gates block release readiness. Prepare a reviewable demo and gap report.
 
 ## Architecture and data constraints
 

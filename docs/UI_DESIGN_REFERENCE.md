@@ -1,10 +1,8 @@
 # RideDesk desktop UI design reference
 
-**Current navigation** — Copilot chat appears below the Support cases table. Safety-authorised Admins open Safety queue inside Workbench. Earlier mockups show separate sidebar entries.
-
-These mockups use RideDesk’s current desktop layout, including its teal left sidebar, active-page highlight, content cards and account controls. The order follows the three login roles: Driver, Support Agent and Admin. Sign-in and simulated Rider intake are shown separately. The live app now uses the fare comparison, separated chat entry, incident evidence cards and read-only Admin Safety queue. Future controls in the mockups are shown as design targets.
-
-Each mockup shows the destinations the example account can open in that workflow. A grant is needed before a restricted screen appears. Planned destinations shown in a concept become visible in the app when the screen and its access checks are implemented. Sample amounts and timestamps are illustrative unless they come from the project’s demo cases. See the [assignment](../AI-Powered_Ride-Hailing_Trust_Safety_and_Support_Copilot.pdf), [approved PRD](PRD.md), [implementation status](TASKS.md) and [use cases](USER_JOURNEYS_AND_DATA.md).
+- **Live Workbench.** Support opens the assigned case table and uses Copilot chat below it. Safety-authorised Admins open the Safety queue inside Workbench.
+- **Mockups.** Earlier images show separate sidebar entries and planned screens. Restricted views require the matching grant.
+- See the [PRD](PRD.md), [implementation status](TASKS.md) and [use cases](USER_JOURNEYS_AND_DATA.md).
 
 ## 1. Driver
 
@@ -18,7 +16,7 @@ T-401 shows the signed-in Driver’s trip and coarse pickup and drop-off zones. 
 
 ![Desktop Driver earnings view using the same left sidebar and an example payout entry](images/ui-reference/desktop/02-driver-earnings.png)
 
-The same sidebar switches to Earnings. The period and currency remain visible. Only the signed-in Driver’s earnings are in scope. The amount shown is a sample UI value. [UC-10](USER_JOURNEYS_AND_DATA.md#8-driver-views-personal-records)
+Show the signed-in Driver’s earnings, period and currency. [UC-10](USER_JOURNEYS_AND_DATA.md#8-driver-views-personal-records)
 
 ## 2. Support Agent
 
@@ -54,9 +52,10 @@ This extension requires a separate authorisation design. Signal rows identify ev
 
 ## 3. Admin
 
-For these mockups, **ADM-01** has every Admin grant needed for the illustrated workflows. The same sidebar appears on each Admin screen in this order: **Safety queue**, **Licence review**, **Approvals**, **Legal disclosures**, **Operations & recovery**, **Audit**, and **Response quality**. Refunds, suspensions and proposed rider blocks share the Approvals tab. Zone anomalies sit under Operations & recovery. The active tab changes with the screen.
-
-This is a design assumption. The running demo still seeds ADM-01 with the Safety team grant. The legal, quality and other future screens show the intended layout once implemented. The fully authorised Admin can review another account’s proposals. Proposals submitted by that Admin still require a different authorised approver.
+- The demo seeds **ADM-01** with all implemented Admin grants.
+- The mockups show planned destinations for Safety, licences, approvals, legal review, operations, audit and response quality.
+- Refunds, suspensions and proposed rider blocks share Approvals. Zone anomalies sit under Operations & recovery.
+- A different authorised person reviews proposals submitted by ADM-01.
 
 ### Safety queue · safety-team grant
 
@@ -156,4 +155,4 @@ The public demo offers sample reports. Custom report entry, including lost item 
 | UC-22 · Response quality and refund overrides | [Quality review](#response-quality-and-refund-overrides--extension) |
 | UC-23 · Monitor service and customer impact | [Operations and recovery](#operations-audit-and-recovery--audit-access) |
 
-Ingestion, masking, authorisation, idempotency, retries and release gates need service evidence. These screens illustrate the operator experience. See the [evidence index](evidence/index.md).
+For verified behaviour and checks, see the [evidence index](evidence/index.md).

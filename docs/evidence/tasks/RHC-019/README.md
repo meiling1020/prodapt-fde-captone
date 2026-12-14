@@ -15,6 +15,8 @@ The initial wrapper trial gave a low confidence score on the synthetic identifie
 
 **Protected preview and access** · Tests verified that the masked output strips metadata, blacks out the text region and reduces the portrait region to a single colour. Anonymous or non-compliance readers cannot open the review. The MCP tool rejected a document from another review and rechecked assignment after OCR. Tests confirmed that responses and tool audits omit raw OCR and identifiers. No model was needed, and the review was read-only apart from tool auditing.
 
+**Reproduction today.** The run below used the earlier ADM-02 compliance seed. The current one-command seed provisions ADM-01 with the Compliance grant. Use the [current account setup](../../../DEVELOPER_GUIDE.md#try-the-protected-case) for a fresh replay.
+
 **Scope** · The one-command optional seed creates a separate ADM-02 compliance account and synthetic originals in restricted SQLite. The seeded Safety account keeps its grant. Frozen v4 files were not edited. Real documents, scanner variation, PDF OCR, Windows and Linux OCR, and the dedicated React review screen remain untested or outside this increment.
 
 ## Reproduction

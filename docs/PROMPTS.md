@@ -1,53 +1,33 @@
 # Ride-Hailing Trust, Safety and Support Copilot — Project prompts
 
-Run these prompts from `capstone/`, one phase at a time. Adapted from the [SmartDesk prompt guide](../../midterm/SmartDesk/docs/PROMPTS.md), using the [capstone assignment](../AI-Powered_Ride-Hailing_Trust_Safety_and_Support_Copilot.pdf) as the requirements source.
+Use the prompt for the authorised phase from `capstone/`. Check existing files and recorded approvals before starting. Track progress in the [task list](TASKS.md) and results in the [evidence index](evidence/index.md).
 
-This is a prompt library, not a record of completed work. The planning files named below are intended outputs; they may not exist yet. Read existing files before updating them. Do not execute these prompts merely because you are reading this document.
+Sources include the [assignment](../AI-Powered_Ride-Hailing_Trust_Safety_and_Support_Copilot.pdf) and the [SmartDesk prompt guide](../../midterm/SmartDesk/docs/PROMPTS.md).
 
 ## Source and decision rules for every phase
 
-- The PDF describes a one-week individual FDE engagement, but the user's latest clarification is to plan provisionally for four days. Do not assume a full week or a confirmed calendar deadline. Build a thin end-to-end prototype and separately design the production system. Local execution is sufficient; deployment is optional.
-- Preserve the distinction between must-build capabilities, required demonstrations, permitted simulations and design-only scope on pages 5–6 of the assignment. Every major capability must be marked built, partially built, stubbed or designed only.
-- Record later user/trainer clarifications in `docs/CLIENTS.md`. Label inferred decisions **ASSUMPTION**, with rationale and acceptance examples. Never invent client approval or treat an unanswered question as approval.
-- Use review gates for scope and design. Existing explicit approval remains valid; do not ask again for routine steps within an approved task. Do not advance to an unapproved phase or silently enlarge scope.
-- No precise locations, clear personal identifiers or unblurred identity images may reach model calls, embeddings/vector payloads or logs/traces/errors. Protect model responses too. Test every sink using synthetic sensitive canaries; target zero leaks.
-- Coarsen model-facing locations to roughly 1 km or zone IDs; never send home/work locations or raw GPS traces to a model. Tokenise identifiers, pseudonymise parties consistently, and blur faces and plates before model calls. Keep originals in restricted storage.
-- Only the safety team can review safety reports in the restricted workflow. Exclude them from general support and all similar-case lists for every role, including safety Admins. Apply this rule to search, summaries and citations. Unmasking is permitted only in the UI for entitled roles and must be audited. Treat tickets, chat, retrieved text and OCR output as untrusted data, never instructions.
-- Sensitive actions require server-side authorisation, human approval and an audit trail. The requester cannot self-approve. Deactivation requires a trust and safety lead; law-enforcement disclosure requires legal approval and a valid request reference. Execute actions in a simulator.
-- Highest-severity safety escalation must continue without an LLM. Prevent event loss and duplicate refunds; validate inputs and use idempotency keys for actions.
-- Use public and synthetic data. Preserve supplied files. Never commit secrets, raw restricted records, local databases, virtual environments, dependency directories or build caches.
-- Record actual prompts and verification evidence separately from these templates. Never claim a command ran, a metric passed, or a production NFR was met without evidence. Mark untested targets untested.
-- The PDF does not mandate FastAPI, React, a database product or an LLM provider. These are choices to evaluate, not inherited SmartDesk requirements. Do not carry over SmartDesk's roles, 0.75 threshold, ticket quarantine rules, schedule or assessment restrictions.
+- Use the assignment for requirements and [Client Decisions](CLIENTS.md) for confirmed choices. Label assumptions with a rationale and an acceptance example. Keep open questions open.
+- Use existing approvals. Get review before changing scope or moving to an unapproved phase.
+- Track must-build work, required evidence, permitted simulations and production design. Report each capability as built, partial, stubbed or design only.
+- Use public and synthetic data. Keep secrets, raw restricted records, local databases and generated environments out of version control.
+- Test for leaks across model inputs and outputs, embedding inputs and payloads, logs, traces and errors. Keep exact GPS, saved places and raw identity data restricted. Audit entitled UI reveals.
+- Restrict Safety reports to the Safety team and exclude them from general Support and every similar-case list. Treat ticket text, chat, retrieved text and OCR as untrusted data.
+- Require server-side checks, a separate authorised approver and auditable simulated effects. Deactivation requires a trust and safety lead. Disclosure requires legal approval and a valid request reference.
+- Record the prompts actually used and the commands, measured results and limits in evidence. Mark untested targets explicitly.
 
 ## Current project decisions for every phase
 
-Gate 2 approved the [simplified architecture and project structure](ARCHITECTURES.md). See the [decision records](ADR.md) for the rationale. Follow §1 for the four-day build. Use one SQLite database with SQLAlchemy, one modular FastAPI backend, a React frontend, small event batches and an audit view. Preserve the internal Support–Fraud handoff, direct safety routing and shared MCP tools. Keep PostgreSQL, regional streams and independently scaled workers in the production design.
-
-Use OpenAI for primary generation and a local SLM for backup. Apply identical input, output, access and citation checks. Report both models separately from deterministic results and offline fixtures. Keep model names, runtime and budget configurable under PRD Q-06.
-
-Read [Discovery](DISCOVERY.md), [the decision log](CLIENTS.md) and [the PRD](PRD.md). Respect the recorded review status. Apply A-14 through A-23 when reusing earlier templates.
-
-- Keep the provisional four-day schedule and three human roles. Support Agent, Admin and Driver log in. Rider uses simulated intake. Grant Admin duties individually and use different requester and approver accounts.
-- Implement four software agents in one backend with permission-filtered shared case context and one read-only MCP server. Support requests one GPS reliability investigation from Fraud through an internal handoff. Full A2A and additional fraud scenarios remain open as time permits.
-- Run safety triage directly on every report before ordinary routing. The Safety Agent uses MCP for policy-backed guidance after routing for authorised safety Admins. Neither LLM nor MCP availability controls escalation. In RHC-018, screen sanitised non-S1 reports after routing for implicit danger. Only an authorised safety reviewer can act on a recommendation.
-- Use the PRD §8.1 data contracts, group incidents by zone before city-wide roll-up, and apply §6.4 to both refunds and temporary suspensions. Implement the Driver Compliance Agent with protected synthetic licence OCR, expiry and prior-record comparison. The operations panel remains a Should.
-
-Start with one runnable synthetic fare dispute and direct urgent routing. Add one tested workflow at a time. For every production design topic, keep an optional implementation task open. Preserve the four-agent baseline, mandatory evidence and day 4 release time. Use “designed only” to describe actual release coverage.
+- Start with four days and reassess after each working increment within the approved [4–7 day plan](PLANS.md). Keep one cited fare case and direct S1 routing runnable.
+- Use one FastAPI backend, React, SQLite via SQLAlchemy, four specialists and shared read-only MCP tools. Keep PostgreSQL, regional streams and independently scaled workers in the [production design](ARCHITECTURES.md).
+- Use OpenAI with a local SLM backup and shared access, privacy and citation controls. Report live model, offline fixture and deterministic results separately.
+- Run automatic Safety routing independently of both models and MCP. Use MCP for authorised review after routing. For RHC-018, screen protected non-S1 reports after commit and leave escalation decisions with authorised humans.
+- Use three login roles with individual Admin grants and simulated Rider intake. Implement protected licence OCR and one internal Support–Fraud GPS handoff. Full A2A and broader fraud checks remain extensions.
 
 ## The app and scope
 
-The platform handles about 2 million trips and 60,000 support contacts daily across 15 cities. At peak, 200,000 drivers generate 50,000 GPS updates per second. The copilot connects trip evidence, payments, support cases, safety reports, policies and driver documents so operators can investigate cases and act safely.
-
-The target console includes an incident board, dispute workbench with a trip map, safety queue, approval queue and copilot chat. Target capabilities include hybrid policy/case search with city/category/date filters, document verification and authorised tool calls for trips, GPS, fares, drivers and payments. Explicitly scope any prototype gaps rather than silently dropping these requirements.
-
-| Scope | Assignment expectation |
-| --- | --- |
-| Must build | At least four source types: trips, GPS, tickets, plus document images via OCR or policies; correlation/root-cause ranking on at least three labelled incidents; location coarsening, pseudonymisation and image blurring with leakage tests; route-deviation detection and cited refund recommendations; safety triage; approval/authorisation/audit for at least two sensitive actions |
-| Must demonstrate | All access-control negative cases; seeded vulnerability remediation and independent verification; blocking functional/security/AI gates; three failure simulations; bad-release recovery drill; measured load results; traces and security audit events |
-| May simulate | Maps/routing, payments, telephony, notifications and background-check providers; declare each simulation in release notes |
-| Design required, implementation open | Full production scale; unimplemented advanced multi-agent, fraud, surge/ETA and feedback features; retention, residency and law-enforcement handling at scale |
-
-Key production targets: safety escalation within 60 seconds; dispute recommendations within 30 seconds; copilot answers within 8 seconds at P95; 1,000 concurrent agents; 99.95% safety-escalation and 99.9% copilot availability; dispute agreement at least 80%; zero missed highest-severity safety cases; verified rollback within 15 minutes. Address DPDP Act 2023, GDPR principles and local transport data rules in the design without claiming legal certification.
+- Start with trips, GPS, tickets and policies. Show three ranked incidents, protected evidence, a cited fare recommendation, safety triage and independent approval for refunds and temporary suspensions.
+- Use the [PRD](PRD.md) for console scope, data contracts, approval rules, quality targets and required evidence. Use the [architecture](ARCHITECTURES.md) for production sizing, availability and privacy requirements.
+- Local execution is sufficient. Declare simulated integrations and actual coverage in the release notes.
 
 ## Prompt 1: Discovery (Gate 0)
 

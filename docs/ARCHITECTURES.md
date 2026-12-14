@@ -10,13 +10,9 @@
 
 [Open the full-size architecture diagram](images/architecture-overview.svg) · [See actions and tools by role](USER_JOURNEYS_AND_DATA.md#use-case-guide)
 
-The diagram shows the approved design. The three numbered sections cover the local prototype. The bottom panel shows the production target. Expand the detailed flows in §1 to trace individual connections. For the implementation status, see the [task list](TASKS.md) and [evidence index](evidence/index.md).
-
-**Approved design.** Build one FastAPI application with four specialist workflows, a shared read-only MCP server and a small React console. Use ChromaDB for semantic search and BM25 for keyword search. Merge their rankings with Reciprocal Rank Fusion (RRF). Use SQLite through SQLAlchemy for prototype transactions and durable queues. Use PostgreSQL in production. Start with a synthetic ₹380 estimate and ₹640 charge. Show the evidence behind the decision, including why a ₹260 difference alone cannot establish a refund.
-
-Gate 2 approves the simplified prototype, project layout and production design. The [4–7 day delivery plan](PLANS.md) starts with one working fare dispute and direct safety routing. Add the remaining workflows incrementally under PRD §13.
-
-[SQLite entity-relationship diagrams](ENTITY_RELATIONSHIPS.md) cover case access, evidence and approvals.
+- **Prototype.** One FastAPI app and React console, four specialists, one read-only MCP server and SQLite through SQLAlchemy. Search combines ChromaDB and BM25 with RRF.
+- **Production.** Regional services, PostgreSQL and separate processing capacity for bulk events and urgent safety.
+- Follow the [4–7 day delivery plan](PLANS.md). See the [entity relationships](ENTITY_RELATIONSHIPS.md) for the data model and the [evidence index](evidence/index.md) for verified behaviour.
 
 ## 1. Prototype and production boundaries
 
@@ -114,35 +110,15 @@ flowchart TD
 
 </details>
 
-**Restricted paths.** Urgent routing ends at the human queue before any optional assistance. Safety reports never enter general search or similar-case lists. The Safety Agent receives only authorised, sanitised context, indicators and policy guidance. An entitled reviewer can open a restricted record directly in the UI. Any unmask or unblur requires an explicit grant, recorded reason and audit event. Never forward the revealed value into chat.
-
-**Sink checks.** Block unsafe inputs and outputs before disclosure. Test synthetic sensitive values in prompts and responses, embedding inputs and vector payloads, and logs, traces and error messages. Record denials using safe codes without copying the offending payload.
-
-**Storage.** Clear input stays in restricted intake, local OCR and route processing. Keep originals outside the web root with restricted file permissions. Use one SQLite database for application records. Safety reports, queue entries and audit records occupy separate tables. Enforce role, grant and case checks in the application on every read and write. Exclude safety narratives from general support and all similar-case indexes. Only protected projections reach agents, search, both model paths and structured logs. Show coarse routes on the support map.
-
-**Human workflow.** The console includes the incident board, dispute workbench, safety queue, approval queue and chat. Drivers see only their own trips and earnings. The demo Rider form accepts a complaint with an optional synthetic trip reference and returns a receipt without requiring a Rider account. Disable this entry point outside the demo.
-
-**Handoff.** Support calls Fraud directly with the structured request in §3. Fraud returns a protected result to the same case. Both agents use the shared MCP tools under their own permissions. The safety queue is written directly by deterministic rules before agent assistance. Access to the queue never depends on MCP or model availability.
+- **Safety.** Route urgent reports directly to the restricted human queue. Exclude Safety reports from general search and all similar-case lists. Give the Safety Agent only scoped, sanitised indicators and policy context.
+- **Protected storage.** Keep originals, precise GPS and OCR inputs in restricted processing. Secure the SQLite files and keep originals outside the web root. Check role, grants and case access on each operation.
+- **Protected outputs.** Send approved projections to agents, indexes, models and logs. Show coarse routes in Support. A UI reveal needs an explicit grant, recorded reason and audit event.
+- **Leakage checks.** Block unsafe inputs and outputs. Test seeded sensitive values in prompts and responses, embeddings and vector payloads, logs, traces and errors. Use safe codes in denial records.
+- **Console.** Provide incident, dispute, Safety, approval and chat workflows. Restrict drivers to their own records. Enable simulated Rider intake only in the demo.
 
 ### Approved project structure
 
-```text
-capstone/
-├── backend/
-│   └── app/
-│       ├── main.py
-│       ├── models.py
-│       ├── database.py
-│       ├── routers/
-│       ├── services/
-│       ├── agents/
-│       ├── tools/
-│       └── security/
-├── frontend/
-├── data/
-├── tests/
-└── docs/
-```
+The backend locations below are under `backend/app/`. See the [project map](../README.md#project-structure) for the main files.
 
 | Location | Responsibility |
 | --- | --- |
@@ -155,8 +131,6 @@ capstone/
 | `frontend/` | React console and simulated intake. |
 | `data/` | Local fixtures and generated data. Exclude restricted originals, runtime databases and indexes from version control. |
 | `tests/`, `docs/` | Isolated tests, design decisions, verification instructions and evidence. |
-
-This is the planned layout. Create files as their workflows are implemented.
 
 ### Production target
 
@@ -279,18 +253,8 @@ Refunds require refund authority even for corrective payments. Suspending D-5512
 
 ### Walkthrough checkpoints
 
-Use the synthetic inputs in [User journeys and data examples](USER_JOURNEYS_AND_DATA.md) to trace each decision. These are expected outcomes for review.
-
-| Journey | Expected behaviour | Design section |
-| --- | --- | --- |
-| 1 · Account and chat | Deny the home-address request and audit the denial without recording private text. | §§4–5 |
-| 2 · Rider intake | Return a receipt for C-101. Apply safety rules before ordinary routing. | §§1–2 |
-| 3 · Fare dispute | With ₹640 settled, ₹500 justified and ₹40 already corrected, recommend ₹100. An unexplained GPS jump instead triggers review. | §§2–3 |
-| 4 · Safety | Route C-202 despite its fare category, missing trip and simultaneous model and MCP outage. | §§2, 5 |
-| 5 · Approval | Use different accounts for submission and approval. Verify one simulated effect and retain D-55120’s history. | §§2, 4 |
-| 6 · Incident | Reconcile 120 alerts and 2,400 tickets. Only R-301 has two distinct settlements in the sample. | §2 |
-| 7 · Licence | Refer the changed token for human review without inferring forgery or suspending the driver. | §3 |
-| 8 · Driver | Show the owner’s trip and conceal the other driver’s record. | §4 |
+- Run the [synthetic user journeys](USER_JOURNEYS_AND_DATA.md#gate-2-walkthrough) for expected fare, Safety, approval, incident, licence and access outcomes.
+- Check the [evidence index](evidence/index.md) before presenting a result as verified.
 
 ## 3. Four agents and shared tools
 
@@ -400,7 +364,7 @@ These are planning estimates. Validate payload size, skew and service time in lo
 | Contacts and alerts | 60,000/day ≈ 0.69/s, 10× ≈ 6.94/s. The 1,000-ticket drill averages 1.67/s, so test higher bursts separately. Route 100+ alert types through a versioned registry. |
 | Operators | 1,000 connected operators at one query every 30s ≈ 33 requests/s. At 4s assumed mean latency expect ~133 in flight. Test connection pools, provider quotas and queue delay separately. |
 
-**Local operation.** Start the React frontend and FastAPI backend separately. Record exact commands in the README once the project files exist and startup is verified. Keep SQLite and ChromaDB on local disk. Refresh both retrieval indexes from committed protected records. Use structured logs and a simple permission-checked audit view for traces, metrics and security events.
+**Local operation.** Start React and FastAPI in separate terminals. [Quick start](../README.md#quick-start). Keep SQLite and ChromaDB on local disk. Refresh both retrieval indexes from committed protected records. Use structured logs and a simple permission-checked audit view for traces, metrics and security events.
 
 **Prototype GPS data.** Follow PRD §8 for routine downsampling. Keep four-second traces for selected investigations and record the interval per trace. Use a separate high-frequency replay for the scaled load test. The production sizing above is unchanged.
 
@@ -425,7 +389,7 @@ Trace ingest → correlation → dispute → model → action using opaque IDs. 
 | Override feedback | Capture reasoned human corrections separately. Compare proposed rule revisions on held-out disputes before approval. |
 | Dashboard | Reconcile incident-board metrics to the required protected log view for the same city and interval. |
 
-**Day 1** · Start CI, one cited fare case, denied access and direct S1 routing. **Day 2** · Add scoped specialist flows, ingestion and three labelled incident rankings. **Day 3** · Integrate both approvals, console, failure drills and load results. **Day 4** · Verify recovery, close evidence gaps and rehearse. Capture evidence continuously. Extra capabilities remain open after mandatory work.
+Use the [delivery order](PLANS.md#delivery-order) to schedule work and capture evidence after each increment.
 
 - Block staging on functional, security and AI failures. Capture one blocked and corrected passing run per category. Include unit and integration tests, static, dependency and secret checks, all nine PRD denials, safety-list exclusion for privileged users and zero leakage at three sinks.
 - Apply PRD §10 denominators and thresholds, including 40/50 dispute agreement, ≥90/100 severity matches, 25/25 S1 recognised and routed within 60s, ≥95% claim faithfulness and ≥90% document issue precision. Record missing evidence, abstentions and provider mode. Keep evaluation labels out of runtime.

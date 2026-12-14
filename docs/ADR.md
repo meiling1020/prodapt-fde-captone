@@ -16,7 +16,11 @@
 
 [Architecture · Local prototype](ARCHITECTURES.md#local-prototype)
 
-**Status** Approved at Gate 2. **Context** Four days and five console views. **Alternatives** Server-rendered Python pages, React with FastAPI, independent services. **Decision** Use the approved [project layout](ARCHITECTURES.md#approved-project-structure), one modular FastAPI backend, thin React views and a typed internal Support–Fraud handoff. Reuse Python ingestion, OCR and evaluation code. **Trade-off** React adds a build step but supports maps and queue updates. Keep business rules on the server.
+- **Status** Approved at Gate 2.
+- **Context** Four days and five console views.
+- **Alternatives** Server-rendered Python pages, React with FastAPI, independent services.
+- **Decision** Use one modular FastAPI backend, thin React views and a typed Support–Fraud handoff. Reuse Python ingestion, OCR and evaluation code. [Project layout](ARCHITECTURES.md#approved-project-structure)
+- **Trade-off** React adds a build step but supports maps and queue updates. Keep business rules on the server.
 
 ## ADR 02 · SQLite with SQLAlchemy locally and PostgreSQL in production
 
@@ -28,23 +32,30 @@
 
 **Alternatives** Direct SQLite access follows AskBoard. PostgreSQL everywhere reduces environment differences but adds a local service. SQLite with SQLAlchemy follows the SmartDesk midterm.
 
-**Prototype decision** Use one SQLite database and a durable event table. Keep SQLAlchemy transactions short and enable foreign-key checks. Use write-ahead logging and a bounded busy timeout. Run bulk processing in small batches. Keep OCR, embeddings and model calls outside write transactions. Commit urgent reports, deadlines, queue entries and audit records together on the direct safety path. Commit each simulated effect with its unique action ID and audit record.
-
-**Production decision** Use PostgreSQL through SQLAlchemy with connection pooling, scoped grants and replicated regional storage. Claim outbox jobs with row-level locks across workers. Process GPS through the [partitioned production stream](ARCHITECTURES.md#production-target). Rebuild ChromaDB and BM25 from authorised projections in both environments.
-
-**Trade-offs and verification** One SQLite writer can delay urgent writes. Measure lock waits and S1 queue latency under load, reduce batch size if needed and report any missed deadlines. Application grants cannot isolate a process that can read the database file. Restrict file access and test denied reads at every application entry point. Before production, repeat isolation, money, timestamp, rollback and replay tests on PostgreSQL.
+- **Prototype.** Use one SQLite database and a durable event table. Enable foreign keys, write-ahead logging and a bounded busy timeout.
+- **Transactions.** Keep batches small and run OCR, embeddings and models outside writes. Commit urgent reports, deadlines, queue entries and audit together. Commit each simulated effect with its unique action ID and audit record.
+- **Production.** Use regional PostgreSQL replicas, connection pooling, scoped grants and row locks for outbox jobs. Process GPS through the [partitioned stream](ARCHITECTURES.md#production-target). Rebuild indexes from authorised projections in both environments.
+- **Verification.** Restrict direct database access and test denied reads. Measure SQLite lock waits and S1 queue latency. Repeat isolation, money, timestamp, rollback and replay checks on PostgreSQL.
 
 ## ADR 03 · Privacy boundary
 
 [Architecture · Local privacy boundaries](ARCHITECTURES.md#local-privacy-boundaries)
 
-**Status** Approved at Gate 2. **Context** Precise evidence is needed for reconstruction and OCR. **Alternatives** Redact on display or transform inside restricted processing. **Decision** Keep originals isolated and export only approved projections with per-sink checks. Restrict the SQLite database, journal files and backups locally. Use PostgreSQL schema grants and isolated service identities in production. **Trade-off** Extra transformation work and reduced map detail limit disclosure and simplify leakage tests.
+- **Status** Approved at Gate 2.
+- **Context** Precise evidence is needed for reconstruction and OCR.
+- **Alternatives** Redact on display or transform inside restricted processing.
+- **Decision** Keep originals isolated and export only approved projections with per-sink checks. Restrict the SQLite database, journal files and backups locally. Use PostgreSQL schema grants and isolated service identities in production.
+- **Trade-off** Extra transformation work and reduced map detail limit disclosure and simplify leakage tests.
 
 ## ADR 04 · Access and approval
 
 [Architecture · Sensitive action](ARCHITECTURES.md#sensitive-action)
 
-**Status** Approved at Gate 2. **Context** One Admin role covers distinct duties. **Alternatives** Broad Admin access, separate login roles or grant-based checks. **Decision** Combine grants, resource ownership, live revocation and independent approval bound to evidence versions. **Trade-off** More permission tests and database reads, with narrower access and auditable decisions.
+- **Status** Approved at Gate 2.
+- **Context** One Admin role covers distinct duties.
+- **Alternatives** Broad Admin access, separate login roles or grant-based checks.
+- **Decision** Combine grants, resource ownership, live revocation and independent approval bound to evidence versions.
+- **Trade-off** More permission tests and database reads, with narrower access and auditable decisions.
 
 ## ADR 05 · ChromaDB, BM25 and Reciprocal Rank Fusion
 
@@ -64,7 +75,11 @@
 
 [Architecture · Model availability and fallback](ARCHITECTURES.md#51-model-availability-and-fallback)
 
-**Status** Approved at Gate 2. **Context** Urgent routing must survive combined outages. **Alternatives** Model-led routing, MCP-only triage or direct rules with optional assistance. **Decision** Commit rule-based routing first. Use scoped agents for evidence and guidance through read-only MCP. Use OpenAI for generation with a local SLM backup. Both share identical privacy and authorisation checks. **Trade-off** Versioned rules need maintenance. The backup adds local resource and evaluation costs. Test each model and the rules-only path separately from offline fixtures.
+- **Status** Approved at Gate 2.
+- **Context** Urgent routing must survive combined outages.
+- **Alternatives** Model-led routing, MCP-only triage or direct rules with optional assistance.
+- **Decision** Commit rule-based routing first. Use scoped agents for evidence and guidance through read-only MCP. Use OpenAI for generation with a local SLM backup. Both share identical privacy and authorisation checks.
+- **Trade-off** Versioned rules need maintenance. The backup adds local resource and evaluation costs. Test each model and the rules-only path separately from offline fixtures.
 
 ## ADR 07 · Synthetic fare policy and deterministic refunds
 

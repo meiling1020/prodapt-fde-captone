@@ -1,7 +1,7 @@
 # Ride-hailing copilot · User journeys and data examples
 
 **4–7 day prototype · [Approved Gate 2 architecture](ARCHITECTURES.md)**
-Based on [Discovery](DISCOVERY.md), [PRD §§2–3 and 6](PRD.md) and the [decision log](CLIENTS.md). These diagrams describe the proposed experience. Screen names and button labels are suggestions for review.
+Based on [Discovery](DISCOVERY.md), [PRD §§2–3 and 6](PRD.md) and the [decision log](CLIENTS.md). These diagrams describe the proposed experience. Use the [developer guide](DEVELOPER_GUIDE.md) for current demo steps.
 
 ## Use case guide
 
@@ -11,9 +11,8 @@ Based on [Discovery](DISCOVERY.md), [PRD §§2–3 and 6](PRD.md) and the [decis
 
 [Open the full-size role map](images/role-actions.svg) · [Check the permission matrix](PRD.md#23-proposed-permission-matrix-q-04) · [See agent and tool permissions](ARCHITECTURES.md#3-four-agents-and-shared-tools)
 
-Read each row from the signed-in person to the software agent and its permitted MCP tools. **None** means the proposed workflow uses the application directly for that step. The [Safety tools](PRD.md#automatic-escalation-and-mcp-review-fr-05-fr-15) have proposed function names. Other tools are listed by what they retrieve or check.
-
-A demo operator can also [submit a simulated Rider report](#2-rider-reports-an-issue) without a Rider account. A different authorised person must approve each refund or temporary suspension before the simulator acts.
+- Follow the map from human role to software agent and permitted tools.
+- Simulated Rider intake needs no Rider account. Refunds and suspensions require a separate authorised approver.
 
 ### Six assignment examples
 
@@ -36,40 +35,21 @@ The [assignment](../AI-Powered_Ride-Hailing_Trust_Safety_and_Support_Copilot.pdf
 
 ### How to read the data tables
 
-The [problem statement](../AI-Powered_Ride-Hailing_Trust_Safety_and_Support_Copilot.pdf) specifies source formats on pages 1 and 4, privacy rules on page 2, approvals on page 3 and minimum record types on pages 4–5. **PDF** marks those requirements. **Prototype** marks proposed field types or UI choices where the assignment leaves the representation open. See [PRD §8.1](PRD.md#81-minimum-data-contracts-fr-01-fr-11-fr-18) for the complete source inventory.
-
-Each table separates what a person enters from what the system looks up or generates. A source file is an ingestion input. Users do not need to upload it each time they open a case. An `enum` allows only the listed values. A `list` can contain multiple results. Store timestamps in UTC and display case-local time. Use decimal amounts for money.
+- **PDF** marks assignment requirements. **Prototype** marks project choices. See the full data contracts in [PRD §8.1](PRD.md#81-minimum-data-contracts-fr-01-fr-11-fr-18).
+- A source file is an ingestion input. The data tables show which fields a person enters and which the system looks up.
 
 ### How to use the examples
 
-Read each **sample input** as the request plus any supporting records already available to the system. Users only supply the fields identified in the tables. **Expected output** shows the result to check in a walkthrough. Audit events and internal routing are labelled separately from user-visible data.
-
-The six questions on page 1 of the assignment appear in §§1–7. Section 8 uses the cross-driver access test from page 2. JSON shows selected fields for readability. The examples are synthetic test cases, with illustrative IDs, dates, policy references and outcomes. They are not measured results or complete API payloads. Money uses decimal strings in JSON. Times ending in `Z` are UTC.
+- Sample inputs include the request and available evidence. The JSON shows selected synthetic fields.
+- Expected outputs show what to look for in the walkthrough. Use the [evidence index](evidence/index.md) for measured results.
+- JSON amounts are decimal strings. Timestamps ending in `Z` are UTC. The UI shows case-local time.
 
 ## 1. Where each person starts
 
 The **Support operator** is the person signed in as Support Agent. The **Support copilot** is the software agent helping that person. Safety, Driver Compliance and Fraud are the other three software agents. They use shared read-only MCP tools and can only see evidence permitted for the current user and case.
 
-<details>
-<summary>Explore all roles and individual Admin grants</summary>
-
-```mermaid
-flowchart TD
-    Start["Open the prototype"] --> Mode{"Choose an entry point"}
-    Mode -->|Simulate a Rider| Report["Report an issue · no Rider account"]
-    Mode -->|Sign in| Role{"Account role"}
-    Role -->|Support Agent| Support["Support workbench or incident board"]
-    Role -->|Admin| Grants["Show only workspaces allowed by current grants"]
-    Role -->|Driver| Self["My trips and earnings"]
-    Grants -->|Safety| Safety["Restricted safety queue"]
-    Grants -->|Compliance| Docs["Driver document review"]
-    Grants -->|Refund or suspension approval| Review["Approval queue"]
-    Grants -->|Assigned support access| Support
-    Grants -->|Audit| Audit["Protected audit log"]
-    Support --> Chat["Ask the copilot about this case or incident"]
-```
-
-</details>
+- Open the form to simulate a Rider report, or sign in to see the workspaces your account can access.
+- Support opens assigned cases or the incident board. Drivers open their own trips and earnings. Admin workspaces depend on the account’s grants.
 
 ### Data in this flow
 
@@ -113,25 +93,8 @@ The response and audit record contain no address, coordinates or raw question.
 
 A demo operator acts as the Rider. Enter a synthetic rider reference, trip reference if available, category, description, time and relevant safety indicators. A saved sample follows the same flow.
 
-<details>
-<summary>Follow the receipt and optional screening after routing</summary>
-
-```mermaid
-flowchart TD
-    Form["Submit report or load a sample"] --> Intake["Validate intake and assign a case reference"]
-    Intake --> Rules{"Direct safety check on every report"}
-    Rules -->|Ordinary complaint| Ordinary["Add to support workbench"]
-    Rules -->|Safety signal or unclear risk| Restricted["Send to restricted safety handling"]
-    Ordinary --> Receipt["Show simulated acknowledgement with case reference"]
-    Restricted --> Receipt
-    Ordinary -.-> Screen["After commit, check sanitised wording for implicit danger"]
-    Restricted -.->|Non-S1 only| Screen
-    Screen -->|Possible danger| Flag["Restrict access and flag for Safety Admin review"]
-    Screen -->|No flag or unavailable| Keep["Keep the direct decision"]
-    Receipt --> Later["After handling, simulate a privacy-safe outcome update"]
-```
-
-</details>
+- Validate the report and check every category for danger. Route ordinary cases to Support and safety concerns to restricted review.
+- Return a receipt in either case. Optional screening after commit can flag possible danger in non-S1 reports for a Safety Admin.
 
 ### Data in this flow
 
@@ -470,22 +433,8 @@ The operator chooses to submit the recommendation. The decision comes from a dif
 
 ## 6. Support investigates a payment outage
 
-<details>
-<summary>Explore the payment reconciliation decision tree</summary>
-
-```mermaid
-flowchart TD
-    Alerts["System groups alerts and tickets by city, zone, service and time"] --> Board["Operator opens Bengaluru incident on the board"]
-    Board --> Cause["Review ranked causes, zone totals and supporting evidence"]
-    Cause --> Pay["Compare affected trips against payment records"]
-    Pay --> Double{"Two distinct successful charges confirmed?"}
-    Double -->|Yes| Affected["Show affected trip references and pseudonymised riders"]
-    Affected --> Correction["Propose corrective refunds through section 5"]
-    Double -->|No| Exclude["Exclude failed attempts and duplicate event records"]
-    Double -->|Unclear| Manual["Flag for payment reconciliation"]
-```
-
-</details>
+- Open the Bengaluru incident and review the causes and supporting evidence.
+- Count affected riders from distinct settlements. Exclude replayed records and failed attempts. Send unclear cases for review and any corrective proposal through independent approval.
 
 ### Data in this flow
 
@@ -537,23 +486,8 @@ The three payment groups illustrate reconciliation. Reporting every affected Rid
 
 ## 7. Compliance Admin reviews a licence
 
-<details>
-<summary>Explore the expiry, mismatch and unreadable document branches</summary>
-
-```mermaid
-flowchart TD
-    Open["Compliance Admin opens D-55120 and selects Compare licences"] --> OCR["Driver Compliance Agent reads protected OCR findings and prior record"]
-    OCR --> Evidence{"Enough reliable evidence?"}
-    Evidence -->|No| Manual["Request human review or clearer evidence"]
-    Evidence -->|Yes| Compare{"Expired or unexplained mismatch?"}
-    Compare -->|Yes| Flag["Highlight affected fields and refer for human review"]
-    Compare -->|No| Match["Show checks passed with evidence and limitations"]
-    Manual --> Record["Admin records review outcome"]
-    Flag --> Record
-    Match --> Record
-```
-
-</details>
+- Compare current and prior protected licence evidence.
+- Flag an expiry, mismatch or unreadable document for human review. Record the review outcome.
 
 ### Data in this flow
 
@@ -599,18 +533,7 @@ The mismatch does not prove forgery. No licence number, face image or automatic 
 
 ## 8. Driver views personal records
 
-<details>
-<summary>Follow the ownership check</summary>
-
-```mermaid
-flowchart TD
-    Login["Driver signs in"] --> Home["Open My trips or My earnings"]
-    Home --> Access{"Current session and own record?"}
-    Access -->|Yes| View["Show permitted personal records"]
-    Access -->|No| Denied["Withhold data and audit denied access"]
-```
-
-</details>
+- Open My trips or My earnings. The server verifies ownership before returning records and audits denied requests.
 
 ### Data in this flow
 

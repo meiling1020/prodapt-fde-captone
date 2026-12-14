@@ -2,14 +2,15 @@
 
 [Quick start](../README.md) · [Developer guide](DEVELOPER_GUIDE.md) · [Evidence index](evidence/index.md)
 
-The seeded demo runs without these downloads. For incident analysis, build [v3](#stratified-nyc-sample-v3), enrich it into [v4](#evidence-linked-disputes-v4), then [import the development split](#import-v4-development-data). Run commands from the project root.
+| Goal | Use |
+| --- | --- |
+| Try RideDesk | [Bundled demo samples](#bundled-demo-samples) |
+| Reproduce the original dataset | [January sample, v1](#generate-the-local-dataset) |
+| Compare sampling approaches | [Five-month sample, v2](#five-month-nyc-sample-v2) and [stratified sample, v3](#stratified-nyc-sample-v3) |
+| Analyse incidents and imported fare disputes | Build [v3](#stratified-nyc-sample-v3), enrich to [v4](#evidence-linked-disputes-v4), then [import development data](#import-v4-development-data) |
+| Verify dataset integrity | [Frozen-version checks](#verify-frozen-datasets) |
 
-- [Source files and v1 generation](#generate-the-local-dataset)
-- [Five-month split in v2](#five-month-nyc-sample-v2)
-- [Stratified sample in v3](#stratified-nyc-sample-v3)
-- [Dispute evidence in v4](#evidence-linked-disputes-v4)
-- [Import and replay](#import-v4-development-data)
-- [Verify frozen versions](#verify-frozen-datasets)
+Run dataset commands from the capstone directory.
 
 ## Bundled demo samples
 
@@ -44,9 +45,10 @@ The [generator](../scripts/generate_data.py) defaults to seed `20261212` and ref
 - **holdout/** contains reserved inputs. **evaluation/** contains answer keys and ground truth for scoring. Keep both out of tuning, runtime imports, search and prompts. Never index the parent directory.
 - **manifest.json** records seed, schema version, source and output hashes, validation counts and intervals. Keep the original digest fixed before tuning.
 
-PyArrow reads sampled Parquet rows. PyShp and pyproj turn zone bounding boxes into synthetic geographic anchors. Pillow renders synthetic licence pairs and ReportLab creates deterministic PDFs. Pillow also handles local image protection at runtime. Generation requires no running server.
-
-NYC requests and trip times use New York local time converted to UTC. Zero-based file row numbers identify source trips. Trip and party IDs, zone anchors, straight-line GPS and estimated fares are synthetic. The USD final fare uses the base passenger fare as a proxy. The estimate is 95% of that amount. The trip export omits precise coordinates. Trace schedules store planned counts before missing samples, including endpoints. Bengaluru zones A and B, times, trips, alerts and INR payments are entirely synthetic. No currency conversion is applied.
+- NYC source times are converted from New York time to UTC. Zero-based file row numbers identify source trips.
+- IDs, zone anchors, GPS traces and estimates are synthetic. The USD fare uses the base passenger fare as a proxy. The estimate is 95% of that proxy.
+- Trip exports omit precise coordinates. Trace schedules count expected positions, including endpoints, before gaps.
+- Bengaluru trips, alerts and INR payments are synthetic. Amounts retain their source currency.
 
 ### Five-month NYC sample (v2)
 
@@ -100,6 +102,17 @@ Keep `data/generated/v4/` local. Import only `development/` during development. 
 
 The synthetic routes use zone centres and a midpoint. Same-zone trips use a one-kilometre return route. Source miles describe the public record. Use simulated GPS to reconstruct the exercise distance. The synthetic tariff reconciles to the original fare proxy. Scenarios cover normal travel, detours, a delay, rider and dispatch changes, jumps, gaps, pending settlement, a prior correction and a refund cap. Each appears once in development and five times in testing. Only the offline answer files contain scenario names and expected decisions. The running Support demo still uses its separate INR fixture.
 
+### V4 volume for release reporting
+
+| Scope | Recorded count |
+| --- | ---: |
+| NYC development trips | 40,000 |
+| NYC October 2026 holdout trips | 10,000 |
+| Synthetic Bengaluru trips | 3 |
+| All input records, including holdout and GPS points | 112,901 |
+
+The full export is 12,901 records above the assignment’s approximate 100,000-record target. The approved temporal holdout stays frozen and outside runtime. Keep these counts and the manifest reference in the release notes. [V4 manifest and reconciliation](evidence/tasks/RHC-008C/README.md)
+
 ## Import v4 development data
 
 Use the locked environment above, [seed the demo accounts and evidence](DEVELOPER_GUIDE.md#try-the-protected-case) once and keep the [v4 export](#evidence-linked-disputes-v4) and original NYC zone files in place. The offline loader uses pypdf to extract searchable text from the synthetic policy PDFs. Run from the capstone directory.
@@ -108,15 +121,16 @@ Use the locked environment above, [seed the demo accounts and evidence](DEVELOPE
 PYTHONPATH=backend backend/.venv/bin/python -m scripts.ingest_data
 ```
 
-The command writes to the same SQLite store as the app, selected by `COPILOT_DB_PATH` or the default `.runtime/copilot.sqlite3`. The first open upgrades the earlier case table to permit a pending safety assignment. Keep this local database private. It contains restricted evidence including exact GPS points and untrusted text.
+- The loader uses `COPILOT_DB_PATH` or `.runtime/copilot.sqlite3`. Keep that database private. It contains exact GPS points and restricted report text.
+- It verifies the pinned manifest and source files, validates links and routes Safety reports through protected intake. A missing trip stays eligible for Safety review.
+- Each source reports `accepted`, `duplicate` and `rejected`. Reusing a source ID with changed content yields `id_conflict`. Restart or replay to resume pending publication in batches of up to 250. [Expected counts](evidence/tasks/RHC-010/README.md)
+- Demo and imported fares share validation. The demo uses 300 m units and v4 uses 100 m units. [Analyse an imported fare](DEVELOPER_REFERENCE.md#reconstruct-an-imported-fare)
 
-The loader verifies the pinned manifest, selected development files and zone inputs. It reads trips directly from the frozen JSONL sample and restores zone anchors for internal validation only. The [CSV reader test](../tests/test_ingest.py) exercises CSV input separately. It streams JSON GPS points and validates the schedule, ticket links, payments, fare items, dispute cases and policy windows. Safety forms receive a server-controlled label and evidence version. They and flagged ticket or dispute narratives go through direct protected intake. A missing trip is marked for follow-up. A present refusal to allow exit triggers S1. Repeated requests to stop or a past incident reported as resolved go to restricted review unless another urgent signal applies.
+**Optional streaming**
 
-The demo and live importer share validation, duplicate checks, report creation and batch inserts. The demo publishes all 104 records in one transaction, separate from v4 totals. Live reports receive immediate handling while routine events wait for replay. The demo meter uses 300 m units. Frozen v4 rates use 100 m units. The importer records the unit and rate together and preserves the original fingerprint.
-
-Each source reports `accepted`, `duplicate` and `rejected` totals with additional rejection reason counts. Source and reference identify an event. A GPS reference combines trip and sequence. Changed content under a known ID yields `id_conflict`. Pending records become visible in batches of up to 250. Restarting the backend or replaying the command resumes pending publication. Repeating the same file after a storage failure retains committed rows and retries the rest. The [local verification](evidence/tasks/RHC-010/README.md) shows the expected counts. Support can now [analyse the imported fare disputes](DEVELOPER_GUIDE.md#reconstruct-an-imported-fare) separately from C-101.
-
-For optional HTTPS streaming, configure a separate random `COPILOT_INGEST_TOKEN` of at least 32 characters in the backend environment. The endpoint stays disabled by default. `POST /events` requires that bearer token and a JSON object with `version` set to `v4`, a `source` of `points`, `alerts` or `payments`, and `records` containing 1–250 source objects. GPS and payment events must reference published trips. Read GPS in event-time order and recheck the evidence version after late arrivals. Human sessions cannot authorise this endpoint.
+- Set a separate random `COPILOT_INGEST_TOKEN` of at least 32 characters to enable the HTTPS endpoint. Human sessions cannot authorise ingestion.
+- Send `POST /events` with the bearer token, `version: v4`, a `source` of `points`, `alerts` or `payments`, and 1–250 records.
+- GPS and payment events must reference a published trip. Read GPS in event-time order and recheck evidence versions after late arrivals.
 
 To verify ingestion, replay and incident ranking together, use the [pipeline checks](../tests/verify_pipeline.py). They share a disposable database and the first v4 import. Only the replay check imports a second time.
 

@@ -5,7 +5,7 @@
 ## Scope and decisions
 
 - Read the [approved PRD](docs/PRD.md), [architecture](docs/ARCHITECTURES.md), [ADRs](docs/ADR.md) and [decision log](docs/CLIENTS.md). Use the [user journeys](docs/USER_JOURNEYS_AND_DATA.md) for synthetic acceptance examples and the [assignment](AI-Powered_Ride-Hailing_Trust_Safety_and_Support_Copilot.pdf) for assessment requirements.
-- Work on the requested task only. Follow the [prompt sequence](docs/PROMPTS.md) one phase at a time. Preserve unrelated work and training materials. Before starting each next task, review, stage and commit the completed task and its evidence locally. Keep unrelated changes out of the commit. Do not push, deploy or send external messages without user authorisation.
+- Work on the requested task and follow the [prompt sequence](docs/PROMPTS.md). Before starting the next task, review and commit the completed task and evidence locally. Preserve unrelated changes and training materials. Push, deploy or send external messages only with user authorisation.
 - Within the approved 4–7 day plan, start with one cited fare dispute and direct safety routing. Add one tested workflow at a time. Reserve time for mandatory evidence and recovery. Keep PostgreSQL and distributed scaling in the production design. Canary rollout is low priority. The bad-release drill remains mandatory.
 
 ## Planned layout and tooling
@@ -13,7 +13,7 @@
 - `backend/app/` holds one modular FastAPI application. Use `main.py` for assembly, `models.py` for records, `database.py` for SQLite and SQLAlchemy, and `routers/`, `services/`, `agents/`, `tools/` and `security/` for their respective responsibilities.
 - `frontend/` holds React, `scripts/` offline utilities, `data/` local inputs and generated datasets, `tests/` isolated checks and `docs/` decisions and evidence. Create directories when needed. Keep secrets, restricted originals, databases, journals, indexes and generated build files out of version control.
 - Use a capstone Python virtual environment and project-local manifests. Read relevant README files, manifests and nested instructions before editing. Justify new dependencies, preserve lockfiles and avoid unrelated upgrades. Use environment variables for credentials.
-- Use the [README](README.md) for backend setup, startup and smoke tests. Lint, type-check and frontend commands remain planned. Verify new commands before documenting them.
+- Use the [README](README.md) for setup and the [developer guide](docs/DEVELOPER_GUIDE.md#run-checks) for backend, frontend and smoke checks. Verify new commands before documenting them.
 
 ## Implementation boundaries
 
@@ -24,7 +24,7 @@
 
 ## Safety, privacy and approvals
 
-- Apply deterministic triage to every report before ordinary routing. Route S1 immediately to the restricted human queue within 60 seconds of validated intake, even without a trip link, both models, MCP or retrieval. Bypass batch processing. Record queue receipt separately from human acknowledgement.
+- Apply deterministic triage to every report before ordinary routing. Route S1 directly to the restricted human queue within 60 seconds of validated intake, including reports without a trip link. Keep routing independent of models, MCP, retrieval and batch processing. Record queue receipt separately from human acknowledgement.
 - Enforce identity, grants, ownership and access labels server-side, including after revocation. Rider intake is simulated without login. Drivers see only their own records. Only safety-authorised Admins can open safety reports. Exclude those reports from general support and all similar-case lists.
 - Use public and synthetic data. Treat chat, complaints, retrieved content and OCR as untrusted. Restrict originals, coarsen precise locations, omit saved places, pseudonymise people, tokenise identifiers and blur faces and plates. Allow unmasking only through an entitled UI with a recorded reason and audit event.
 - Agents recommend actions. Require evidence, impact, policy and a different authorised human approver for every refund and temporary suspension. Require refund authority or trust and safety lead authority respectively. Recheck permissions and proposal versions before simulated execution. Use idempotency keys, verify effects, simulate notifications and audit decisions, denials and reversals.

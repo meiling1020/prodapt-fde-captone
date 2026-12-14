@@ -2,11 +2,10 @@
 
 ## Status and authority
 
-Gate 0 approved on 2026-12-11. Gate 1 approved on 2026-12-12. [Gate 2 architecture and project structure](ARCHITECTURES.md) approved on 2026-12-12. Gate 3 approved on 2026-12-12. See [approved discovery](DISCOVERY.md), [prompt workflow](PROMPTS.md) and [assignment](../AI-Powered_Ride-Hailing_Trust_Safety_and_Support_Copilot.pdf).
-
-The user requested Prompt 1, reviewed the discovery proposal, asked where its roles came from and then replied: “okay understood approved”. This approves the discovery scope and proposed defaults following the role clarification. It does not supply unanswered policy values, approve a technology stack or prove implementation. No trainer clarification or seed pack has been received in this chat.
-
-The approved 4–7 day plan supersedes earlier four-day estimates. Start conservatively with four days and reassess after each working increment. The calendar deadline and actual working hours remain open.
+- **11 December 2026.** Gate 0 approved after the user reviewed role provenance. [Discovery](DISCOVERY.md)
+- **12 December 2026.** Gates 1–3 approved for the PRD, architecture and task plan. [PRD](PRD.md) · [Architecture](ARCHITECTURES.md) · [Plan](PLANS.md)
+- Start with four days and reassess after each working increment within the approved 4–7 day plan. The calendar deadline and available hours remain open.
+- The decisions below record project assumptions. See the [assignment](../AI-Powered_Ride-Hailing_Trust_Safety_and_Support_Copilot.pdf) for supplied requirements and [prompt workflow](PROMPTS.md) for the review process.
 
 ## Role provenance clarification
 
@@ -20,11 +19,11 @@ The approved 4–7 day plan supersedes earlier four-day estimates. Start conserv
 | Driver compliance reviewer | Proposed persona derived from document verification/human review; not a prescribed role |
 | Refund approver | Proposed entitlement; page 3 requires an authorised approver but does not name a refund role |
 
-The assignment does not define a complete role matrix. These personas describe duties and their source. The current prototype account model is recorded below.
+A-14 maps these duties to grants on the prototype Admin role.
 
 ## Approved assumptions and scope decisions
 
-These remain learner/project assumptions, now approved by the user; they are not claimed as trainer-confirmed business rules.
+The user approved these defaults for the prototype. See the open questions below for policy decisions that still need confirmation.
 
 | ID | Decision/default | Rationale and acceptance example |
 | --- | --- | --- |
@@ -58,20 +57,20 @@ The [PRD](PRD.md) records target formats and minimum schemas in §8.1, including
 
 ## Open questions and dependencies
 
-Approval does not answer these details. Resolve them through explicit decisions or labelled assumptions during PRD/design work.
+Keep these items open for client or trainer confirmation. See [PRD §14](PRD.md#14-open-questions-and-external-dependencies) for prototype defaults.
 
 | ID | Priority | Open item | Current position |
 | --- | --- | --- | --- |
 | Q-01 | High | Panel seed-pack delivery location and date | Not present at discovery; required remediation cannot be claimed complete |
-| Q-02 | High | Refund calculation, production approval threshold and approver assignment | All prototype refunds require approval; no formula or numeric threshold supplied |
-| Q-03 | High | S1–S4 definitions, response timelines and labelled examples | Synthetic policy approach approved; detailed policy not yet written/approved |
+| Q-02 | High | Refund calculation, production approval threshold and approver assignment | All prototype refunds require approval. BR-02 and BR-03 provide synthetic calculation rules. |
+| Q-03 | High | S1–S4 definitions, response timelines and labelled examples | BR-08 provides proposed synthetic definitions and deadlines. |
 | Q-04 | High | Exact Admin permission assignments, raw-evidence access and UI unmask entitlements | Shared Admin role approved for the prototype. Safety access, approval authority and unmasking remain separately granted and denied by default |
-| Q-05 | High | Route distance/time thresholds and traffic, stops and GPS-gap treatment | Configurable-rule approach approved; numeric criteria unresolved |
+| Q-05 | High | Route distance/time thresholds and traffic, stops and GPS-gap treatment | BR-06 and BR-07 provide configurable prototype criteria. |
 | Q-06 | High | OpenAI model and access, local SLM model/runtime, hardware and budget | OpenAI is primary and a local SLM is the backup. Verify both separately from fixtures. |
 | Q-07 | Medium | Policy version/effective-date ties, precedence and exceptions | Event-time applicability and manual review for conflicts approved |
-| Q-08 | Medium | Incident window boundary, late-event and multi-window behavior | Thirty-minute configurable default approved; detailed semantics remain open |
+| Q-08 | Medium | Incident window boundary, late-event and multi-window behavior | Use the 30-minute default and BR-05 boundaries in the prototype. |
 | Q-09 | Medium | Overall severity-accuracy and citation-faithfulness gate thresholds, holdout size and document precision | Assignment requires gates; only dispute agreement >=80% and zero missed highest-severity cases have supplied accuracy targets |
-| Q-10 | Medium | Dataset access/terms, local capacity and CI execution environment | Must be checked during implementation; no measured capacity or pipeline evidence yet |
+| Q-10 | Medium | Dataset access/terms, local capacity and CI execution environment | See the data guide for provenance and the evidence index for measured local checks. Production capacity and CI environment remain open. |
 | Q-11 | High | Calendar deadline and available hours | Reassess the 4–7 day plan after every working increment. |
 
 ## Approval history

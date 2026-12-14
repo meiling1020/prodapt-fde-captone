@@ -8,19 +8,20 @@ Sources: [Capstone assignment](../AI-Powered_Ride-Hailing_Trust_Safety_and_Suppo
 
 ## 1. Executive summary
 
-The copilot helps operations staff investigate trip disputes, group related incidents, prioritise safety reports and propose sensitive actions for independent human approval. The local prototype will use public and synthetic data, protect personal information and demonstrate simulated actions with verifiable outcomes.
-
-The release must show how recommendations follow from trip evidence and policy, how urgent reports reach people during outages, and how the team measures quality and recovers from failures. Implementation and verification are pending.
-
-**Reading this PRD.** PDF references identify assignment requirements. Approved decisions come from Discovery. Gate 1 accepts the proposed defaults for prototype use only. Open dependencies are listed in section 14. Must items are required for the planned release or assessment evidence. Should items follow stable Must functionality. Could items are optional. Won’t items are excluded from this release. Must — Design items require production design coverage. Their implementation stays open as time permits (A-23).
+- Investigate fare disputes, correlate incidents, triage safety and send sensitive actions for independent human approval.
+- Use public and synthetic data. Demonstrate protected evidence, cited recommendations, direct safety routing during outages and verified simulated actions.
+- **Scope labels.** Must covers release or assessment requirements. Should follows stable Must work. Could is optional. Won’t is excluded from the release. Must — Design requires production design coverage, with implementation open under A-23.
+- Gate 1 approved the prototype defaults. The later [4–7 day plan](PLANS.md) starts with four days and reassesses after each increment. See §14 for open dependencies and the [evidence index](evidence/index.md) for verification status.
 
 ## 2. Users, roles and permissions
 
 ### 2.1 Login roles and Rider persona
 
-Discovery A-14 establishes three login roles. Support Agents investigate complaints and propose refunds. Admins perform assigned safety, compliance and approval duties. Drivers can view their own permitted trip and earnings records.
+- **Support Agents** investigate complaints and propose refunds.
+- **Admins** use grants for Safety, Compliance and approvals.
+- **Drivers** view their own permitted trips and earnings.
 
-**Rider is a persona without a login role.** A demo operator submits synthetic reports or loads saved examples on behalf of the existing rider application. The prototype simulates acknowledgements and outcomes. Full rider self-service is outside the four-day scope.
+- **Riders** submit through a simulated form operated by the demo user. The prototype returns an acknowledgement and simulates an outcome without a Rider login.
 
 ### 2.2 Admin responsibilities
 
@@ -55,7 +56,7 @@ Deny unassigned access. Unmasking requires an entitled UI session, relevant case
 
 ### 2.4 Four software agents and shared MCP tools
 
-The four-day prototype runs four specialist software agents in one backend with shared case context (A-22). The human Support Agent account operates the copilot. The Support software agent assists that operator under the operator’s permissions.
+Four software agents share protected case context in one backend under A-22. The Support Agent account is the human operator.
 
 | Software agent | Responsibility | Permitted evidence |
 | --- | --- | --- |
@@ -64,11 +65,10 @@ The four-day prototype runs four specialist software agents in one backend with 
 | Driver Compliance Agent | Compare licence findings, explain inconsistencies and recommend a review disposition | Protected OCR results, expiry checks and prior-record comparisons for the authorised driver |
 | Fraud Agent | Assess one GPS anomaly scenario and return findings for the same dispute | Case-scoped trip and route summaries and GPS consistency result |
 
-One shared Model Context Protocol (MCP) server exposes read-only evidence tools. Support and Fraud can request protected trip and route summaries. Each call checks current user access, case scope and the requesting agent’s tool permissions. Keep raw GPS, identifiers and restricted narratives out of agent context, handoffs and traces. No agent can approve or execute sensitive actions.
-
-The backend calls the deterministic safety service directly at intake. The shared MCP server exposes read-only access to the same service for authorised review (§6.3). Driver Compliance uses protected document tools under FR-06. Incident correlation groups operational records separately from the single GPS investigation.
-
-The prototype uses an internal request and result within the same backend. Full Agent2Agent (A2A) protocol integration and broader fraud detection can follow the working internal handoff as time permits.
+- Use one read-only Model Context Protocol (MCP) server. Each call checks current user access, case scope and the agent’s tool permissions.
+- Keep raw GPS, identifiers and restricted narratives out of agent context, handoffs and traces. Approval and execution require the human-controlled workflow.
+- Run deterministic safety checks directly at intake. Use read-only MCP for Safety review after routing (§6.3) and protected document tools for licence comparison (FR-06).
+- Keep the GPS handoff inside the backend. Full Agent2Agent (A2A), broader fraud checks and operational incident correlation have their own scope.
 
 ## 3. Primary user journeys
 
@@ -103,9 +103,7 @@ The prototype uses an internal request and result within the same backend. Full 
 
 ### 4.1 Advanced capabilities and production design
 
-**Open extension** means eligible for implementation during the four days when time permits. This applies to additional capabilities in partially covered rows as well. Use synthetic data and simulated external actions. Report measured performance within the limits of the available environment.
-
-Track each row in the production architecture and release scope matrix (PDF pp. 1–2, 5–6). Record actual coverage and the remaining work for each capability.
+Implement open extensions when capacity permits. Use synthetic data and simulated external actions. Record actual coverage, measured performance and remaining work in the production architecture and release scope matrix (PDF pp. 1–2, 5–6).
 
 | Capability | Four-day boundary | Production design must explain |
 | --- | --- | --- |
@@ -211,17 +209,17 @@ A 13 km trip against a 10 km baseline triggers a distance flag with adequate GPS
 | S3 — Medium | Concerning driving after a completed trip, without indications of immediate or serious harm | Route within 15 minutes. Target review within four hours |
 | S4 — Low | Follow-up on an existing safety case with no new risk indicators | Link the existing case and route within 15 minutes. Target review within 24 hours |
 
-Treat missing answers as unknown. Credible immediate danger triggers S1 even if other evidence conflicts. Deterministic escalation takes precedence over model output. Refer unclear cases without an immediate danger signal for prompt human review. Keep ordinary complaints outside the safety severity scale.
-
-Show severity, supporting evidence, missing information, the policy reference and actions due in the next 15 minutes. If guidance is missing, flag it for review and continue urgent routing. Record reasons for severity changes. Measure queue receipt separately from human acknowledgement. Never fabricate a human response.
+- Missing answers stay unknown. Credible immediate danger triggers S1 even when other evidence conflicts. Send unclear safety concerns for prompt human review. Ordinary complaints stay outside the safety severity scale.
+- Show severity, evidence, missing facts, the policy reference and steps due in the next 15 minutes. Route the report even if guidance is missing and flag the gap for review.
+- Record why severity changes. Track verified human acknowledgement separately from durable queue receipt.
 
 #### Automatic escalation and MCP review (FR-05, FR-15)
 
-**Confirmed prototype decision.** Every validated report, including a miscategorised complaint, goes directly through deterministic safety checks before ordinary support routing. The backend owns queue delivery and deadline tracking. It uses locally available urgency rules and never waits for an agent, LLM, MCP call or policy search. Missing policy guidance triggers human review without delaying the S1 queue entry.
+Run deterministic checks on every validated report before ordinary routing. The backend owns queue delivery and deadline tracking. S1 uses local rules and proceeds independently of models, MCP and search.
 
 #### LLM-assisted safety detection (RHC-018)
 
-This user-requested prototype addition covers indirect language that the rules may miss. Once the backend commits the initial route, screen non-S1 reports in the background, including ordinary complaints. A Rider saying “The driver keeps driving even though I’ve repeatedly asked him to stop” may need urgent review. Existing S1 cases go directly to the human queue and skip this detection step.
+Screen non-S1 reports after the initial route commits, including ordinary complaints. Indirect language such as “The driver keeps driving even though I’ve repeatedly asked him to stop” can flag a report for human review.
 
 - Use the RHC-017 protected generation path with OpenAI and the local SLM fallback. Supply only a case-scoped, sanitised account of the situation and permitted indicators. If sanitisation fails, skip the model call. Treat missing, invalid and timed-out responses as unavailable. Never infer safety from silence.
 - The model may recommend escalation. The backend validates the case and version and shows a deduplicated flag only to an authorised Safety Admin. Restrict further Support access to a flagged case pending review. The reviewer decides whether to escalate and records the reason. Keep the original routing history intact.
@@ -239,9 +237,9 @@ MCP review cannot create an escalation, alter the stored decision, reset a deadl
 
 ### 6.4 Approval and suspension
 
-**FR-08 proposal contract (PDF p. 3).** For each refund or temporary suspension, the copilot prepares the action, target, requester, reason, evidence references, expected impact and applicable policy clause/version. Show the refund amount and currency or the suspension’s effect on new trips. Require the same information for corrective refunds. Block incomplete proposals before approval and audit the reason.
-
-A different Admin with the matching grant reviews the proposal. Record the decision and approver. Only an approved action can run in the simulator. Verify the result against the approved effect, simulate notification to affected users and audit requests, decisions, execution, verification, notifications, reversals and denied attempts. Test both action types with missing impact, evidence and policy clause, omitting one field at a time.
+- Include the action, target, requester, reason, evidence references, expected impact and applicable policy clause and version. For refunds, show amount and currency. For suspensions, show the effect on new trips. Apply the same contract to corrective refunds.
+- Block incomplete proposals and audit the reason. Test each action with impact, evidence and policy clause omitted one at a time.
+- A different Admin with the matching grant reviews the proposal. Record the approver and decision. Run only an approved action in the simulator, verify the result and simulate notifications. Audit each step, reversal and denial.
 
 **BR-09 · Must · PDF pp. 3, 5 and proposed enforcement details.** Bind approval to the action, target, amount where applicable, policy version and evidence version. Any change invalidates approval. Recheck authority before execution. Rejected, stale or executed requests cannot execute again.
 
@@ -370,6 +368,8 @@ Validate types, allowed values, unique IDs and record links. Keep the minimum fi
 
 **Measurement boundaries.** Start at validated event or request acceptance. Report ingress-to-validation delay separately. Stop safety timing at durable human-queue receipt and dispute/chat timing at completed response. Capture every S1 result, maximum dispute latency, throughput, P50/P95, error rate, environment, duration and provider mode.
 
+For S1 drills, report ingress to validation, validation to durable queue receipt and total ingress to queue receipt. Record human acknowledgement independently when it occurs. The provisional 60-second acceptance clock starts at validation. The alternate ingress-based clock remains open in the [decision log](CLIENTS.md#open-refinements-after-gate-1).
+
 ## 10. AI quality and evaluation
 
 The following sample sizes are proposed prototype choices for Q-09. Freeze labels before evaluation. Record dataset, model and prompt versions, counts, denominators and failure examples. Report offline workflow checks and live-model quality separately.
@@ -432,11 +432,13 @@ Functional gates include unit and integration tests for reconstruction, deviatio
 
 ### 12.2 Recovery drill
 
-The recovery drill is mandatory. Canary rollout is a low-priority extension after required work. Simulate a release that overcharges airport trips in one city. Detect abnormal fares, roll back the faulty change and identify every affected trip and user. Calculate corrective refunds and obtain independent approval. Verify simulated payment totals, duplicate prevention and restored fare behaviour. Record the timeline, root cause and corrective actions in a short postmortem.
+- Simulate a fare release that overcharges airport trips in one city. Detect the regression, roll back and identify every affected trip and user.
+- Calculate corrective refunds and obtain independent approval. Verify simulated totals, duplicate prevention and restored fares.
+- Record timeline, root cause and corrective actions. Complete the required drill before optional canary work.
 
 ## 13. Four-day delivery plan
 
-The budget is provisional. Working hours and submission dates remain open. Capture tests and evidence throughout.
+The table records the Gate 1 allocation. Follow the current [4–7 day plan](PLANS.md), capture evidence throughout and reassess after each working increment. Working hours and submission dates remain open.
 
 | Day | Focus | Intended outcome |
 | --- | --- | --- |
@@ -447,12 +449,10 @@ The budget is provisional. Working hours and submission dates remain open. Captu
 
 ### 13.1 Choosing the next step
 
-1. **Demonstrate one result.** For the ₹380 estimate and ₹640 charge, retrieve a protected trip summary and cite a policy. Show a supported recommendation or explain which evidence is missing. Check the authorised path and denied access.
-2. **Add one workflow at a time.** Exercise each specialist’s tools, results and fallback. Keep the previous example runnable. Expand to the full required dataset, three incidents, both approval workflows and release checks. Record evidence throughout.
-3. **Reassess after each increment.** Estimate remaining Must work and reserve time for verification and release. Choose one valuable addition that can be completed and tested in the available time. The operations panel remains a Should. Other candidates include an additional fraud check, zone ETA analysis, tone evaluation, feedback capture and full A2A.
-4. **Keep unfinished extensions open.** Record each candidate’s next testable outcome, prerequisites and effort. At release, classify actual coverage as built, partially built, stubbed or designed only, with supporting evidence. Identify incomplete Must items and their impact separately.
-
-Review progress at the end of day 2. Day 3 carries the highest integration risk. Reserve day 4 primarily for fixes, evidence and rehearsal.
+1. **Start with one case.** Explain the ₹380 estimate and ₹640 charge using protected evidence and a policy citation. Test the allowed and denied paths.
+2. **Add one tested workflow at a time.** Keep the prior example runnable. Exercise specialist tools, permissions and fallback, then cover the full dataset, three incidents and both approval workflows.
+3. **Reassess time and risk.** Reserve time for verification and release. Use [the delivery order](PLANS.md#delivery-order) to review dependencies and choose an extension if capacity permits.
+4. **Report actual coverage.** Mark work built, partial, stubbed or design only, with evidence. Record incomplete Must items and their impact.
 
 ## 14. Open questions and external dependencies
 
@@ -474,7 +474,9 @@ All external questions remain open. Use the prototype defaults in §15 while awa
 
 ## 15. Gate 1 review decisions
 
-**Confirmed in Discovery.** Four provisional days, three login roles, simulated Rider intake, separately granted Admin duties, independent approvals, refunds and temporary driver suspension, four working software agents sharing scoped case context and MCP tools, direct deterministic safety escalation independent of the LLM and MCP, read-only safety review through MCP, one internal GPS investigation, incremental delivery with full A2A and other design topics open as time permits, policies as the fourth core source, mandatory privacy transformations, and distinct NYC and synthetic Bengaluru provenance.
+- **People and actions.** Three login roles, simulated Rider intake, separate Admin grants and independent approvals for refunds and temporary suspensions.
+- **Agents and safety.** Four specialists, scoped case context, read-only MCP, one GPS handoff and direct deterministic escalation independent of models and MCP. Full A2A and other design topics stay open for later increments.
+- **Evidence.** Policies are the fourth core source. Apply mandatory privacy transformations and preserve NYC and synthetic Bengaluru provenance separately.
 
 **Approved prototype assumptions**
 
