@@ -100,6 +100,9 @@ def open_database(path: Path | None = None):
             connection.exec_driver_sql("""UPDATE tickets SET created_at=(
                 SELECT MIN(occurred_at) FROM audit_events
                 WHERE ticket_id=tickets.id AND event='report_received')""")
+        audit_columns = {col.name for col in connection.exec_driver_sql("PRAGMA table_info(audit_events)")}
+        if "actor_id" not in audit_columns:
+            connection.exec_driver_sql("ALTER TABLE audit_events ADD COLUMN actor_id VARCHAR REFERENCES accounts(id)")
         queue_columns = connection.exec_driver_sql("PRAGMA table_info(safety_queue)").all()
         if not any(column.name == "follow_up_ticket_id" for column in queue_columns):
             # Old queue rows keep their timestamps and initially have no follow-up link.

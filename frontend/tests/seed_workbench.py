@@ -18,11 +18,12 @@ def main():
     try:
         with Session(engine) as db, db.begin():
             seed(db)
-            for key, role, variable in (
-                ("OP-02", Role.SUPPORT, "COPILOT_SECOND_SUPPORT_PASSWORD"),
-                ("D-100", Role.DRIVER, "COPILOT_DRIVER_PASSWORD"),
+            for key, role, variable, grants in (
+                ("OP-02", Role.SUPPORT, "COPILOT_SECOND_SUPPORT_PASSWORD", []),
+                ("D-100", Role.DRIVER, "COPILOT_DRIVER_PASSWORD", []),
+                ("ADM-03", Role.ADMIN, "COPILOT_SECOND_ADMIN_PASSWORD", ["trust_and_safety_lead"]),
             ):
-                db.add(Account(id=key, role=role, grants=[],
+                db.add(Account(id=key, role=role, grants=grants,
                                password_hash=PASSWORDS.hash(os.environ[variable])))
         trip = next(bengaluru())
         loader = Importer(engine, {"A": (12.95, 77.58), "B": (12.97, 77.59)})

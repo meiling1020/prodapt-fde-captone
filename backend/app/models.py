@@ -88,6 +88,7 @@ class AuditEvent(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     ticket_id: Mapped[str] = mapped_column(ForeignKey("tickets.id"))
+    actor_id: Mapped[str | None] = mapped_column(ForeignKey("accounts.id"))
     event: Mapped[str]
     occurred_at: Mapped[str]
 
@@ -258,4 +259,17 @@ class ActionAudit(Base):
     actor_id: Mapped[str | None] = mapped_column(ForeignKey("accounts.id"))
     event: Mapped[str]
     reason: Mapped[str]
+    occurred_at: Mapped[str]
+
+
+class RevealAudit(Base):
+    """Record safe references and purpose codes for UI-only reveals."""
+    __tablename__ = "reveal_audit"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    actor_id: Mapped[str | None] = mapped_column(ForeignKey("accounts.id"))
+    resource_ref: Mapped[str | None]
+    field: Mapped[str]
+    purpose: Mapped[str]
+    outcome: Mapped[str]
     occurred_at: Mapped[str]

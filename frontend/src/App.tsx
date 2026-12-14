@@ -4,6 +4,7 @@ import { api, RequestError, type Account } from "./api"
 import { Incidents } from "./Incidents"
 import { Report } from "./Report"
 import { Workbench } from "./Workbench"
+import { Approvals, LicenceReviews } from "./Review"
 import "./style.css"
 
 function Login({ onLogin }: { onLogin: (user: Account) => void }) {
@@ -48,7 +49,10 @@ function App() {
     active.current = account
     setUser(account)
     const safety = account?.role === "Admin" && account.permissions.includes("safety_team")
-    setPage(safety || account?.permissions.includes("support") ? "work" : account ? "profile" : "report")
+    setPage(safety || account?.permissions.includes("support") ? "work"
+      : account?.permissions.includes("compliance") ? "licences"
+      : account?.permissions.some(grant => ["refund_approval", "trust_and_safety_lead"].includes(grant)) ? "approvals"
+      : account ? "profile" : "report")
     setCaseId("TKT-101")
     setNotice("")
   }
@@ -102,10 +106,15 @@ function App() {
 
   const support = !!user?.permissions.includes("support")
   const safety = user?.role === "Admin" && user.permissions.includes("safety_team")
+  const compliance = user?.role === "Admin" && user.permissions.includes("compliance")
+  const approvals = support || safety || (user?.role === "Admin"
+    && user.permissions.some(grant => ["refund_approval", "trust_and_safety_lead"].includes(grant)))
   // List implemented screens only, using the same grants as the content below.
   const destinations = [
     { id: "work", label: "Workbench", allowed: support || safety },
     { id: "incidents", label: "Incidents", allowed: support && user?.role === "Support Agent" },
+    { id: "licences", label: "Licence reviews", allowed: compliance },
+    { id: "approvals", label: "Approvals", allowed: approvals },
     { id: "report", label: "Rider report", allowed: !user || support },
   ].filter(destination => destination.allowed)
   const available = (id: string) => destinations.some(destination => destination.id === id)
@@ -136,14 +145,18 @@ function App() {
         {page === "report" && available("report") && <Report operator={!!support}
           onSubmitted={setCaseId} />}
         {page === "work" && available(page) &&
-          <Workbench initialCase={caseId} support={support} safety={safety} />}
+          <Workbench initialCase={caseId} support={support} safety={safety}
+            canRevealPhone={!!user?.permissions.includes("phone_unmask")} />}
+        {page === "licences" && available(page) &&
+          <LicenceReviews canReveal={!!user?.permissions.includes("licence_unmask")} />}
+        {page === "approvals" && available(page) && user && <Approvals account={user} />}
         {page === "incidents" && available("incidents") && <Incidents />}
         {page === "profile" && user && <section className="panel narrow">
           <h1>{user.role} account</h1>
           <p>Signed in as {user.account_id}</p>
           <h2>Assigned permissions</h2>
           <ul>{user.permissions.map(grant => <li key={grant}>{grant.replaceAll("_", " ")}</li>)}</ul>
-          {!available("work") && <p>Your operational views are not available in this prototype yet.</p>}
+          {!destinations.some(item => item.id !== "report") && <p>Your operational views are not available in this prototype yet.</p>}
         </section>}
       </div>
     </main>

@@ -58,11 +58,10 @@ def offline_ocr(review_access, monkeypatch):
     def recognize(crop):
         ref = digests[sha256(crop).hexdigest()]
         if ref == "DOC-C04-current":
-            return [{"text": "UNREADABLE-MARKER", "confidence": 0.4}]
+            return ["UNREADABLE-MARKER"]
         slot = "A" if ref.endswith("prior") or not ref.startswith("DOC-C01") else "B"
         expiry = "2020-01-01" if ref == "DOC-C03-current" else "2028-12-31"
-        return [{"text": f"LICENCE: DEMOFIXTURE{slot}", "confidence": .99},
-                {"text": f"EXPIRES: {expiry}", "confidence": .99}]
+        return [f"## LICENCE: DEMOFIXTURE{slot} **EXPIRES: {expiry}**"]
 
     monkeypatch.setattr(documents, "recognize", recognize)
 
@@ -107,10 +106,13 @@ async def test_masked_preview_permissions_and_portrait(review_access, sign_in):
         raw = db.get(DriverLicence, "DOC-C01-current").image
     assert raw != response.content
     with Image.open(BytesIO(raw)) as original, Image.open(BytesIO(response.content)) as masked:
-        portrait = (560, 48, 800, 320)
-        assert original.crop(portrait).getcolors(100000) != masked.crop(portrait).getcolors(100000)
-        assert len(masked.crop(portrait).getcolors(100000)) == 1
-        assert masked.crop(documents.TEXT_REGION).getcolors() == [(560 * 195, (0, 0, 0))]
+        # Replacing all protected pixels must produce the same preview, including its labels.
+        changed = BytesIO()
+        original.paste("red", (560, 48, 800, 320))
+        original.paste("blue", (0, 80, 560, 320))
+        original.save(changed, format="PNG")
+        source = changed.getvalue()
+        assert documents.preview((source, sha256(source).hexdigest())) == response.content
         assert not masked.info
 
 
@@ -141,9 +143,9 @@ async def test_mcp_document_binding_and_live_recheck(review_access, offline_ocr,
 async def test_uncertain_fields_and_expiry_boundary(monkeypatch):
     raw = licence_image("DEMOBOUNDARY", "2026-12-31")
     fixture = raw, sha256(raw).hexdigest()
-    for lines in ([], [{"text": "LICENCE: DEMOBOUNDARY", "confidence": .4}],
-                  [{"text": "LICENCE: DEMOBOUNDARY", "confidence": .95},
-                   {"text": "EXPIRES: 2026-02-30", "confidence": .95}]):
+    for lines in ([], ["LICENCE: DEMOBOUNDARY"],
+                  ["LICENCE: DEMOBOUNDARY", "EXPIRES: 2026-02-30"],
+                  ["LICENCE: DEMOBOUNDARY", "LICENCE: DEMOAMBIGUOUS", "EXPIRES: 2026-12-31"]):
         monkeypatch.setattr(documents, "recognize", lambda _: lines)
         assert documents.evaluate(fixture) == {"status": "unreadable"}
     monkeypatch.setattr(documents, "recognize", lambda _: None)
@@ -154,8 +156,8 @@ async def test_uncertain_fields_and_expiry_boundary(monkeypatch):
     assert compliance.compare(findings, review_date=date(2027, 1, 1))["expired"] is True
 
 
-@pytest.mark.skipif(os.environ.get("COPILOT_VERIFY_NATIVE_OCR") != "1", reason="Requires the optional macOS OCR package and native Vision service")
-async def test_native_vision_end_to_end(review_access):
+@pytest.mark.skipif(os.environ.get("COPILOT_VERIFY_LITEPARSE_OCR") != "1", reason="Requires LiteParse and the locally provisioned OCRia-nano model")
+async def test_liteparse_end_to_end(review_access):
     client, _, login = review_access
     await login()
     for reference, expected in (("LC-55120", "identifier_changed"), ("LC-55122", "expired"),

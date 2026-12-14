@@ -500,7 +500,7 @@ The three payment groups illustrate reconciliation. Reporting every affected Rid
 | Received by the agent | Tokenised licence reference `string`, expiry `date` when readable and protected field comparisons `list of records`. Missing OCR values remain unknown. | Prototype types. The PDF specifies expiry and consistency checks without prescribing an OCR schema. |
 | Returned to reviewer | Disposition `enum` (checks passed, needs review), discrepancies and missing evidence `lists of strings` and explanation `string`. | Prototype. A successful comparison does not certify authenticity. |
 
-A synthetic licence is already available for this walkthrough. A mismatch leads to review. It does not establish forgery or trigger a suspension. Revealing a licence number requires a separate entitlement, a recorded reason and an audited UI action.
+A synthetic licence is already available for this walkthrough. A mismatch leads to review. It does not establish forgery or trigger a suspension. Revealing the current synthetic image and licence number requires the licence-unmask entitlement, a recorded reason and an audited UI action.
 
 ### Compare D-55120’s current and prior licence
 

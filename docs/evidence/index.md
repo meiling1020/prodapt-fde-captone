@@ -40,6 +40,7 @@ See the [current assignment and code review](current-alignment-review.md) for th
 | RHC-020 | FR-08, BR-01, BR-09, BR-15, SEC-10 | Both proposals, separate grants, stale evidence, replay, concurrent decisions and safe denial audits | Passed locally on synthetic fixtures | [Approval decisions](tasks/RHC-020/README.md) |
 | RHC-021 | FR-08, FR-09, BR-09, NFR-03, SEC-08 | Ticket metadata, local refund and suspension execution, verification, simulated notices, idempotency and reversal | Passed locally on synthetic fixtures | [Simulator evidence](tasks/RHC-021/README.md) |
 | RHC-022 | FR-09, FR-12, FR-13, SEC-04 | Browser receipts, login, role navigation and protected fare recommendation | Passed locally | [React workflow](tasks/RHC-022/README.md) |
+| RHC-024 | FR-09, FR-10, SEC-05, SEC-09 | Restricted Safety, licence and approval screens, reviewer switching, LiteParse OCR and audited synthetic image reveals | Passed locally with OCRia-nano and Chrome | [Review screen evidence](tasks/RHC-024/README.md) |
 | RHC-030 | EV-03 | Functional, security and AI promotion gates | Untested | Scheduled in [M6](../TASKS.md#m6--evaluation-and-release-gates) |
 | RHC-032 | EV-04, NFR-04 | Full dependency-outage and recovery drill | Partial. Ingestion replay and reviewer-unavailability checks passed locally. | [Replay evidence](tasks/RHC-010/README.md) and [remaining recovery tasks](../TASKS.md#m7--recovery-release-and-demonstration) |
 | RHC-031 | EV-02 | Panel issue remediation and verification | Blocked | Awaiting panel pack under PRD Q-01 |

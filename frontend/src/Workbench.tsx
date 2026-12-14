@@ -1,3 +1,4 @@
+import { ProposalButton } from "./Review"
 import { useEffect, useState, type FormEvent } from "react"
 import { Safety } from "./Safety"
 import { api, RequestError } from "./api"
@@ -29,9 +30,9 @@ type Result = {
 const headings = { refund: "Recommended refund", no_refund: "No refund due", needs_review: "Manual review needed" }
 
 type CaseRow = { ticket_id: string; type: string; title: string; status: string; reported_at: string | null; has_trip: boolean }
-type Access = { initialCase: string; support: boolean; safety: boolean }
+type Access = { initialCase: string; support: boolean; safety: boolean; canRevealPhone: boolean }
 
-export function Workbench({ initialCase, support, safety }: Access) {
+export function Workbench({ initialCase, support, safety, canRevealPhone }: Access) {
   const [restricted, setRestricted] = useState(safety)
   const [revision, setRevision] = useState(0)
   return <>
@@ -46,7 +47,7 @@ export function Workbench({ initialCase, support, safety }: Access) {
       {safety && <button aria-pressed={restricted} onClick={() => setRestricted(true)}>Safety queue</button>}
     </div>
     {/* Switching queues unmounts the previous case and clears its private content. */}
-    {restricted ? <Safety key={revision} /> : <SupportCases key={revision} initialCase={initialCase} />}
+    {restricted ? <Safety key={revision} canRevealPhone={canRevealPhone} /> : <SupportCases key={revision} initialCase={initialCase} />}
   </>
 }
 
@@ -178,6 +179,7 @@ function FareReview({ caseRef }: { caseRef: string }) {
         {(mode === "openai" || mode === "local_slm") && result.generation_note &&
           <p>{result.generation_note}</p>}
         <div className="next"><strong>Next step</strong><br/><span>{result.next_step}</span></div>
+        {result.recommendation === "refund" && <ProposalButton ticketId={caseRef} actionType="refund" />}
       </section>
       <aside className="panel">
         <h2>Supporting evidence</h2>

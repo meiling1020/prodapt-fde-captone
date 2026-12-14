@@ -1,3 +1,4 @@
+import { ProposalButton, Reveal } from "./Review"
 import { useEffect, useState } from "react"
 import { api, RequestError } from "./api"
 
@@ -13,6 +14,7 @@ type QueueItem = {
   follow_up_ticket_id: string | null
   advisory: "flagged" | "unavailable" | null
   assigned_to_me: boolean
+  claimable: boolean
   human_acknowledged_at: string | null
   needs_trip_follow_up: boolean
   policy: string
@@ -50,11 +52,13 @@ function SafetyGuidance({ caseId }: { caseId: string }) {
   </>
 }
 
-export function Safety() {
+export function Safety({ canRevealPhone }: { canRevealPhone: boolean }) {
   const [items, setItems] = useState<QueueItem[]>()
   const [selected, setSelected] = useState<string>()
   const [filter, setFilter] = useState<Filter>("All")
   const [error, setError] = useState("")
+  const [reviewError, setReviewError] = useState("")
+  const [writing, setWriting] = useState(false)
 
   useEffect(() => {
     let active = true
@@ -73,6 +77,19 @@ export function Safety() {
 
   const visible = items.filter(item => filter === "All" || (item.severity ?? "Review") === filter)
   const current = visible.find(item => item.ticket_id === selected) ?? visible[0]
+
+  async function update(step: "claim" | "acknowledge", ticketId: string) {
+    setWriting(true)
+    setReviewError("")
+    try {
+      await api("/safety/" + encodeURIComponent(ticketId) + "/" + step, {})
+      setItems((await api<{ items: QueueItem[] }>("/safety")).items)
+    } catch {
+      setReviewError("Report update unavailable. Refresh the queue before retrying.")
+    } finally {
+      setWriting(false)
+    }
+  }
 
   return <div className="safety-view">
     <section className="panel case-list">
@@ -96,9 +113,9 @@ export function Safety() {
         </table>
       </div> : <p role="status">No reports for this selection.</p>}
     </section>
-    {current && <section className="panel">
+    {current && <section className="panel" key={current.ticket_id}>
       <h2>{current.ticket_id} · {current.severity === "S1" ? "Immediate danger" : "Safety review"}</h2>
-      <div className="badges"><span className="badge">Read-only</span>
+      <div className="badges">
         {current.needs_trip_follow_up && <span className="badge">Trip link unavailable</span>}</div>
       {/* Receiving a case and a person acknowledging it are distinct events. */}
       <dl className="facts">
@@ -113,7 +130,16 @@ export function Safety() {
       {current.advisory === "unavailable" && <p>Advisory screening unavailable. Follow the local checklist.</p>}
       <h3>Next 15 minutes</h3>
       <ol>{current.next_15_minutes.map(action => <li key={action}>{action}</li>)}</ol>
-      {current.assigned_to_me && <SafetyGuidance key={current.ticket_id} caseId={current.ticket_id} />}
+      {current.claimable && <button className="outline" disabled={writing}
+        onClick={() => update("claim", current.ticket_id)}>Claim report</button>}
+      {current.assigned_to_me && <>
+        {!current.human_acknowledged_at && <button className="outline" disabled={writing}
+          onClick={() => update("acknowledge", current.ticket_id)}>Acknowledge</button>}
+        <SafetyGuidance key={current.ticket_id} caseId={current.ticket_id} />
+        <ProposalButton ticketId={current.ticket_id} actionType="deactivate_driver" />
+        {canRevealPhone && <Reveal reference={current.ticket_id} field="phone" />}
+      </>}
+      {reviewError && <p role="alert">{reviewError}</p>}
     </section>}
   </div>
 }

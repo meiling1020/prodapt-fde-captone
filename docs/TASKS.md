@@ -5,7 +5,7 @@
 ## Where to start
 
 - Follow the [delivery order](PLANS.md#delivery-order). In each row, **After** lists prerequisite RHC tickets and **Hours** includes verification and evidence.
-- RHC-021 has local simulator evidence. **Next in the delivery order is RHC-024**, the restricted review screens. Reassess remaining capacity before taking the next increment.
+- RHC-024 has local evidence for the restricted review screens. **Next is RHC-025**, Driver-owned trips and earnings. Reassess capacity before taking the next increment.
 - Start at the relevant milestone below. Earlier estimates and results are in the [delivery checkpoint history](evidence/delivery-checkpoints.md).
 
 ## Record each increment
@@ -129,7 +129,7 @@ RHC-010 closed the deterministic and import portions of A, C and G locally. See 
 | Ticket | Block | Hours | After | PRD references | Objective and likely files | Acceptance test and evidence | Status |
 | --- | --- | ---: | --- | --- | --- | --- | --- |
 | RHC-022 | A | 1 | 005 | FR-09 FR-12 FR-13 SEC-04 | Start React shell with demo report, login, role navigation and one protected workbench result. `frontend/src/App.tsx`, `frontend/src/Report.tsx` | Submit TKT-101 and view cited result as Support. Confirm Rider sees only a receipt and no restricted menu. | [Done locally](evidence/tasks/RHC-022/README.md) |
-| RHC-024 | D | 1 | 018, 019, 021, 022 | FR-09 FR-10 SEC-05 SEC-09 | Add restricted safety, licence and approval views using shared ticket components. `frontend/src/Review.tsx`, `routers/unmask.py` | Switch reviewer accounts and complete both decisions. Check entitled UI-only unmask with reason and audit, and denied attempts. Verify [restricted assignment](#c-s1-delivery-depends-on-one-reviewer). | [Read-only safety view verified](evidence/tasks/RHC-023/README.md#desktop-design-alignment). Licence, acknowledgement, unmask and approval controls pending. |
+| RHC-024 | D | 1 | 018, 019, 021, 022 | FR-09 FR-10 SEC-05 SEC-09 | Add restricted safety, licence and approval views using shared ticket components. `frontend/src/Review.tsx`, `routers/unmask.py` | Switch reviewer accounts and complete both decisions. Check entitled UI-only unmask with reason and audit, and denied attempts. Verify [restricted assignment](#c-s1-delivery-depends-on-one-reviewer). | [Done locally](evidence/tasks/RHC-024/README.md). Reviewer switching, simulated actions, local OCRia-nano and the audited synthetic licence image reveal verified. |
 | RHC-025 | D | 0.5 | 002, 022 | FR-14 NEG-02 SEC-04 | Expose driver-owned trip and earnings view. `routers/drivers.py`, `frontend/src/Driver.tsx` | Owner sees T-401. Changed trip or earnings reference reveals nothing and logs a denial. | Todo |
 | RHC-026 | E | 1 | 021, 023, 024 | NFR-09 EV-01 SEC-08 | Connect trace IDs across ingestion, analysis, models and actions. Add a protected audit view. `services/audit.py`, `frontend/src/Audit.tsx` | Trace a ticket end to end. Reconcile denials, unmask and approval events, city rates, latency, lag, errors, tokens and cost. Deny unauthorised audit reads. Close [denial recording gaps](#b-missing-access-denial-audits). | Todo |
 | RHC-027 | E | 0.5 | 023, 024, 025, 026 | FR-10 FR-20 FR-15 SEC-04 | Replay the six PDF questions and all four specialist workflows. `tests/test_journeys.py` | Capture tool traces, human decisions and fallback. Prove isolation across tickets, agents and grants. | Todo |

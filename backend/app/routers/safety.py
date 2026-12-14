@@ -1,6 +1,6 @@
 """Restricted queue for assigned reviewers and cases awaiting assignment."""
 
-from datetime import datetime
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import select
@@ -8,8 +8,9 @@ from sqlalchemy.orm import Session
 
 from ..agents.safety import review
 from ..database import get_db
-from ..models import Account, Ticket, ReportOriginal, Role, SafetyAdvisory, SafetyQueueItem
-from ..security.access import COOKIE, current_account, permissions
+from ..models import Account, AuditEvent, Ticket, ReportOriginal, Role, SafetyAdvisory, SafetyQueueItem
+from ..security.access import COOKIE, current_account, digest, permissions, session_account
+from .auth import require_same_origin
 from ..services.triage import POLICY, deadline_for, policy_steps
 
 router = APIRouter()
@@ -25,12 +26,15 @@ def safety_admin(account: Account = Depends(current_account)) -> Account:
 def safety_queue(account: Account = Depends(safety_admin), db: Session = Depends(get_db)):
     """Show urgent cases first. A read never acknowledges or changes a case."""
     # Select only the missing-trip flag from the original, never the complaint.
+    eligible = [reviewer.id for reviewer in db.scalars(select(Account).where(Account.role == Role.ADMIN))
+                if reviewer.active and "safety_team" in permissions(reviewer)]
     rows = db.execute(
         select(SafetyQueueItem, ReportOriginal.needs_trip_follow_up, Ticket, SafetyAdvisory.status)
         .join(Ticket, SafetyQueueItem.ticket_id == Ticket.id)
         .join(ReportOriginal, ReportOriginal.ticket_id == Ticket.id)
         .outerjoin(SafetyAdvisory, SafetyAdvisory.ticket_id == Ticket.id)
-        .where(Ticket.access_label == "safety", (Ticket.assigned_to == account.id) | Ticket.assigned_to.is_(None))
+        .where(Ticket.access_label == "safety", (Ticket.assigned_to == account.id) | Ticket.assigned_to.is_(None)
+               | Ticket.assigned_to.not_in(eligible))
         .order_by((SafetyQueueItem.severity == "S1").desc().nulls_last(),
                   SafetyQueueItem.queue_deadline.asc().nulls_last(), SafetyQueueItem.validated_at)
     )
@@ -47,10 +51,11 @@ def safety_queue(account: Account = Depends(safety_admin), db: Session = Depends
             "queue_deadline": item.queue_deadline, "review_target": target.isoformat() if target else None,
             "human_acknowledged_at": item.human_acknowledged_at, "needs_trip_follow_up": missing_trip,
             "assigned_to_me": owner == account.id,
+            "claimable": owner not in eligible,
             "follow_up_ticket_id": related.id if related and related.access_label == "safety"
             and related.assigned_to == account.id else None,
             "advisory": advisory if owner == account.id and advisory in ("flagged", "unavailable") else None,
-            "policy": POLICY, "next_15_minutes": policy_steps(item.severity, missing_trip, bool(owner)),
+            "policy": POLICY, "next_15_minutes": policy_steps(item.severity, missing_trip, owner in eligible),
         })
     return {"items": items}
 
@@ -59,3 +64,43 @@ def safety_queue(account: Account = Depends(safety_admin), db: Session = Depends
 async def safety_guidance(ticket_id: str, request: Request):
     """Use the optional MCP review without making the queue itself depend on it."""
     return await review(request.app.state.engine, request.cookies[COOKIE], ticket_id)
+
+
+def review_write(ticket_id, request, db, *, claim):
+    with db.begin():
+        # Keep assignment and permission checks in the same write transaction.
+        db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+        actor = safety_admin(session_account(db, digest(request.cookies.get(COOKIE, ""))))
+        ticket, item = db.get(Ticket, ticket_id), db.get(SafetyQueueItem, ticket_id)
+        if not ticket or ticket.access_label != "safety" or not item:
+            raise HTTPException(404, "Report unavailable")
+        at = datetime.now(timezone.utc).isoformat()
+        if claim:
+            owner = db.get(Account, ticket.assigned_to) if ticket.assigned_to else None
+            if owner and owner.active and owner.role == Role.ADMIN and "safety_team" in permissions(owner):
+                if owner.id != actor.id:
+                    raise HTTPException(404, "Report unavailable")
+            else:
+                ticket.assigned_to = actor.id
+                db.add(AuditEvent(ticket_id=ticket_id, actor_id=actor.id, event="safety_claimed", occurred_at=at))
+        else:
+            if ticket.assigned_to != actor.id:
+                raise HTTPException(404, "Report unavailable")
+            if item.human_acknowledged_at is None:
+                item.human_acknowledged_at = at
+                if ticket.status == "open":
+                    ticket.status = "in_review"
+                db.add(AuditEvent(ticket_id=ticket_id, actor_id=actor.id, event="safety_acknowledged", occurred_at=at))
+        # Neither action changes the original receipt, validation time or deadline.
+        return {"ticket_id": ticket_id, "assigned_to_me": True,
+                "human_acknowledged_at": item.human_acknowledged_at}
+
+
+@router.post("/safety/{ticket_id}/claim", dependencies=[Depends(require_same_origin)])
+def claim(ticket_id: str, request: Request, db: Session = Depends(get_db)):
+    return review_write(ticket_id, request, db, claim=True)
+
+
+@router.post("/safety/{ticket_id}/acknowledge", dependencies=[Depends(require_same_origin)])
+def acknowledge(ticket_id: str, request: Request, db: Session = Depends(get_db)):
+    return review_write(ticket_id, request, db, claim=False)

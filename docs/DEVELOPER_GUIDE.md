@@ -56,14 +56,15 @@ If an older demo is missing tickets, stop the API and rerun the seed to load the
 ## Try the Admin Safety view
 
 - Submit the **Safety concern** sample. Sign in as **ADM-01** and select **TKT-202** under **Workbench → Safety queue → S1**.
-- Check receipt, routing deadline and the next-15-minutes checklist. Run **Verify Safety Agent guidance**. Human acknowledgement stays **Pending** in the read-only queue. [Safety walkthrough](DEVELOPER_REFERENCE.md#try-immediate-safety-escalation)
+- Check receipt, deadline and the next-15-minutes checklist. Use **Claim report** when a report has no eligible owner. Use **Acknowledge** to record the human response separately from receipt.
+- **Verify Safety Agent guidance** is read-only. On TKT-202, an assigned Admin with phone unmask permission can select **Verify contact** and reveal the synthetic phone briefly. [Safety walkthrough](DEVELOPER_REFERENCE.md#try-immediate-safety-escalation)
 
-## API-only demos
+## Review licences and approvals
 
 | Workflow | How to exercise it |
 | --- | --- |
-| <a name="try-driver-licence-review"></a>Licence review | Use **ADM-01** and the optional macOS OCR setup. [Licence walkthrough](DEVELOPER_REFERENCE.md#try-driver-licence-review) |
-| <a name="try-sensitive-action-approval"></a>Refund and suspension decisions | Propose a refund as **OP-01** and decide as **ADM-01**. A suspension proposed by ADM-01 needs a second authorised Admin, covered by the isolated approval tests. [Approval walkthrough](DEVELOPER_REFERENCE.md#try-sensitive-action-approval) |
+| <a name="try-driver-licence-review"></a>Licence review | As **ADM-01**, open **Licence reviews** and select **LC-55120**. Provision the local LiteParse OCR model for expiry and identifier checks. Masked previews remain available without OCR. [Licence walkthrough](DEVELOPER_REFERENCE.md#try-driver-licence-review) |
+| <a name="try-sensitive-action-approval"></a>Refund and suspension decisions | As **OP-01**, analyse TKT-101 and choose **Propose refund**. Switch to **ADM-01** and open **Approvals** to decide, execute or reverse the simulation. For suspension, propose from assigned TKT-302 and switch to a different Admin with the Trust and Safety Lead grant. The standard seed creates one Admin, so the second reviewer is exercised in isolated tests. [Approval walkthrough](DEVELOPER_REFERENCE.md#try-sensitive-action-approval) |
 
 ## Run checks
 

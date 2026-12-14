@@ -52,7 +52,7 @@ Each Admin receives explicit grants. The requester and approver must be differen
 | Unmask licence numbers | No | Compliance access and licence unmask grant | No |
 | View security audit records | No | Audit permission | No |
 
-Deny unassigned access. Unmasking requires an entitled UI session, relevant ticket or document reference, recorded reason and audit event.
+Deny unassigned access. Unmasking requires an entitled UI session, relevant ticket or document reference, recorded reason and audit event. For manual verification in the prototype, the licence-unmask grant also permits an audited 15-second reveal of the current seeded synthetic licence image.
 
 ### 2.4 Four software agents and shared MCP tools
 

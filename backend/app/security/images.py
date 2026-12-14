@@ -4,7 +4,7 @@ from hashlib import sha256
 from io import BytesIO
 from warnings import catch_warnings, simplefilter
 
-from PIL import Image, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 from .privacy import PrivacyError
 
@@ -39,9 +39,13 @@ def protected_png(raw: bytes, *, reviewed: dict[str, str]) -> bytes:
         # The generated licences have a public header and two restricted text rows.
         clean.paste("black", (0, 80, 800, 320))
     elif layout == "licence-v2":
-        # Mask the printed fields and remove visible features from the synthetic portrait.
-        clean.paste("black", (0, 80, 560, 320))
-        blur_region(clean, (560, 48, 800, 320))
+        # Replace both protected regions with labels drawn from fixed text only.
+        clean.paste("#e8eff2", (0, 80, 560, 320))
+        clean.paste("#dae4e8", (560, 48, 800, 320))
+        draw = ImageDraw.Draw(clean)
+        font = ImageFont.load_default(size=25)
+        draw.text((280, 200), "Licence details masked", fill="#2f4958", font=font, anchor="mm")
+        draw.text((680, 184), "Photo hidden", fill="#2f4958", font=font, anchor="mm")
     else:
         # Both regions are fixed by the synthetic fixture. Reduce each region
         # to its blurred mean colour so even large characters lose their shape.

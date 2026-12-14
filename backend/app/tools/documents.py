@@ -17,9 +17,9 @@ from ..models import DriverLicence
 from ..security.images import protected_png
 from ..security.privacy import PrivacyError, token
 
-OCR_SCRIPT = Path(__file__).with_name("vision_ocr.py")
+OCR_SCRIPT = Path(__file__).with_name("liteparse_ocr.py")
 TOKEN_KEY = secrets.token_bytes(32)
-MIN_CONFIDENCE = 0.8
+OCR_MODEL_DIR = Path(__file__).resolve().parents[3] / ".runtime" / "liteparse-models"
 TEXT_REGION = (0, 80, 560, 275)
 
 
@@ -50,7 +50,8 @@ def recognize(text_crop):
         # Use the locked environment and send no application credentials to OCR.
         result = subprocess.run([sys.executable, "-I", str(OCR_SCRIPT)], input=text_crop,
                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                check=True, timeout=5, env={})
+                                check=True, timeout=10,
+                                env={"LITEPARSE_MODEL_DIR": str(OCR_MODEL_DIR)})
         if len(result.stdout) > 16384:
             return None
         lines = json.loads(result.stdout)
@@ -59,8 +60,8 @@ def recognize(text_crop):
     return lines if isinstance(lines, list) else None
 
 
-def evaluate(document):
-    """Read reviewed printed fields locally and discard OCR text before returning."""
+def read_fields(document):
+    """Read the two approved synthetic fields inside restricted processing."""
     raw, _ = document
     # Validate the trusted synthetic layout before decoding the restricted crop.
     preview(document)
@@ -73,18 +74,17 @@ def evaluate(document):
 
     identifiers, expiries = [], []
     for line in lines:
-        if not isinstance(line, dict) or type(line.get("confidence")) not in (int, float):
+        if not isinstance(line, str):
             continue
-        confidence = line["confidence"]
-        if not MIN_CONFIDENCE <= confidence <= 1 or not isinstance(line.get("text"), str):
-            continue
-        text = line["text"].strip().upper()
-        identity = re.fullmatch(r"LICENCE\s*:\s*(DEMO[A-Z0-9]{4,20})", text)
-        expiry = re.fullmatch(r"EXPIRES\s*:\s*(\d{4}-\d{2}-\d{2})", text)
-        if identity:
-            identifiers.append(identity[1])
-        if expiry:
-            expiries.append(expiry[1])
+        # Markdown may join several printed fields on one line. Split only at known labels.
+        text = re.sub(r"^#{1,6}\s+", "", line.strip()).replace("**", "").upper()
+        for field in re.split(r"\s+(?=(?:LICENCE|EXPIRES)\s*:)", text):
+            identity = re.fullmatch(r"LICENCE\s*:\s*(DEMO[A-Z0-9]{4,20})", field.strip())
+            expiry = re.fullmatch(r"EXPIRES\s*:\s*(\d{4}-\d{2}-\d{2})", field.strip())
+            if identity:
+                identifiers.append(identity[1])
+            if expiry:
+                expiries.append(expiry[1])
     # Multiple plausible readings are ambiguous. Never guess the missing field.
     if len(identifiers) != 1 or len(expiries) != 1:
         return {"status": "unreadable"}
@@ -92,5 +92,12 @@ def evaluate(document):
         day = date.fromisoformat(expiries[0])
     except ValueError:
         return {"status": "unreadable"}
-    return {"status": "readable", "licence_token": token("licence", identifiers[0], TOKEN_KEY),
-            "expiry": day.isoformat()}
+    return {"status": "readable", "identifier": identifiers[0], "expiry": day.isoformat()}
+
+
+def evaluate(document):
+    """Keep the clear identifier out of MCP and agent results."""
+    fields = read_fields(document)
+    if fields["status"] == "readable":
+        fields["licence_token"] = token("licence", fields.pop("identifier"), TOKEN_KEY)
+    return fields

@@ -6,6 +6,8 @@ from io import BytesIO
 from PIL import Image, ImageDraw, ImageFont
 from ..models import DriverLicence, DriverReview
 
+SYNTHETIC_LICENCE_VERSION = "synthetic-licence-v2"
+
 DEMOS = (
     ("LC-55120", "D-55120", "DEMO55120A", "DEMO55120B", "2028-12-31"),
     ("LC-55121", "D-55121", "DEMO55121A", "DEMO55121A", "2028-12-31"),
@@ -43,12 +45,12 @@ def seed_licences(db, reviewer_id):
         previous = db.get(DriverReview, reference)
         if previous:
             # Reuse the old synthetic reviews when retiring the separate compliance login.
-            if (previous.driver_id == driver and previous.evidence_version == "synthetic-licence-v2"
+            if (previous.driver_id == driver and previous.evidence_version == SYNTHETIC_LICENCE_VERSION
                     and previous.assigned_to in (None, "ADM-02")):
                 previous.assigned_to = reviewer_id
             continue
         db.add(DriverReview(id=reference, assigned_to=reviewer_id, driver_id=driver,
-                            evidence_version="synthetic-licence-v2", document_count=2))
+                            evidence_version=SYNTHETIC_LICENCE_VERSION, document_count=2))
         db.flush()
         # The originals are generated into SQLite and never exposed as static files.
         for slot, identifier, expires in (("prior", prior, "2026-12-31"), ("current", current, expiry)):

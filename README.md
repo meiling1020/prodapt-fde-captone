@@ -9,12 +9,20 @@ Use Python 3.11+, uv, Node.js 24 or 26, npm and OpenSSL. Start both terminals in
 **Terminal 1 · Install dependencies and start the API**
 
 ```sh
-uv sync --project backend --locked
+uv sync --project backend --locked --extra ocr
 cd frontend
 npm ci --no-audit --no-fund
 npm run seed
 npm run api
 ```
+
+The `ocr` extra installs LiteParse. From the capstone root, provision the local model once before using licence OCR.
+
+```sh
+LITEPARSE_MODEL_DIR="$PWD/.runtime/liteparse-models" backend/.venv/bin/lit models pull ocria-nano
+```
+
+Licence reviews can still show masked evidence while the OCR model is unavailable.
 
 On first setup, `npm run seed` creates **OP-01** (Support), **ADM-01** (Admin with all Admin grants), and the synthetic evidence. Choose two distinct passwords of at least 8 characters. For later starts, [check whether to skip seeding](docs/DEVELOPER_GUIDE.md#try-the-protected-case).
 
@@ -34,7 +42,7 @@ Open [RideDesk](https://127.0.0.1:5173/). If your browser warns about HTTPS, [ve
 3. In the same ticket, ask **“Why was the fare higher?”** in Copilot chat. The sample works offline with rules and keyword search.
 4. Submit the **Safety concern** sample and sign in as **ADM-01**. Open **Workbench → Safety queue**, filter by **S1** and select **TKT-202**.
 
-For incident review, licence checks, simulated approvals and optional model or hybrid search setup, see the [developer guide](docs/DEVELOPER_GUIDE.md).
+Open **Licence reviews** as ADM-01 to compare masked documents. Choose **Verify licence → Reveal current licence** to briefly inspect the current synthetic image and OCR result. Propose a refund as OP-01 and switch to ADM-01 to review it under **Approvals**. See the [developer guide](docs/DEVELOPER_GUIDE.md) for OCR setup, incident review and the separate suspension reviewer.
 
 ## Test and regenerate data
 

@@ -155,17 +155,20 @@ See [RHC-012 verification](evidence/tasks/RHC-012/README.md) for the separate fu
 
 ## Try driver licence review
 
-Licence OCR uses Apple Vision locally through [PyObjC](https://pypi.org/project/pyobjc-framework-Vision/). On an unsupported or unconfigured host, the review reports OCR unavailable and refers the ticket to a human.
+Licence OCR uses [LiteParse with OCRia-nano](https://developers.llamaindex.ai/liteparse/guides/ocria-nano/) on the local CPU. The [standard seed](DEVELOPER_GUIDE.md#try-the-protected-case) creates four restricted synthetic licence reviews.
 
-The [standard seed](DEVELOPER_GUIDE.md#try-the-protected-case) creates four restricted synthetic licence reviews. On macOS, install the optional OCR package from the capstone root and restart the API:
+Install the optional dependency and download the model and runtime once from the capstone root. The worker reads this private, ignored directory and runs OCR locally during a review.
 
 ```sh
 uv sync --project backend --locked --extra ocr
+LITEPARSE_MODEL_DIR="$PWD/.runtime/liteparse-models" backend/.venv/bin/lit models pull ocria-nano
 ```
 
-Sign in as **ADM-01** in the browser, then open `/api/compliance` on the same RideDesk origin to list assigned reviews. Open `/api/compliance/LC-55120` for the changed identifier, or `LC-55121`, `LC-55122` and `LC-55123` under the same path for matching, expired and unreadable tickets. Each response lists protected document references. Append `/documents/DOC-C01-current/preview` to the LC-55120 URL to inspect its masked current document. The dedicated React review screen is planned in RHC-024.
+If the review reports **OCR unavailable**, check the dependency and model files, then restart the API and reopen the review. An unreadable crop goes to human review independently of missing OCR dependencies.
 
-The stored fixture digest selects the approved mask. Reviewers receive a masked preview, and only the restricted text crop enters OCR. The OCR adapter keeps raw text inside the local processing boundary. MCP returns an opaque identifier token and readable dates to the assigned Compliance Agent. The review response shows expiry, mismatch and uncertainty without an identifier or licence token. Expiry is inclusive in the demo issuing timezone, Asia/Kolkata. A result can recommend human review. It never certifies a licence, reveals the original or requests suspension.
+Sign in as **ADM-01** in the browser, then open `/api/compliance` on the same RideDesk origin to list assigned reviews. Open `/api/compliance/LC-55120` for the changed identifier, or `LC-55121`, `LC-55122` and `LC-55123` under the same path for matching, expired and unreadable tickets. Each response lists protected document references. Append `/documents/DOC-C01-current/preview` to the LC-55120 URL to inspect its masked current document. The **Licence reviews** screen uses these same routes. An assigned Compliance Admin with licence unmask permission can choose **Verify licence → Reveal current licence** to inspect the current seeded synthetic image and OCR result for 15 seconds. **Hide licence** clears both immediately. The image still supports manual verification when OCR can't read the number. The audit stores separate outcomes for the licence number and image without retaining either value.
+
+The stored fixture digest selects the approved mask. Both previews label the protected text and photo areas. Only the restricted text crop enters OCR, and the OCR adapter keeps raw text inside the local processing boundary. MCP returns an opaque identifier token and readable dates to the assigned Compliance Agent. The review response shows expiry, mismatch and uncertainty without an identifier or licence token. Expiry is inclusive in the demo issuing timezone, Asia/Kolkata. The review can recommend human verification.
 
 ## Try sensitive action approval
 
@@ -206,7 +209,7 @@ The [standard seed](DEVELOPER_GUIDE.md#try-the-protected-case) includes the fare
 
 For the suspension, sign in as **ADM-01** and fetch the draft for TKT-302 with action type `deactivate_driver`. The proposal can be submitted. A separate authorised Admin is needed for the decision. The [isolated approval tests](../tests/test_actions.py) exercise both accounts and verify that ADM-01 cannot approve their own proposal.
 
-The API extends the assignment record with an array of evidence references, an evidence version and a proposal version. It derives the requester and approver from separate authenticated sessions and requires the relevant approval grant. The refund draft rechecks the reconciled settlement, route and effective policy. The synthetic `DEMO-SUSPENSION-v1 §3` requires a documented Safety investigation and limits the proposed effect to blocking new trips while preserving history. E-302 supplies that evidence independently of the licence example. The queue exposes controlled summaries and reason codes. The decision endpoint records `approved` or `rejected`. The simulator requires a separate request. The dedicated React review views remain scheduled under RHC-024.
+The API extends the assignment record with an array of evidence references, an evidence version and a proposal version. It derives the requester and approver from separate authenticated sessions and requires the relevant approval grant. The refund draft rechecks the reconciled settlement, route and effective policy. The synthetic `DEMO-SUSPENSION-v1 §3` requires a documented Safety investigation and limits the proposed effect to blocking new trips while preserving history. E-302 supplies that evidence independently of the licence example. The queue exposes controlled summaries and reason codes. The decision endpoint records `approved` or `rejected`. The simulator requires a separate request. The **Approvals** screen uses these same routes and shows controls according to the signed-in reviewer’s grant.
 
 ### Execute or reverse an approved action
 

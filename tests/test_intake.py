@@ -244,7 +244,9 @@ async def test_queue_access_and_revocation(access, sign_in, request_headers):
     with Session(engine) as db:
         db.get(Ticket, "TKT-202").assigned_to = "OP-01"
         db.commit()
-    assert (await client.get("/safety")).json() == {"items": []}
+    queue = (await client.get("/safety")).json()["items"]
+    assert len(queue) == 1 and queue[0]["claimable"] and not queue[0]["assigned_to_me"]
+    assert (await client.get("/safety/TKT-202/guidance")).status_code == 404
     with Session(engine) as db:
         db.get(Account, "ADM-01").grants = []
         db.commit()
