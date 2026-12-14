@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.database import open_database
 from app.models import Account, Role
 from app.security.access import PASSWORDS
-from app.seeds.demo import seed_base
+from app.seeds.demo import seed
 from app.services.ingest import Importer, drain
 from scripts.generate_data import START, bengaluru
 
@@ -17,8 +17,7 @@ def main():
     engine = open_database()
     try:
         with Session(engine) as db, db.begin():
-            seed_base(db)
-            db.get(Account, "ADM-01").grants = ["safety_team"]
+            seed(db)
             for key, role, variable in (
                 ("OP-02", Role.SUPPORT, "COPILOT_SECOND_SUPPORT_PASSWORD"),
                 ("D-100", Role.DRIVER, "COPILOT_DRIVER_PASSWORD"),

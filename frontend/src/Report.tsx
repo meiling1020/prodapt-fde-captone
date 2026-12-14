@@ -48,6 +48,7 @@ export function Report({ operator, onSubmitted }: Props) {
         rider_id: data.get("rider_id"), trip_id: data.get("trip_id") || null,
         type: data.get("type"), description: data.get("description"),
         reported_at: retry.current.time,
+        follow_up_case_id: data.get("follow_up_case_id") || null,
         safety_indicators: {
           immediate_danger: answer("immediate_danger"), ongoing: answer("ongoing"), injury: answer("injury"),
         },

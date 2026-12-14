@@ -3,7 +3,6 @@ import { createRoot } from "react-dom/client"
 import { api, RequestError, type Account } from "./api"
 import { Incidents } from "./Incidents"
 import { Report } from "./Report"
-import { Safety } from "./Safety"
 import { Workbench } from "./Workbench"
 import "./style.css"
 
@@ -49,7 +48,7 @@ function App() {
     active.current = account
     setUser(account)
     const safety = account?.role === "Admin" && account.permissions.includes("safety_team")
-    setPage(safety ? "safety" : account?.permissions.includes("support") ? "work" : account ? "profile" : "report")
+    setPage(safety || account?.permissions.includes("support") ? "work" : account ? "profile" : "report")
     setCaseId("C-101")
     setNotice("")
   }
@@ -101,13 +100,12 @@ function App() {
     }
   }
 
-  const support = user?.permissions.includes("support")
+  const support = !!user?.permissions.includes("support")
+  const safety = user?.role === "Admin" && user.permissions.includes("safety_team")
   // List implemented screens only, using the same grants as the content below.
   const destinations = [
-    { id: "work", label: "Workbench", allowed: support },
-    { id: "chat", label: "Copilot chat", allowed: support },
+    { id: "work", label: "Workbench", allowed: support || safety },
     { id: "incidents", label: "Incidents", allowed: support && user?.role === "Support Agent" },
-    { id: "safety", label: "Safety queue", allowed: user?.role === "Admin" && user.permissions.includes("safety_team") },
     { id: "report", label: "Rider report", allowed: !user || support },
   ].filter(destination => destination.allowed)
   const available = (id: string) => destinations.some(destination => destination.id === id)
@@ -137,16 +135,15 @@ function App() {
         {!user && page === "login" && <Login onLogin={enter} />}
         {page === "report" && available("report") && <Report operator={!!support}
           onSubmitted={setCaseId} />}
-        {(page === "work" || page === "chat") && available(page) &&
-          <Workbench initialCase={caseId} focusChat={page === "chat"} />}
+        {page === "work" && available(page) &&
+          <Workbench initialCase={caseId} support={support} safety={safety} />}
         {page === "incidents" && available("incidents") && <Incidents />}
-        {page === "safety" && available("safety") && <Safety />}
         {page === "profile" && user && <section className="panel narrow">
           <h1>{user.role} account</h1>
           <p>Signed in as {user.account_id}</p>
           <h2>Assigned permissions</h2>
           <ul>{user.permissions.map(grant => <li key={grant}>{grant.replaceAll("_", " ")}</li>)}</ul>
-          {!support && !available("safety") && <p>Your operational views are not available in this prototype yet.</p>}
+          {!available("work") && <p>Your operational views are not available in this prototype yet.</p>}
         </section>}
       </div>
     </main>

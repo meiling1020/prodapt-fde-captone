@@ -16,6 +16,8 @@ The diagram shows the approved design. The three numbered sections cover the loc
 
 Gate 2 approves the simplified prototype, project layout and production design. The [4–7 day delivery plan](PLANS.md) starts with one working fare dispute and direct safety routing. Add the remaining workflows incrementally under PRD §13.
 
+[SQLite entity-relationship diagrams](ENTITY_RELATIONSHIPS.md) cover case access, evidence and approvals.
+
 ## 1. Prototype and production boundaries
 
 | Area | Four-day prototype | Production target |

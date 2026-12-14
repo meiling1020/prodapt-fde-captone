@@ -244,3 +244,24 @@ async def test_reseed_cleared_accounts_with_eight_character_passwords(
         response = await client.post("/auth/login", headers=request_headers,
                                      json={"account_id": "OP-01", "password": value})
         assert response.status_code == expected
+
+
+async def test_workbench_lists_only_assigned_support_metadata(access, sign_in):
+    from app.seeds.demo import seed_workbench
+
+    client, engine, _ = access
+    with Session(engine) as db, db.begin():
+        seed_workbench(db)
+        seed_workbench(db)
+    assert (await client.get("/cases")).status_code == 401
+    await sign_in("OP-01")
+    response = await client.get("/cases")
+    assert response.headers["cache-control"] == "no-store"
+    rows = response.json()["items"]
+    assert sorted(row["case_id"] for row in rows) == ["C-101", "C-102", "C-103", "C-104", "C-105"]
+    assert all(set(row) == {"case_id", "type", "reported_at", "has_trip"} for row in rows)
+    await sign_in("OP-02")
+    assert (await client.get("/cases")).json() == {"items": []}
+    for key in ("D-100", "ADM-01"):
+        await sign_in(key)
+        assert (await client.get("/cases")).status_code == 403

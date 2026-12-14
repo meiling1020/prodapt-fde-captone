@@ -18,6 +18,7 @@ def build_inputs():
     yield ROOT / "data/samples/reports.json"
     yield ROOT / "data/samples/fare.json"
     yield ROOT / "data/samples/suspension.json"
+    yield ROOT / "data/samples/workbench.json"
     for directory in ("scripts", "backend/app", "tests"):
         yield from sorted((ROOT / directory).rglob("*.py"))
 

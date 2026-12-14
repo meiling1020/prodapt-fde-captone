@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type FormEvent } from "react"
+import { useEffect, useState, type FormEvent } from "react"
+import { Safety } from "./Safety"
 import { api, RequestError } from "./api"
 
 const modelLabels = {
@@ -27,22 +28,83 @@ type Result = {
 }
 const headings = { refund: "Recommended refund", no_refund: "No refund due", needs_review: "Manual review needed" }
 
-export function Workbench({ initialCase, focusChat }: { initialCase: string; focusChat: boolean }) {
-  const [caseRef, setCaseRef] = useState(initialCase)
+type CaseRow = { case_id: string; type: string; reported_at: string | null; has_trip: boolean }
+type Access = { initialCase: string; support: boolean; safety: boolean }
+
+export function Workbench({ initialCase, support, safety }: Access) {
+  const [restricted, setRestricted] = useState(safety)
+  const [revision, setRevision] = useState(0)
+  return <>
+    <div className="page-heading">
+      <h1>Workbench</h1>
+      <button className="outline" onClick={() => setRevision(value => value + 1)}>
+        {restricted ? "Refresh queue" : "Refresh cases"}
+      </button>
+    </div>
+    <div className="queues" role="group" aria-label="Case queues">
+      {support && <button aria-pressed={!restricted} onClick={() => setRestricted(false)}>Support cases</button>}
+      {safety && <button aria-pressed={restricted} onClick={() => setRestricted(true)}>Safety queue</button>}
+    </div>
+    {/* Switching queues unmounts the previous case and clears its private content. */}
+    {restricted ? <Safety key={revision} /> : <SupportCases key={revision} initialCase={initialCase} />}
+  </>
+}
+
+function SupportCases({ initialCase }: { initialCase: string }) {
+  const [items, setItems] = useState<CaseRow[]>()
+  const [failed, setFailed] = useState(false)
+  const [caseRef, setCaseRef] = useState("")
+  useEffect(() => {
+    let active = true
+    api<{ items: CaseRow[] }>("/cases")
+      .then(({ items }) => {
+        if (!active) return
+        setItems(items)
+        // Only preselect a case returned for this account.
+        setCaseRef(items.find(item => item.case_id === initialCase)?.case_id ?? items[0]?.case_id ?? "")
+      })
+      .catch(() => { if (active) setFailed(true) })
+    return () => { active = false }
+  }, [initialCase])
+
+  if (failed) return <p role="alert">Cases unavailable. Refresh cases to retry.</p>
+  if (!items) return <p role="status">Loading cases…</p>
+  const selected = items.find(item => item.case_id === caseRef)
+  return <>
+    <section className="panel case-list">
+      <h2>Assigned to me <span className="count">{items.length}</span></h2>
+      {items.length ? <div className="table-scroll">
+        <table aria-label="Assigned Support cases">
+          <thead><tr><th>Case</th><th>Category</th><th>Reported · UTC</th><th>Trip reference</th></tr></thead>
+          <tbody>{items.map(item =>
+            <tr key={item.case_id} className={caseRef === item.case_id ? "selected" : ""}
+              onClick={() => setCaseRef(item.case_id)}>
+              <td><button aria-pressed={caseRef === item.case_id}>{item.case_id}</button></td>
+              <td className="category">{item.type.replaceAll("_", " ")}</td>
+              <td>{item.reported_at ? new Date(item.reported_at).toLocaleString("en-GB", {
+                timeZone: "UTC", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit",
+              }) : "Unavailable"}</td>
+              <td><span className={item.has_trip ? "badge" : "badge muted"}>{item.has_trip ? "Provided" : "Missing"}</span></td>
+            </tr>)}</tbody>
+        </table>
+      </div> : <p>No Support cases assigned.</p>}
+    </section>
+    <section className="panel case-tools">
+      <label>Case reference<input name="case" value={caseRef} maxLength={50}
+        onChange={event => setCaseRef(event.currentTarget.value)} /></label>
+      {selected && selected.type !== "fare_dispute"
+        ? <p>Manual review needed. Copilot chat currently supports fare disputes.</p>
+        : <FareReview key={caseRef} caseRef={caseRef} />}
+    </section>
+  </>
+}
+
+// Each case owns its own chat and analysis, including any request still in flight.
+function FareReview({ caseRef }: { caseRef: string }) {
   const [result, setResult] = useState<Result>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
-  const questionInput = useRef<HTMLInputElement>(null)
-
-  useEffect(() => {
-    // The chat tab opens the same case and moves focus to its question field.
-    if (focusChat) questionInput.current?.focus()
-  }, [focusChat])
-
-  async function analyse(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    await runAnalysis()
-  }
+  const valid = /^C-[a-zA-Z0-9_-]{1,48}$/.test(caseRef)
 
   async function ask(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -87,23 +149,14 @@ export function Workbench({ initialCase, focusChat }: { initialCase: string; foc
   const money = currency ? new Intl.NumberFormat("en-IN", { style: "currency", currency }) : null
 
   return <>
-    <div className="page-heading">
-      <div><div className="eyebrow">{focusChat ? "Copilot chat" : "Support workbench"}</div>
-        <h1>Fare dispute</h1>
-        <p>{focusChat ? "Ask a fare question about the selected case." : "Review the evidence for an assigned case."}</p>
-      </div>
-      {result && <span className="badge">{result.case_id}</span>}
-    </div>
-    <form className="panel search" onSubmit={analyse}>
-      <label>Case reference<input name="case" value={caseRef} required pattern="C-[a-zA-Z0-9_\-]{1,48}"
-        disabled={busy} onChange={event => { setCaseRef(event.currentTarget.value); setResult(undefined); setError("") }} /></label>
-      <button className="primary" disabled={busy}>{busy ? "Analysing…" : "Analyse dispute"}</button>
+    <button className="primary analyse" disabled={busy || !valid} onClick={() => runAnalysis()}>
+      {busy ? "Analysing…" : "Analyse dispute"}
+    </button>
+    <form className="search chat" onSubmit={ask}>
+      <label>Copilot chat<input aria-label="Case question" name="question" placeholder="Why was the fare higher?" required
+        maxLength={1000} disabled={busy} autoComplete="off" /></label>
+      <button className="primary" disabled={busy || !valid}>Ask about this case</button>
     </form>
-    {focusChat && <form className="panel search" onSubmit={ask}>
-      <label>Case question<input ref={questionInput} name="question" placeholder="Why was the fare higher?" required maxLength={1000}
-        disabled={busy} autoComplete="off" /></label>
-      <button className="primary" disabled={busy || !/^C-[a-zA-Z0-9_-]{1,48}$/.test(caseRef)}>Ask about this case</button>
-    </form>}
     {error && <p role="alert">{error}</p>}
     {result && <div className="grid" role="status">
       <section className="panel">

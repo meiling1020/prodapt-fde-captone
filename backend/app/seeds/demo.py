@@ -141,11 +141,20 @@ def seed_suspension(db: Session) -> None:
     db.add(SuspensionReview(case_id=case_id, **sample["review"]))
 
 
+def seed_workbench(db: Session) -> None:
+    # Use regular intake so the same triage and assignment rules apply to the examples.
+    examples = json.loads((SAMPLE_DIR / "workbench.json").read_text(encoding="utf-8"))
+    for case_id, fields in examples.items():
+        if db.get(Case, case_id) is None:
+            record_report(db, RiderReport.model_validate(fields), source_case_id=case_id)
+
+
 def seed(db: Session, *, interactive: bool = False) -> None:
     """Stage the full local demo in one transaction."""
     seed_base(db, interactive=interactive)
     seed_licences(db, "ADM-01")
     seed_suspension(db)
+    seed_workbench(db)
     # Keep history attached to retired identities and revoke their sign-in sessions.
     for key in ("OP-02", "ADM-02", "ADM-03", "D-100"):
         account = db.get(Account, key)

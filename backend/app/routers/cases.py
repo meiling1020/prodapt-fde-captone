@@ -5,12 +5,13 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..agents.support import FareFollowUp, investigate
 from ..database import get_db
-from ..models import Account, AuditEvent, Case
-from ..security.access import COOKIE, assigned_case, current_account
+from ..models import Account, AuditEvent, Case, ReportOriginal
+from ..security.access import COOKIE, assigned_case, current_account, permissions
 from .auth import require_same_origin
 
 router = APIRouter()
@@ -67,6 +68,21 @@ async def support_result(request: Request, db: Session, case: Case, question: st
     if follow_up and "chat_answer" not in result:
         result["chat_answer"] = "I can't answer from the current evidence. " + result["explanation"]
     return result
+
+
+@router.get("/cases")
+def assigned_cases(account: Account = Depends(current_account), db: Session = Depends(get_db)):
+    if "support" not in permissions(account):
+        raise HTTPException(403, "Access denied")
+    # Scope before selecting metadata. Free text and trip identifiers stay restricted.
+    rows = db.execute(
+        select(Case.id, Case.category, ReportOriginal.reported_at, ReportOriginal.trip_id.is_not(None))
+        .outerjoin(ReportOriginal, ReportOriginal.case_id == Case.id)
+        .where(Case.assigned_to == account.id, Case.access_label == "support")
+        .order_by(ReportOriginal.reported_at.desc(), Case.id)
+    )
+    return {"items": [{"case_id": ref, "type": category, "reported_at": date, "has_trip": linked}
+                      for ref, category, date, linked in rows]}
 
 
 # The summary is a session-protected read. Only POSTs need the origin guard.

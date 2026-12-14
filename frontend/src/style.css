@@ -64,6 +64,10 @@ ul { padding-left: 20px }
 @media (max-width: 1020px) {
   .grid { grid-template-columns: 1fr; gap: 16px }
 }
+@media (width > 760px) {
+  /* Keep account actions in view while long case details scroll. */
+  .sidebar { position: sticky; top: 0; align-self: start; height: 100dvh; overflow-y: auto }
+}
 @media (max-width: 760px) {
   /* Keep the same controls above the content when a side column would crowd it. */
   .app-shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr }
@@ -95,7 +99,30 @@ ul { padding-left: 20px }
 .evidence-table { width: 100%; border-collapse: collapse; margin-top: 12px; table-layout: fixed }
 .evidence-table th, .evidence-table td { padding: 8px 4px; text-align: left; border-bottom: 1px solid var(--line) }
 .filter-row button { padding: 5px 9px }
-.queue-list { list-style: none; padding: 0; display: grid; gap: 6px }
-.queue-button { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: 100%; text-align: left; border-color: var(--line) }
-.queue-time { margin-left: auto; font-size: 13px }
 button[aria-pressed=true] { background: #e9f6ef; color: var(--green); border-color: #8fbcb0 }
+
+/* Both queues share the same table and selection cues. */
+.queues { display: flex; gap: 8px; margin: 0 0 18px }
+.queues button[aria-pressed=true] { background: var(--green); color: white; border-color: var(--green) }
+.case-list { padding: 0; overflow: hidden }
+.case-list h2, .case-list > p, .case-list .filter-row { margin: 16px 22px }
+.count { font-size: 14px; color: var(--green); background: #e6f4ef; padding: 3px 9px; border-radius: 20px }
+.table-scroll { overflow: auto; max-height: 300px }
+.case-list table { width: 100%; border-spacing: 0; text-align: left; font-size: 14px; white-space: nowrap }
+.case-list th, .case-list td { padding: 10px 16px; border-top: 1px solid var(--line) }
+.case-list th { position: sticky; top: 0; background: #f3f7f8; color: #425c68; font-size: 13px }
+.case-list tbody tr { cursor: pointer }
+.case-list tbody tr:hover { background: #f2faf7 }
+.case-list tr.selected { background: #e6f4ef }
+.selected td:first-child { box-shadow: inset 4px 0 var(--green) }
+.case-list td button { color: var(--green); background: transparent; border: 0; padding: 4px 6px }
+.category::first-letter { text-transform: uppercase }
+.badge.muted { background: #f0f3f5; color: #435567 }
+.safety-view > .panel + .panel, .case-tools { margin-top: 18px }
+.case-tools { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 18px }
+.case-tools > label, .case-tools .analyse { margin: 0 }
+.case-tools > :is(.chat, .grid, p) { grid-column: 1 / -1; min-width: 0; margin: 0 }
+@media (max-width: 760px) {
+  .case-tools { grid-template-columns: minmax(0, 1fr) }
+  .case-list th, .case-list td { padding: 8px 10px }
+}

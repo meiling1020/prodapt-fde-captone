@@ -65,14 +65,17 @@ While signed out, open **Rider report**. Choose **Fare dispute** for C-101 or **
 
 ## Try the Support views
 
-1. Sign in as **OP-01**. In **Workbench**, select **Analyse dispute** for **C-101**. Check the ₹100 recommendation, T-101 and policy citations, and the coarse trip map. **Rules only** is expected without a model configured. [Fare walkthrough](DEVELOPER_REFERENCE.md#analyse-the-sample-fare-dispute)
-2. In **Copilot chat**, ask “Why was the fare higher?” or “How much can be refunded?”. Ask for the rider’s home address to verify that the request is refused.
-3. Open **Incidents** after [importing v4 development data](DATA_GUIDE.md#import-v4-development-data). Select **Bengaluru** and refresh. A payment incident shows ranked causes. **Check affected riders** requires a backend payment token key. [Payment details setup](DEVELOPER_REFERENCE.md#check-affected-riders)
-4. Sign out to check that the Support screens and their data disappear.
+Run `npm run seed` from `frontend/` to add [sample rows](../data/samples/workbench.json) to an existing demo. See the [database diagrams](ENTITY_RELATIONSHIPS.md) for the relationships behind the tables.
+
+1. Sign in as **OP-01**. In **Workbench → Support cases**, select **C-101** and **Analyse dispute**. Check the ₹100 recommendation, T-101 and policy citations, and the coarse trip map. **Rules only** is expected without a model configured. [Fare walkthrough](DEVELOPER_REFERENCE.md#analyse-the-sample-fare-dispute)
+2. In **Copilot chat** below the table, ask “Why was the fare higher?” or “How much can be refunded?”. Ask for the rider’s home address to verify that the request is refused.
+3. Select **C-102** in Support for a payment requiring manual review or **C-104** for a fare dispute without a trip reference.
+4. Open **Incidents** after [importing v4 development data](DATA_GUIDE.md#import-v4-development-data). Select **Bengaluru** and refresh. A payment incident shows ranked causes. **Check affected riders** requires a backend payment token key. [Payment details setup](DEVELOPER_REFERENCE.md#check-affected-riders)
+5. Sign out to check that the Support screens and their data disappear.
 
 ## Try the Admin Safety view
 
-Submit the **Safety concern** sample, then sign in as **ADM-01**. Open **Safety queue**, filter by **S1** and select **C-202**. Check the receipt, routing deadline and next-15-minutes checklist. **Verify Safety Agent guidance** runs the assigned review. Human acknowledgement stays **Pending** in the read-only queue. [Safety escalation and advisory details](DEVELOPER_REFERENCE.md#try-immediate-safety-escalation)
+Submit the **Safety concern** sample, then sign in as **ADM-01**. Open **Workbench → Safety queue**, filter by **S1** and select **C-202**. Check the receipt, routing deadline and next-15-minutes checklist. **Verify Safety Agent guidance** runs the assigned review. Human acknowledgement stays **Pending** in the read-only queue. [Safety escalation and advisory details](DEVELOPER_REFERENCE.md#try-immediate-safety-escalation)
 
 ## API-only demos
 

@@ -48,7 +48,7 @@ function SafetyGuidance({ caseId }: { caseId: string }) {
   </>
 }
 
-function QueueView() {
+export function Safety() {
   const [items, setItems] = useState<QueueItem[]>()
   const [selected, setSelected] = useState<string>()
   const [filter, setFilter] = useState<Filter>("All")
@@ -72,23 +72,26 @@ function QueueView() {
   const visible = items.filter(item => filter === "All" || (item.severity ?? "Review") === filter)
   const current = visible.find(item => item.case_id === selected) ?? visible[0]
 
-  return <div className="grid">
-    <section className="panel">
-      <h2>Reports for review</h2>
+  return <div className="safety-view">
+    <section className="panel case-list">
+      <h2>Reports for review <span className="count">{visible.length}</span></h2>
       <div className="filter-row" role="group" aria-label="Filter by severity">
         {(["All", ...severities] as const).map(option => <button key={option} className="outline"
           aria-pressed={filter === option} onClick={() => { setFilter(option); setSelected(undefined) }}>{option}</button>)}
       </div>
-      {visible.length ? <ul className="queue-list">
-        {visible.map(item => <li key={item.case_id}>
-          <button className="queue-button" aria-pressed={item.case_id === current?.case_id}
-            onClick={() => setSelected(item.case_id)}>
-            <strong>{item.case_id}</strong>
-            <span className={item.severity === "S1" ? "badge critical" : "badge"}>{item.severity ?? "Review"}</span>
-            <span className="queue-time">{received(item.queue_received_at, "Receipt unavailable")}</span>
-          </button>
-        </li>)}
-      </ul> : <p role="status">No reports for this selection.</p>}
+      {visible.length ? <div className="table-scroll">
+        <table aria-label="Safety reports">
+          <thead><tr><th>Case</th><th>Severity</th><th>Queue receipt</th><th>Assignment</th><th>Acknowledgement</th></tr></thead>
+          <tbody>{visible.map(item => <tr key={item.case_id}
+            className={item.case_id === current?.case_id ? "selected" : ""} onClick={() => setSelected(item.case_id)}>
+            <td><button aria-pressed={item.case_id === current?.case_id}>{item.case_id}</button></td>
+            <td><span className={item.severity === "S1" ? "badge critical" : "badge"}>{item.severity ?? "Review"}</span></td>
+            <td>{received(item.queue_received_at, "Unavailable")}</td>
+            <td>{item.assigned_to_me ? "Me" : "Unassigned"}</td>
+            <td>{item.human_acknowledged_at ? "Received" : "Pending"}</td>
+          </tr>)}</tbody>
+        </table>
+      </div> : <p role="status">No reports for this selection.</p>}
     </section>
     {current && <section className="panel">
       <h2>{current.case_id} · {current.severity === "S1" ? "Immediate danger" : "Safety review"}</h2>
@@ -110,16 +113,4 @@ function QueueView() {
       {current.assigned_to_me && <SafetyGuidance key={current.case_id} caseId={current.case_id} />}
     </section>}
   </div>
-}
-
-export function Safety() {
-  const [revision, setRevision] = useState(0)
-  return <>
-    <div className="page-heading">
-      <div><div className="eyebrow">Safety team</div><h1>Safety queue</h1>
-        <p>Review restricted cases and their current routing status.</p></div>
-      <button className="outline" onClick={() => setRevision(value => value + 1)}>Refresh queue</button>
-    </div>
-    <QueueView key={revision} />
-  </>
 }

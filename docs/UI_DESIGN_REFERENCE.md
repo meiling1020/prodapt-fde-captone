@@ -1,5 +1,7 @@
 # RideDesk desktop UI design reference
 
+**Current navigation** — Copilot chat appears below the Support cases table. Safety-authorised Admins open Safety queue inside Workbench. Earlier mockups show separate sidebar entries.
+
 These mockups use RideDesk’s current desktop layout, including its teal left sidebar, active-page highlight, content cards and account controls. The order follows the three login roles: Driver, Support Agent and Admin. Sign-in and simulated Rider intake are shown separately. The live app now uses the fare comparison, separated chat entry, incident evidence cards and read-only Admin Safety queue. Future controls in the mockups are shown as design targets.
 
 Each mockup shows the destinations the example account can open in that workflow. A grant is needed before a restricted screen appears. Planned destinations shown in a concept become visible in the app when the screen and its access checks are implemented. Sample amounts and timestamps are illustrative unless they come from the project’s demo cases. See the [assignment](../AI-Powered_Ride-Hailing_Trust_Safety_and_Support_Copilot.pdf), [approved PRD](PRD.md), [implementation status](TASKS.md) and [use cases](USER_JOURNEYS_AND_DATA.md).

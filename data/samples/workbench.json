@@ -1,0 +1,10 @@
+{
+  "C-102": {"rider_id":"R-102","type":"payment","description":"My payment is still pending.","reported_at":"2026-12-12T09:45:00Z"},
+  "C-103": {"rider_id":"R-103","type":"lost_item","description":"I left a bag in the car.","reported_at":"2026-12-12T09:12:00Z"},
+  "C-104": {"rider_id":"R-104","type":"fare_dispute","description":"Please check the amount on my receipt.","reported_at":"2026-12-12T08:35:00Z"},
+  "C-105": {"rider_id":"R-105","type":"route","description":"Why did the trip take a different route?","reported_at":"2026-12-12T08:10:00Z"},
+  "C-203": {"rider_id":"R-203","type":"safety","description":"I cannot exit the vehicle.","reported_at":"2026-12-12T10:32:00Z"},
+  "C-204": {"rider_id":"R-204","type":"safety","description":"The ride ended. The driver was speeding.","reported_at":"2026-12-12T09:20:00Z"},
+  "C-205": {"rider_id":"R-204","type":"safety","description":"Checking for an update.","follow_up_case_id":"C-204","reported_at":"2026-12-12T11:05:00Z"},
+  "C-206": {"rider_id":"R-206","type":"safety","description":"Please review this incident.","reported_at":"2026-12-12T11:15:00Z"}
+}

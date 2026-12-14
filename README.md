@@ -31,9 +31,9 @@ Open [RideDesk](https://127.0.0.1:5173/). If your browser warns about HTTPS, [ve
 
 By default, fare analysis shows up to two relevant policy clauses. [Tune search in `.env`](docs/DEVELOPER_GUIDE.md#backend-settings). Search works offline with BM25. [Enable hybrid search](docs/DEVELOPER_GUIDE.md#hybrid-policy-search) to add local MiniLM embeddings and ChromaDB. The workbench shows the model status for each analysis. The fare demo works in rules-only mode. [Configure optional model assistance](docs/DEVELOPER_GUIDE.md#optional-model-assistance).
 
-**Explore Support.** The sidebar shows the screens available to the signed-in account. The workbench shows pickup and drop-off zones and answers scoped fare questions such as “Why was the fare higher?”. The incident board shows published incident windows in local city time. [Load evidence and try the Support views](docs/DEVELOPER_GUIDE.md#try-the-support-views).
+**Explore Support.** The sidebar shows the screens available to the signed-in account. Select a row in **Workbench → Support cases**. Fare disputes include a trip view when available and **Copilot chat** for questions such as “Why was the fare higher?”. The incident board shows published incident windows in local city time. [Load evidence and try the Support views](docs/DEVELOPER_GUIDE.md#try-the-support-views).
 
-**Review Safety.** Sign in as **ADM-01** to open the restricted, read-only Safety queue. It shows S1–S4, routing and review times, acknowledgement status and the local checklist. S1 routing works independently of optional advisory screening and MCP guidance. [Try the Safety queue](docs/DEVELOPER_GUIDE.md#try-the-admin-safety-view).
+**Review Safety.** Sign in as **ADM-01** and open **Workbench → Safety queue** for the restricted, read-only table. It shows S1–S4, routing and review times, acknowledgement status and the local checklist. S1 routing works independently of optional advisory screening and MCP guidance. [Try the Safety queue](docs/DEVELOPER_GUIDE.md#try-the-admin-safety-view).
 
 **Review synthetic licences.** An optional macOS OCR dependency enables the local Compliance Agent. [Set up the compliance demo](docs/DEVELOPER_GUIDE.md#try-driver-licence-review).
 
@@ -41,7 +41,7 @@ By default, fare analysis shows up to two relevant policy clauses. [Tune search 
 
 ## Design diagrams
 
-These diagrams include planned features. See [implementation progress](docs/TASKS.md) for what works today.
+See the [entity-relationship diagrams](docs/ENTITY_RELATIONSHIPS.md) for the current database. The diagrams below include planned features. See [implementation progress](docs/TASKS.md) for what works today.
 
 <details>
 <summary>Who can do what, and which agents and MCP tools help?</summary>
