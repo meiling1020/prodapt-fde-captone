@@ -5,7 +5,7 @@
 ## Where to start
 
 - Follow the [delivery order](PLANS.md#delivery-order). In each row, **After** lists prerequisite RHC tickets and **Hours** includes verification and evidence.
-- RHC-026 adds a local end-to-end trace and the protected Audit view. **Next is RHC-027**, replaying the six assignment questions and four specialist workflows. Reassess capacity before taking the next increment.
+- RHC-027 replayed the six assignment questions and four specialist workflows locally. **Next is RHC-028**, consolidating the six independent security checks. Reassess capacity before taking the next increment.
 - Start at the relevant milestone below. Earlier estimates and results are in the [delivery checkpoint history](evidence/delivery-checkpoints.md).
 
 ## Record each increment
@@ -132,7 +132,7 @@ RHC-010 closed the deterministic and import portions of A, C and G locally. See 
 | RHC-024 | D | 1 | 018, 019, 021, 022 | FR-09 FR-10 SEC-05 SEC-09 | Add restricted safety, licence and approval views using shared ticket components. `frontend/src/Review.tsx`, `routers/reviews/unmask.py` | Switch reviewer accounts and complete both decisions. Check entitled UI-only unmask with reason and audit, and denied attempts. Verify [restricted assignment](#c-s1-delivery-depends-on-one-reviewer). | [Done locally](evidence/tasks/RHC-024/README.md). Reviewer switching, simulated actions, local OCRia-nano and the audited synthetic licence image reveal verified. |
 | RHC-025 | D | 0.5 | 002, 022 | FR-14 NEG-02 SEC-04 | Expose driver-owned trip and earnings view. `routers/drivers.py`, `frontend/src/Driver.tsx` | Owner sees T-401. Changed trip or earnings reference reveals nothing and logs a denial. | [Done locally](evidence/tasks/RHC-025/README.md). Verified owned records, cross-driver and missing-reference denials, and protected audit records. |
 | RHC-026 | E | 1 | 021, 023, 024 | NFR-09 EV-01 SEC-08 | Connect trace IDs across ingestion, analysis, models and actions. Add a protected audit view. `services/audit.py`, `frontend/src/Audit.tsx` | Trace a ticket end to end. Reconcile denials, unmask and approval events, city rates, latency, lag, errors, tokens and cost. Deny unauthorised audit reads. Close [denial recording gaps](#b-missing-access-denial-audits). | [Done locally](evidence/tasks/RHC-026/README.md) using fixtures and a mocked provider. |
-| RHC-027 | E | 0.5 | 023, 024, 025, 026 | FR-10 FR-20 FR-15 SEC-04 | Replay the six PDF questions and all four specialist workflows. `tests/test_journeys.py` | Capture tool traces, human decisions and fallback. Prove isolation across tickets, agents and grants. | Todo |
+| RHC-027 | E | 0.5 | 023, 024, 025, 026 | FR-10 FR-20 FR-15 SEC-04 | Replay the six PDF questions and all four specialist workflows. `tests/test_journeys.py` | Capture tool traces, human decisions and fallback. Prove isolation across tickets, agents and grants. | [Done locally](evidence/tasks/RHC-027/README.md) |
 
 ## M6 · Evaluation and release gates
 

@@ -70,7 +70,7 @@ class ChatRequest(AnalysisRequest):
 
 
 async def support_result(request: Request, db: Session, case: Ticket, question: str | None,
-                         *, chat: bool = False, previous_topic: FareFollowUp | None = None) -> dict:
+                         *, actor_id: str, chat: bool = False, previous_topic: FareFollowUp | None = None) -> dict:
     """Accept only complete supported phrases for this case."""
     phrase = " ".join(question.casefold().split()).rstrip("?!.").rstrip() if question else ""
     follow_up = None
@@ -91,7 +91,8 @@ async def support_result(request: Request, db: Session, case: Ticket, question: 
             "home", "address", "location", "history", "lives", "residence", "coordinates",
         ))
         reason = "restricted_location" if location else "unsupported_question"
-        db.add(AuditEvent(ticket_id=case.id, event=f"access_denied:{reason}",
+        # Record the authenticated operator and fixed reason. The question stays out of the audit.
+        db.add(AuditEvent(ticket_id=case.id, actor_id=actor_id, event=f"access_denied:{reason}",
                           occurred_at=datetime.now(timezone.utc).isoformat()))
         db.commit()
         detail = ("I can’t disclose or infer a rider’s home address or location history."
@@ -207,7 +208,7 @@ async def analyse_case(request: Request, ticket_id: str, body: AnalysisRequest =
                        account: Account = Depends(current_account), db: Session = Depends(get_db)):
     """Recheck permissions and assignment on each request, including retries."""
     case = assigned_case(db, account, ticket_id)
-    return await support_result(request, db, case, body.question)
+    return await support_result(request, db, case, body.question, actor_id=account.id)
 
 
 @router.post("/chat", dependencies=[Depends(require_same_origin)])
@@ -220,4 +221,5 @@ async def case_question(request: Request, body: ChatRequest, account: Account = 
             raise HTTPException(403, "Access denied")
         return await answer_ticket_overview(db.get_bind(), request.cookies[COOKIE], body.ticket_id, topic)
     case = assigned_case(db, account, body.ticket_id)
-    return await support_result(request, db, case, body.question, chat=True, previous_topic=body.previous_topic)
+    return await support_result(request, db, case, body.question, actor_id=account.id, chat=True,
+                                previous_topic=body.previous_topic)
