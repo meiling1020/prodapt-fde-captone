@@ -4,8 +4,10 @@ import csv
 import json
 
 from pypdf import PdfReader
+from sqlalchemy.orm import Session
 
 from app.database import open_database
+from app.services.evidence.geography import seed_geography
 from app.services.operations.ingest import Importer, drain
 from scripts.generate_data import DATA_DIR, digest, zones
 
@@ -60,7 +62,8 @@ def import_v4(engine):
     lookup, anchors = zones(paths)
     if lookup != list(records("zones")):
         raise ValueError("Zone lookup mismatch")
-    anchors.update(A=(12.95, 77.58), B=(12.97, 77.59))
+    with Session(engine) as db, db.begin():
+        anchors.update(seed_geography(db))
     importer = Importer(engine, anchors)
     # Resolve only safety links first, before any ordinary batch processing.
     forms = list(records("safety"))

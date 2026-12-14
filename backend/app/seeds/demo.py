@@ -11,8 +11,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.orm import Session
 
 from ..database import open_database
-from ..models import Account, Ticket, ReportOriginal, Role, SourceEvent, SuspensionReview
+from ..models import Account, DriverEarning, ReportOriginal, Role, SourceEvent, SuspensionReview, Ticket
 from ..security.access import ADMIN_GRANTS, PASSWORDS
+from ..services.evidence.geography import seed_geography
 from ..services.operations.ingest import Importer
 from ..ticket_ids import canonical_ticket_id
 from ..services.tickets.intake import RiderReport, SAMPLE_DIR, SAMPLES, record_report
@@ -123,6 +124,7 @@ def seed_base(db: Session, *, interactive: bool = False) -> None:
                  or not original or original.trip_id != report.trip_id):
         raise SystemExit("The existing fare case does not match the demo.")
 
+    seed_geography(db)
     seed_accounts(db, interactive=interactive)
     if case:
         case.assigned_to = "OP-01"
@@ -163,12 +165,32 @@ def seed_workbench(db: Session) -> None:
             record_report(db, RiderReport.model_validate(fields), source_ticket_id=ticket_id)
 
 
+def seed_driver_records(db: Session) -> None:
+    sample = json.loads((SAMPLE_DIR / "driver_records.json").read_text(encoding="utf-8"))
+    loader = Importer(db.get_bind(), sample["anchors"])
+    batch = [loader.validate("trips", trip) for trip in sample["trips"]]
+    counts = Counter()
+    _, linked = loader.stage(db, "trips", batch, counts, publish=True)
+    if counts["rejected"]:
+        raise ValueError("Conflicting demo driver trip")
+    # Use recorded earnings. Rider charges do not establish what the driver earned.
+    for fields in sample["earnings"]:
+        if linked[fields["trip_id"]].currency != fields["currency"]:
+            raise ValueError("Conflicting demo earnings currency")
+        existing = db.get(DriverEarning, fields["id"])
+        if existing is None:
+            db.add(DriverEarning(**fields))
+        elif any(getattr(existing, key) != value for key, value in fields.items()):
+            raise ValueError("Conflicting demo driver earnings")
+
+
 def seed(db: Session, *, interactive: bool = False) -> None:
     """Stage the full local demo in one transaction."""
     seed_base(db, interactive=interactive)
     seed_licences(db, "ADM-01")
     seed_suspension(db)
     seed_workbench(db)
+    seed_driver_records(db)
     # Keep history attached to retired identities and revoke their sign-in sessions.
     for key in ("OP-02", "ADM-02", "ADM-03"):
         account = db.get(Account, key)

@@ -1,0 +1,79 @@
+{
+  "anchors": {"Z-12": [0.12, 0.12], "Z-18": [0.18, 0.18]},
+  "trips": [
+    {
+      "trip_id": "T-401",
+      "driver_id": "D-100",
+      "rider_id": "R-401",
+      "request_time": "2026-12-12T09:50:00Z",
+      "pickup_time": "2026-12-12T09:55:00Z",
+      "dropoff_time": "2026-12-12T10:15:00Z",
+      "pickup_zone": "Z-12",
+      "dropoff_zone": "Z-18",
+      "estimated_fare": "400.00",
+      "final_fare": "400.00",
+      "currency": "INR",
+      "trip_miles": 6.0,
+      "trip_time": 1200.0,
+      "provenance": "fixture:driver",
+      "evidence_version": "v1"
+    },
+    {
+      "trip_id": "T-402",
+      "driver_id": "D-102",
+      "rider_id": "R-402",
+      "request_time": "2026-12-12T10:50:00Z",
+      "pickup_time": "2026-12-12T10:55:00Z",
+      "dropoff_time": "2026-12-12T11:15:00Z",
+      "pickup_zone": "Z-18",
+      "dropoff_zone": "Z-12",
+      "estimated_fare": "420.00",
+      "final_fare": "420.00",
+      "currency": "INR",
+      "trip_miles": 6.0,
+      "trip_time": 1200.0,
+      "provenance": "fixture:driver",
+      "evidence_version": "v1"
+    },
+    {
+      "trip_id": "T-403",
+      "driver_id": "D-100",
+      "rider_id": "R-403",
+      "request_time": "2026-12-13T08:00:00Z",
+      "pickup_time": "2026-12-13T08:05:00Z",
+      "dropoff_time": "2026-12-13T08:20:00Z",
+      "pickup_zone": "Z-18",
+      "dropoff_zone": "Z-12",
+      "estimated_fare": "300.00",
+      "final_fare": "300.00",
+      "currency": "INR",
+      "trip_miles": 5.0,
+      "trip_time": 900.0,
+      "provenance": "fixture:driver",
+      "evidence_version": "v1"
+    },
+    {
+      "trip_id": "T-404",
+      "driver_id": "D-100",
+      "rider_id": "R-404",
+      "request_time": "2026-12-14T06:05:00Z",
+      "pickup_time": "2026-12-14T06:10:00Z",
+      "dropoff_time": "2026-12-14T06:35:00Z",
+      "pickup_zone": "Z-12",
+      "dropoff_zone": "Z-18",
+      "estimated_fare": "470.00",
+      "final_fare": "470.00",
+      "currency": "INR",
+      "trip_miles": 7.0,
+      "trip_time": 1500.0,
+      "provenance": "fixture:driver",
+      "evidence_version": "v1"
+    }
+  ],
+  "earnings": [
+    {"id": "E-401", "trip_id": "T-401", "amount_minor": 32000, "currency": "INR"},
+    {"id": "E-402", "trip_id": "T-402", "amount_minor": 33500, "currency": "INR"},
+    {"id": "E-403", "trip_id": "T-403", "amount_minor": 24000, "currency": "INR"},
+    {"id": "E-404", "trip_id": "T-404", "amount_minor": 37600, "currency": "INR"}
+  ]
+}

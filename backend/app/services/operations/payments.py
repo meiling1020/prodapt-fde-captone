@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session, aliased
 
 from ...models import SourceEvent
 from ...security.privacy import rider_alias, token
+from ..evidence.geography import trip_city
 from .incidents import Incident
 from .ingest import Payment
 
@@ -25,17 +26,14 @@ def reconcile(db: Session, key: bytes, incident: Incident | None = None) -> dict
 
     groups = defaultdict(list)
     riders = {}
+    cities = {}
     for raw, journey in rows:
         if incident:
-            # V4 has two supported geographies. Never infer a city from currency.
+            # Resolve city from the registered source and reuse it across the same import.
             provenance = journey["provenance"]
-            if provenance == "synthetic:Bengaluru:v1":
-                city = "Bengaluru"
-            elif provenance.startswith("fhvhv_tripdata_"):
-                city = "NYC"
-            else:
-                continue
-            if city != incident.city or journey["pickup_zone"] not in zones:
+            if provenance not in cities:
+                cities[provenance] = trip_city(db, provenance)
+            if cities[provenance] != incident.city or journey["pickup_zone"] not in zones:
                 continue
         event = Payment.model_validate(raw)
         riders[event.trip_id] = journey["rider_id"]

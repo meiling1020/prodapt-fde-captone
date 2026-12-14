@@ -156,6 +156,66 @@ class IncidentRevision(Base):
     ticket_count: Mapped[int]
 
 
+class Driver(Base):
+    __tablename__ = "drivers"
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    name: Mapped[str | None]
+
+
+class StoredTrip(Base):
+    """Trip fields used for relational ownership and coarse display."""
+    __tablename__ = "trips"
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    driver_id: Mapped[str] = mapped_column(ForeignKey("drivers.id"), index=True)
+    rider_id: Mapped[str]
+    pickup_zone: Mapped[str]
+    dropoff_zone: Mapped[str]
+    request_time: Mapped[str]
+    pickup_time: Mapped[str]
+    dropoff_time: Mapped[str]
+    provenance: Mapped[str]
+
+
+class ServiceZone(Base):
+    """A registered coarse zone. Unapproved codes stay out of responses."""
+    __tablename__ = "service_zones"
+
+    city: Mapped[str] = mapped_column(primary_key=True)
+    code: Mapped[str] = mapped_column(primary_key=True)
+
+
+class TripSource(Base):
+    __tablename__ = "trip_sources"
+
+    provenance: Mapped[str] = mapped_column(primary_key=True)
+    city: Mapped[str]
+    prefix: Mapped[bool] = mapped_column(default=False)
+
+
+class DriverEarning(Base):
+    """An earnings entry inherits its owner from the published trip."""
+    __tablename__ = "driver_earnings"
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    trip_id: Mapped[str] = mapped_column(ForeignKey("trips.id"), index=True)
+    amount_minor: Mapped[int] = mapped_column(CheckConstraint("amount_minor >= 0"))
+    currency: Mapped[str]
+
+
+class AccessAudit(Base):
+    """Record access denials for workflows that do not have a ticket."""
+    __tablename__ = "access_audit"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    actor_id: Mapped[str] = mapped_column(ForeignKey("accounts.id"))
+    event: Mapped[str]
+    resource: Mapped[str]
+    reason: Mapped[str]
+    occurred_at: Mapped[str]
+
+
 class DriverReview(Base):
     """A separate assignment for compliance. Never expose the original driver ID."""
     __tablename__ = "restricted_driver_reviews"

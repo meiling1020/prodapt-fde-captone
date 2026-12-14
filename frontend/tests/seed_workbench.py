@@ -1,15 +1,17 @@
 """Publish synthetic evidence for the browser checks in its temporary database."""
 
+import json
 import os
 from datetime import timedelta
 
 from sqlalchemy.orm import Session
 
 from app.database import open_database
-from app.models import Account, Role
+from app.models import Account, DriverEarning, Role
 from app.security.access import PASSWORDS
 from app.seeds.demo import seed
 from app.services.operations.ingest import Importer, drain
+from app.services.tickets.intake import SAMPLE_DIR
 from scripts.generate_data import START, bengaluru
 
 
@@ -24,6 +26,11 @@ def main():
             ):
                 db.add(Account(id=key, role=role, grants=grants,
                                password_hash=PASSWORDS.hash(os.environ[variable])))
+            # Cover both a second entry for one trip and a trip without a recorded payout.
+            db.add(DriverEarning(id="E-401B", trip_id="T-401", amount_minor=1250, currency="INR"))
+        driver_sample = json.loads((SAMPLE_DIR / "driver_records.json").read_text(encoding="utf-8"))
+        driver_trip = dict(driver_sample["trips"][0], trip_id="T-405")
+        assert Importer(engine, driver_sample["anchors"]).ingest("trips", [driver_trip])["accepted"] == 1
         trip = next(bengaluru())
         loader = Importer(engine, {"A": (12.95, 77.58), "B": (12.97, 77.59)})
         trace = dict(trip_id=trip.trip_id, interval_seconds=60, expected=11,

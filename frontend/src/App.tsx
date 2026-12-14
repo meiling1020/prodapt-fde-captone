@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import { createRoot } from "react-dom/client"
 import { api, RequestError, type Account } from "./api"
+import { DriverTrips } from "./Driver"
 import { Incidents } from "./Incidents"
 import { Report } from "./Report"
 import { Workbench } from "./Workbench"
@@ -59,6 +60,7 @@ function App() {
     const adminWorkbench = account?.role === "Admin" && account.permissions.some(grant =>
       grant === "safety_team" || grant === "support")
     setPage(account?.permissions.includes("report_issue") ? "report"
+      : account?.role === "Driver" ? "driver"
       : adminWorkbench || (account?.role === "Support Agent" && account.permissions.includes("support")) ? "work"
       : account?.permissions.includes("compliance") ? "licences"
       : account?.permissions.some(grant => ["refund_approval", "trust_and_safety_lead"].includes(grant)) ? "approvals"
@@ -123,6 +125,9 @@ function App() {
   const compliance = user?.role === "Admin" && user.permissions.includes("compliance")
   const approvals = user.permissions.includes("support") || safety || (user?.role === "Admin"
     && user.permissions.some(grant => ["refund_approval", "trust_and_safety_lead"].includes(grant)))
+  const driver = user.role === "Driver"
+  const ownTrips = user.permissions.includes("own_trips")
+  const ownEarnings = user.permissions.includes("own_earnings")
   // List implemented screens only, using the same grants as the content below.
   const destinations = [
     { id: "work", label: "Workbench", allowed: support || safety || (user.role === "Admin" && user.permissions.includes("support")) },
@@ -141,16 +146,18 @@ function App() {
             onClick={() => setPage(id)}>{label}</button>)}
         {/* Show account actions after the destinations available to this role. */}
         <div className="sidebar-account">
-          <button aria-current={page === "profile"} onClick={() => setPage("profile")}>{user.role} · {user.account_id}</button>
+          {driver ? <span className="sidebar-identity">{user.role} · {user.account_id}</span>
+            : <button aria-current={page === "profile"} onClick={() => setPage("profile")}>{user.role} · {user.account_id}</button>}
           <button className="outline" onClick={logout}>Sign out</button>
         </div>
       </nav>}
     </header>
-    <main className={page === "work" ? "workbench-main" : undefined}>
+    <main className={page === "work" || page === "driver" ? "workbench-main" : undefined}>
       {notice && <p role="alert">{notice}</p>}
       {loading && <p role="status">Checking session…</p>}
       <div hidden={loading} key={user.account_id}>
         {page === "report" && available("report") && <Report />}
+        {page === "driver" && ownTrips && <DriverTrips canReadEarnings={ownEarnings} />}
         {page === "work" && available(page) &&
           <Workbench admin={user.role === "Admin"}
             canRevealPhone={!!user?.permissions.includes("phone_unmask")} />}

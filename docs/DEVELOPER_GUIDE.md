@@ -23,14 +23,14 @@ If the certificate expired, stop both servers, move `local.crt` and `local.key` 
 
 ## Try the protected ticket
 
-Run `npm run seed` from `frontend/` with the API stopped. Set a distinct **8–256 character** password for each new account. One command sets up the fare ticket, licence reviews and the suspension review.
+Run `npm run seed` from `frontend/` with the API stopped. Set a distinct **8–256 character** password for each new account. One command sets up the fare ticket, licence reviews, suspension review and sample Driver records.
 
 | Account | Demo access | Password variable for unattended setup |
 | --- | --- | --- |
 | OP-01 | Support, including the assigned TKT-101 fare dispute | `COPILOT_SUPPORT_PASSWORD` |
 | ADM-01 | All Admin grants, including Safety, Compliance and approvals | `COPILOT_ADMIN_PASSWORD` |
 | R-101 | Rider report submission | `COPILOT_RIDER_PASSWORD` |
-| D-100 | Driver sign-in. Trips and earnings are planned under [RHC-025](TASKS.md#m5--console-and-agent-integration). | `COPILOT_DRIVER_PASSWORD` |
+| D-100 | [Own trips and earnings](#try-the-driver-views) | `COPILOT_DRIVER_PASSWORD` |
 
 Rerunning the seed preserves active accounts' passwords and synthetic evidence. It retires the older extra demo accounts and keeps their historical records. Ticket assignment and independent approval checks still apply. Run the seed once to add missing demo accounts. If an older seed retired D-100, the new seed restores it with the supplied password.
 
@@ -67,6 +67,15 @@ If an older demo is missing tickets, stop the API and rerun the seed to load the
 | --- | --- |
 | <a name="try-driver-licence-review"></a>Licence review | As **ADM-01**, open **Licence reviews** and select **LC-55120**. Provision the local LiteParse OCR model for expiry and identifier checks. Masked previews remain available without OCR. [Licence walkthrough](DEVELOPER_REFERENCE.md#try-driver-licence-review) |
 | <a name="try-sensitive-action-approval"></a>Refund and suspension decisions | As **OP-01**, analyse TKT-101 and choose **Propose refund**. Switch to **ADM-01** and open **Approvals** to decide, execute or reverse the simulation. For suspension, propose from assigned TKT-302 and switch to a different Admin with the Trust and Safety Lead grant. The standard seed creates one Admin, so the second reviewer is exercised in isolated tests. [Approval walkthrough](DEVELOPER_REFERENCE.md#try-sensitive-action-approval) |
+
+## Try the Driver views
+
+1. Rerun `npm run seed` with the API stopped if the local database is missing the sample records or the zone catalogue. The seed loads both, and the database upgrade preserves existing records and passwords.
+2. Sign in as **D-100**. **My trips and earnings** shows trip count, trips with earnings and recorded earnings by currency above the table. The table lists **T-401**, **T-403** and **T-404**, including pickup and drop-off zones and UTC times.
+3. The **Earnings** column shows the matching entries **E-401**, **E-403** and **E-404** for **INR 320.00**, **INR 240.00** and **INR 376.00** respectively. Trips without earnings remain visible. The table displays both IDs as plain text.
+4. To open a detail directly, append `?trip=T-401` or `?earning=E-401` to the RideDesk URL. Changing the reference to **T-402** or **E-402** shows **Record unavailable.**, the same message shown for a missing reference.
+
+See the [Driver API and ownership checks](DEVELOPER_REFERENCE.md#read-driver-records).
 
 ## Run checks
 

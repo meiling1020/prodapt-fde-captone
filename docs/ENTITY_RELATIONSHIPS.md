@@ -10,6 +10,7 @@
 erDiagram
     TRIP |o..o{ TICKET : "may explain"
     DRIVER ||..o{ TRIP : drives
+    TRIP ||--o{ DRIVER_EARNING : "records earnings"
     DRIVER ||..o{ LICENCE_SUBMISSION : submits
     TRIP ||..o{ PAYMENT : has
     PAYMENT ||..o{ REFUND : "is credited by"
@@ -43,6 +44,12 @@ erDiagram
     DRIVER {
         string driver_id PK
         string driver_name "restricted"
+    }
+    DRIVER_EARNING {
+        string earning_id PK
+        string trip_id FK
+        decimal amount
+        string currency
     }
     LICENCE_SUBMISSION {
         string submission_id PK
@@ -129,4 +136,7 @@ erDiagram
 - The Ticket API returns a title derived from category, workflow status and server creation time. SQLite keeps description and trip link in the restricted report and severity in the restricted Safety review.
 - Tickets start open, enter review when an action is proposed and resolve after a verified simulated effect. Reversal returns a ticket to review.
 - The simulator links each refund row to the reconciled payment, trip and approved action. Active credits reduce the remaining fare recommendation. A suspension effect records local driver eligibility while preserving historical trips.
-- Approved reviewers can execute or reverse effects through the [local API walkthrough](DEVELOPER_REFERENCE.md#try-sensitive-action-approval). The review screens now use those same API checks. Driver self-service and wider release checks remain in the [task list](TASKS.md).
+- Approved reviewers can execute or reverse effects through the [local API walkthrough](DEVELOPER_REFERENCE.md#try-sensitive-action-approval). The review screens use those same API checks.
+- SQLite stores `drivers`, `trips` and `driver_earnings` as related tables. An earning references one trip and inherits that trip's ownership. `restricted_source_events` still controls publication and replay. Startup backfills the trip and driver tables from existing trip events and preserves existing earnings.
+- `service_zones` lists the approved coarse zone codes for each city. `trip_sources` maps recorded provenance to a city. The local seed loads the [zone catalogue](../data/samples/geography.json) and [Driver records](../data/samples/driver_records.json). The Driver, Support and incident views use the catalogue to withhold unknown zones.
+- The local fixture records earnings separately from the rider's fare. Payments and GPS evidence remain in the restricted event ledger. [Driver API](DEVELOPER_REFERENCE.md#read-driver-records)

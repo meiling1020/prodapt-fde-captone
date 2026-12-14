@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from ...database import get_db
 from ...models import Account, Role
 from ...security.access import current_account, permissions
-from ...security.privacy import coarse_zone
+from ...services.evidence.geography import coarse_zone
 from ...services.operations.incidents import RULES, correlate
 from ...services.operations.payments import reconcile
 
@@ -35,7 +35,7 @@ def incident_list(city: Literal["Bengaluru", "NYC"] | None = None, db: Session =
         "incident_id": item.incident_id, "city": item.city,
         "service": item.service if item.service in SERVICES else "other",
         "start": item.start, "end": item.end,
-        "zones": [zone for group in item.zones if (zone := coarse_zone(item.city, group.zone))],
+        "zones": [zone for group in item.zones if (zone := coarse_zone(db, item.city, group.zone))],
         "alert_count": item.alert_count, "ticket_count": item.ticket_count,
         "ranked_causes": item.ranked_causes, "uncertainty": item.uncertainty,
     } for item in incidents[:50]]}

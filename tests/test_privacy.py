@@ -98,7 +98,7 @@ async def test_trip_projection_and_existing_rider_alias(access, private_record):
                 pickup_zone="10", dropoff_zone="12", pickup_latlon=(40.714123, -73.910456),
                 dropoff_latlon=(40.7, -73.8), request_time=when, pickup_time=when, dropoff_time=when,
                 estimated_fare="9.00", final_fare="10.00", currency="USD", trip_time=60,
-                trip_miles=1, evidence_version="v1", provenance=markers[1])
+                trip_miles=1, evidence_version="v1", provenance="fhvhv_tripdata_" + markers[1])
     key = token_bytes(32)
     with Session(engine) as db:
         result = protected_trip(db, trip, key)
@@ -106,6 +106,8 @@ async def test_trip_projection_and_existing_rider_alias(access, private_record):
         assert result["pickup_zone"] == "10" and result["dropoff_zone"] == "12"
         assert result["rider"].startswith("RIDER-") and result["driver"].startswith("DRIVER-")
         assert result == protected_trip(db, trip, key)
+        with pytest.raises(PrivacyError):
+            protected_trip(db, trip.model_copy(update={"provenance": markers[1]}), key)
         for zone in ("264", "265", markers[2]):
             with pytest.raises(PrivacyError):
                 protected_trip(db, trip.model_copy(update={"pickup_zone": zone}), key)

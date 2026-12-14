@@ -11,11 +11,11 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from . import fraud
-from ..models import GPSReview, SourceEvent
+from ..models import GPSReview, StoredTrip
 from ..security.access import digest, session_account
-from ..security.privacy import coarse_zone
 from ..services import generation
 from ..services.evidence.fares import FareEvidence, calculate
+from ..services.evidence.geography import coarse_zone, trip_city
 from ..services.evidence.routes import Route
 from ..services.evidence.search import fare_source
 from ..tools.mcp_server import binding, connect
@@ -27,13 +27,12 @@ CURRENCY_SYMBOLS = {"INR": "₹", "USD": "US$"}
 
 def trip_map(db, trip_id):
     """Return approved endpoint zones from a trip whose binding was just checked."""
-    trip = db.get(SourceEvent, ("trips", trip_id)).payload
-    provenance = trip["provenance"]
-    city = ("Demo" if provenance == "fixture:local" else
-            "Bengaluru" if provenance == "synthetic:Bengaluru:v1" else
-            "NYC" if provenance.startswith("fhvhv_tripdata_") else "")
-    pickup = coarse_zone(city, trip["pickup_zone"])
-    dropoff = coarse_zone(city, trip["dropoff_zone"])
+    trip = db.get(StoredTrip, trip_id)
+    if trip is None:
+        return {}
+    city = trip_city(db, trip.provenance)
+    pickup = coarse_zone(db, city, trip.pickup_zone)
+    dropoff = coarse_zone(db, city, trip.dropoff_zone)
     return {"trip_map": {"pickup_zone": pickup, "dropoff_zone": dropoff}} if pickup and dropoff else {}
 
 

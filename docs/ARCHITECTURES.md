@@ -309,7 +309,7 @@ The table describes target coverage. For the current authenticated walkthrough, 
 | POST /reports | Demo fixture or signed-in operator, bounded form and text. Return a ticket receipt only. A missing trip link triggers follow-up without delaying safety routing. |
 | POST /events | Ingestion identity, versioned event batch. Return accepted, duplicate and rejected counts with safe codes. |
 | GET /incidents, /tickets, /safety, /actions | Entitled queues only. Filter by city, dates and category. Return protected items and opaque next cursor. |
-| GET /trips/{id}, /drivers/{id}/earnings | Ticket-bound operator or owner for trips, owner only for earnings. Protected projection. |
+| GET /driver/trips, /driver/trips/{id}, /driver/earnings, /driver/earnings/{id} | Driver session with ownership checked against the published trip. Return a protected projection. Support accesses permitted trips through the assigned ticket. |
 | POST /tickets/{id}/analysis, /chat | Authorised task, question and version. Return typed findings, citations and degraded status. |
 | POST /actions | Authorised requester, complete proposal and idempotency key. Return action ID and state. |
 | POST /actions/{id}/decision, /actions/{id}/execute, /actions/{id}/reverse | Independent matching grant and proposal version. The decision takes a reason code. The simulator applies and verifies approved effects and returns existing effects on retry. |

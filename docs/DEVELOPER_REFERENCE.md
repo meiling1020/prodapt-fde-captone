@@ -39,6 +39,12 @@ Ticket routes use `/tickets` and return `ticket_id`. Startup upgrades older IDs,
 
 Passwords use Argon2id. The server stores session token digests and invalidates sessions when role, grants, active status or password hash changes.
 
+## Read Driver records
+
+- `GET /driver/trips` lists the signed-in Driver's published trips. `GET /driver/trips/{trip_id}` returns one trip with its ID, permitted coarse zones and UTC pickup and drop-off times.
+- `GET /driver/earnings` lists the signed-in Driver's earnings. `GET /driver/earnings/{earning_id}` returns one entry with its ID, trip ID, exact decimal amount as text and currency. Ownership comes from the linked published trip. The sample uses a recorded amount from [synthetic fixtures](../data/samples/driver_records.json).
+- Use a Driver session over HTTPS. A different Driver's reference and a missing reference both return HTTP 404 with `Record unavailable.`. Each denied lookup records the actor, resource type, reason and timestamp in the protected `access_audit` table. The supplied reference stays out of the audit record. The protected audit UI is RHC-026.
+
 ## Simulate a Rider report
 
 Use synthetic data only. Start the [seeded HTTPS service](DEVELOPER_GUIDE.md#run-the-react-console), sign in as R-101 and submit **Rider report**. In an API client, sign in as R-101 and send the [sample report fields](USER_JOURNEYS_AND_DATA.md#report-a-longer-route-and-higher-fare) to `POST /reports` with `X-Copilot-Request: 1`. The session supplies `rider_id`. The server links a trip only when its published record belongs to that Rider. Unverified references stay unlinked for follow-up.

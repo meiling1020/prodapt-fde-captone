@@ -534,7 +534,7 @@ The mismatch does not prove forgery. No licence number, face image or automatic 
 
 ## 8. Driver views personal records
 
-- Open My trips or My earnings. The server verifies ownership before returning records and audits denied requests.
+- Sign in as a Driver to see one row per trip in **My trips and earnings**. The earnings column shows entries linked by trip ID. The server verifies ownership before returning records and audits denied requests.
 
 ### Data in this flow
 

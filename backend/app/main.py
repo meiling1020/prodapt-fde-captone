@@ -12,7 +12,7 @@ from fastapi.responses import JSONResponse
 
 from .agents.safety import worker as safety_worker
 from .database import open_database
-from .routers import auth
+from .routers import auth, drivers
 from .routers.operations import events, incidents
 from .routers.reviews import actions, compliance, unmask
 from .routers.tickets import intake_reports, safety, workbench
@@ -44,7 +44,7 @@ def create_app(database_path: Path | None = None) -> FastAPI:
     async def protect_session(request: Request, call_next):
         request.state.ingress = monotonic()
         protected = ("/auth/", "/tickets", "/chat", "/reports", "/safety", "/events",
-                     "/incidents", "/compliance", "/actions", "/review")
+                     "/incidents", "/compliance", "/actions", "/review", "/driver/")
         if request.url.path.startswith(protected) and request.url.scheme != "https":
             return JSONResponse({"detail": "HTTPS required"}, status_code=403,
                                 headers={"Cache-Control": "no-store"})
@@ -68,6 +68,7 @@ def create_app(database_path: Path | None = None) -> FastAPI:
     api.include_router(events.router)
     api.include_router(incidents.router)
     api.include_router(auth.router)
+    api.include_router(drivers.router)
     api.include_router(workbench.router)
     api.include_router(intake_reports.router)
     api.include_router(safety.router)

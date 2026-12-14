@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from ..contracts import Trip
 from ..models import RiderAlias
+from ..services.evidence.geography import coarse_zone, trip_city
 
 
 def rider_alias(db: Session, reference: str) -> str:
@@ -40,18 +41,10 @@ def token(kind: str, reference: str, key: bytes) -> str:
     return kind.upper() + "-" + hmac.digest(key, message, "sha256").hex()[:32]
 
 
-def coarse_zone(city: str, value: str) -> str | None:
-    # TLC zones 264 and 265 have no known area. Keep free text and coordinates out.
-    codes = {"Bengaluru": {"A", "B"}, "Demo": {"DEMO-A", "DEMO-B"}}
-    if city == "NYC":
-        return value if re.fullmatch(r"[1-9][0-9]{0,2}", value) and int(value) <= 263 else None
-    return value if value in codes.get(city, ()) else None
-
-
 def protected_trip(db: Session, trip: Trip, key: bytes) -> dict:
     """Build a new projection so new source columns cannot silently flow downstream."""
-    city = "Bengaluru" if trip.provenance == "synthetic:Bengaluru:v1" else "NYC"
-    if not coarse_zone(city, trip.pickup_zone) or not coarse_zone(city, trip.dropoff_zone):
+    city = trip_city(db, trip.provenance)
+    if not coarse_zone(db, city, trip.pickup_zone) or not coarse_zone(db, city, trip.dropoff_zone):
         raise PrivacyError()
     return {
         "driver": token("driver", trip.driver_id, key),

@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from . import documents, safety
 from ..services.evidence.fares import balance, tariff
+from ..services.evidence.geography import coarse_zone, trip_city
 from ..services.evidence.routes import reconstruct
 from ..services.evidence.search import fare_source, policy_search
 from ..services.operations.ingest import evidence
@@ -130,7 +131,9 @@ def project(db, scope, name, routes):
         return result
     trip = db.get(SourceEvent, ("trips", scope.trip_id)).payload
     if name == "trip_summary":
-        summary = {k: trip[k] for k in ("pickup_zone", "dropoff_zone", "trip_time", "currency", "final_fare")}
+        city = trip_city(db, trip["provenance"])
+        summary = {k: trip[k] for k in ("trip_time", "currency", "final_fare")}
+        summary.update({key: coarse_zone(db, city, trip[key]) for key in ("pickup_zone", "dropoff_zone")})
         return dict(summary, fixture=trip["provenance"].startswith("fixture:"))
     if name in ("route_summary", "gps_consistency"):
         if route is None:

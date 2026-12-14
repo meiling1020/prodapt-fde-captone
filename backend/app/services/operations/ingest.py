@@ -9,10 +9,11 @@ from typing import Literal
 
 from pydantic import AliasChoices, Field, StrictBool, StrictInt
 from sqlalchemy import insert, select
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
 from ...contracts import TicketRecord, Contract, Currency, Money, Text, Timestamp, Trip
-from ...models import SourceEvent
+from ...models import Driver, SourceEvent, StoredTrip
 from ...ticket_ids import canonical_ticket_id
 from ..tickets.intake import RiderReport, record_report
 from ..tickets.triage import assess
@@ -301,6 +302,18 @@ class Importer:
             linked[ref] = item
         if fresh:
             db.execute(insert(SourceEvent.__table__), fresh)
+            if source == "trips":
+                # Store the trip and its ledger event in the same transaction. Replay still controls visibility.
+                driver_ids = {row["payload"]["driver_id"] for row in fresh}
+                db.execute(sqlite_insert(Driver).on_conflict_do_nothing(),
+                           [{"id": driver_id} for driver_id in sorted(driver_ids)])
+                fields = [column.name for column in StoredTrip.__table__.columns if column.name != "id"]
+                trip_insert = sqlite_insert(StoredTrip)
+                # An authorised seed can restore a missing ledger row for an existing trip.
+                db.execute(trip_insert.on_conflict_do_update(
+                    index_elements=[StoredTrip.id],
+                    set_={field: trip_insert.excluded[field] for field in fields}),
+                    [{"id": row["reference"], **{field: row["payload"][field] for field in fields}} for row in fresh])
         counts["accepted"] += len(fresh)
         return deadline, linked
 

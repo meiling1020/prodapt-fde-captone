@@ -24,7 +24,7 @@ LITEPARSE_MODEL_DIR="$PWD/.runtime/liteparse-models" backend/.venv/bin/lit model
 
 Licence reviews can still show masked evidence while the OCR model is unavailable.
 
-On first setup, `npm run seed` creates **OP-01** (Support), **ADM-01** (Admin), **R-101** (Rider), **D-100** (Driver) and the synthetic evidence. Choose distinct passwords of at least 8 characters. For later starts, [check whether to skip seeding](docs/DEVELOPER_GUIDE.md#try-the-protected-case).
+On first setup, `npm run seed` creates **OP-01** (Support), **ADM-01** (Admin), **R-101** (Rider), **D-100** (Driver), the synthetic evidence and the coarse zone catalogue. Choose distinct passwords of at least 8 characters. For later starts, [check whether to skip seeding](docs/DEVELOPER_GUIDE.md#try-the-protected-case).
 
 **Terminal 2 · Start the web app**
 
@@ -41,6 +41,7 @@ Open [RideDesk](https://127.0.0.1:5173/). If your browser warns about HTTPS, [ve
 2. Sign in as **OP-01** and open **Workbench**. Select the new ticket to see its status and Rider report. Click the same row again to collapse its details. Both queues show receipt times in UTC as `DD/MM/YYYY HH:MM:SS`. Use the seeded **TKT-101** to demonstrate **Analyse dispute** and its ₹100 recommendation.
 3. In the same ticket, click the chat icon in the bottom right and ask **“How much can I refund?”**, then **“Why?”**. The Support Agent explains the recommendation using the ticket's MCP evidence. The sample works offline with rules and keyword search.
 4. As **R-101**, submit a **Safety concern** with **Yes** for immediate danger. Sign in as **ADM-01** and open **Workbench**. Use the Ticket ID column filter to find the report, then open the bottom-right chat and ask **“How urgent is this report?”**. The Admin list also includes ordinary tickets when the account has the Support grant.
+5. Sign in as **D-100**. **My trips and earnings** shows each trip with its recorded earnings in the same row. [Driver walkthrough](docs/DEVELOPER_GUIDE.md#try-the-driver-views)
 
 Use the category tabs above either Workbench list. Support Agent chat can answer ticket summary, status and assignment questions for ordinary categories. An authorised Admin can select **Delete ticket** and confirm to remove a ticket from active views while preserving its audit history.
 

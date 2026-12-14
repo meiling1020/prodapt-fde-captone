@@ -511,10 +511,56 @@ print(json.dumps({"tickets": {row[0]: row[1:] for row in tickets}, "identical_re
   await logout()
 
   await login("D-100")
-  await text("Driver account")
-  assert.deepEqual(await sidebarLabels(), [])
-  assert.equal(await button("Safety queue").count(), 0)
-  assert.equal(await button("My trips").count(), 0)
+  await text("Driver · D-100")
+  assert.deepEqual(await page.getByRole("navigation").getByRole("button").allTextContents(), ["Sign out"])
+  const driverTable = page.getByRole("table", { name: "My trips and earnings" })
+  await driverTable.waitFor()
+  const driverSummary = page.getByRole("region", { name: "Driver summary" })
+  await driverSummary.getByText("INR 948.50", { exact: true }).waitFor()
+  assert.deepEqual(await driverSummary.locator("dd").allTextContents(), ["4", "3", "INR 948.50"])
+  const summaryBox = await driverSummary.boundingBox()
+  const tableBox = await driverTable.boundingBox()
+  assert.ok(summaryBox && tableBox && summaryBox.y + summaryBox.height <= tableBox.y)
+  const driverRow = trip => driverTable.getByRole("row").filter({
+    has: page.getByRole("cell", { name: trip, exact: true }),
+  })
+  for (const [trip, earning, amount] of [["T-401", "E-401", "320.00"], ["T-401", "E-401B", "12.50"],
+    ["T-403", "E-403", "240.00"], ["T-404", "E-404", "376.00"]]) {
+    await driverRow(trip).getByText(earning, { exact: true }).waitFor()
+    await driverRow(trip).getByText(`INR ${amount}`, { exact: true }).waitFor()
+  }
+  await driverRow("T-405").getByText("No earnings recorded", { exact: true }).waitFor()
+  assert.equal(await driverTable.getByRole("link").count(), 0)
+  await page.goto(new URL("?trip=T-401", page.url()).href)
+  await text("Z-12")
+  await text("Z-18")
+  await text("INR 320.00")
+  await driverSummary.getByText("INR 332.50", { exact: true }).waitFor()
+  assert.equal(await driverTable.getByRole("row").count(), 2)
+  assert.equal(await page.getByText("T-402", { exact: true }).count(), 0)
+
+  // Navigate directly to changed detail URLs. Foreign and missing references must look the same.
+  async function checkDriverDenials(field, route, references) {
+    for (const reference of references) {
+      const response = page.waitForResponse(result => result.url().endsWith(`/driver/${route}/${reference}`))
+      await page.goto(new URL(`?${field}=${reference}`, page.url()).href)
+      assert.equal((await response).status(), 404)
+      await text("Record unavailable.")
+      assert.equal(await driverSummary.count(), 0)
+      assert.equal(await driverTable.count(), 0)
+    }
+  }
+  await checkDriverDenials("trip", "trips", ["T-402", "T-999"])
+  await page.getByRole("link", { name: "Back to all trips" }).click()
+  await driverRow("T-401").getByText("E-401", { exact: true }).waitFor()
+  await page.goto(new URL("?earning=E-401", page.url()).href)
+  await driverRow("T-401").getByText("INR 320.00", { exact: true }).waitFor()
+  assert.equal(await driverRow("T-403").count(), 0)
+  assert.equal(await page.getByText("E-401B", { exact: true }).count(), 0)
+  assert.equal(await page.getByText("E-402", { exact: true }).count(), 0)
+  await checkDriverDenials("earning", "earnings", ["E-402", "E-999"])
+  await page.getByRole("link", { name: "Back to all trips" }).click()
+  await driverRow("T-401").getByText("E-401", { exact: true }).waitFor()
   await logout()
   await login("OP-01")
   await page.context().clearCookies()

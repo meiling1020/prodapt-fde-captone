@@ -7,7 +7,7 @@ from fastapi import Request
 from sqlalchemy import URL, create_engine, event
 from sqlalchemy.orm import Session
 
-from .models import Base
+from .models import Base, StoredTrip
 
 
 def open_database(path: Path | None = None):
@@ -89,7 +89,38 @@ def open_database(path: Path | None = None):
         # Write-ahead logging lets readers keep working while a write is in progress.
         connection.exec_driver_sql("PRAGMA journal_mode=WAL")
         connection.exec_driver_sql("BEGIN IMMEDIATE")
+        existing_trips = connection.exec_driver_sql("PRAGMA table_info(trips)").first() is not None
         Base.metadata.create_all(connection)
+        if not existing_trips:
+            # Promote trips already in SQLite without rewriting or republishing their source events.
+            connection.exec_driver_sql("""
+                INSERT INTO drivers (id)
+                SELECT DISTINCT json_extract(payload, '$.driver_id')
+                FROM restricted_source_events WHERE source = 'trips'
+            """)
+            fields = [column.name for column in StoredTrip.__table__.columns if column.name != "id"]
+            source_fields = ", ".join(f"json_extract(payload, '$.{field}')" for field in fields)
+            connection.exec_driver_sql(f"""
+                INSERT INTO trips (id, {', '.join(fields)})
+                SELECT reference, {source_fields} FROM restricted_source_events WHERE source = 'trips'
+            """)
+        if not connection.exec_driver_sql("PRAGMA foreign_key_list(driver_earnings)").first():
+            # SQLite requires a table copy to add the trip foreign key to existing earnings.
+            connection.exec_driver_sql("""
+                CREATE TABLE driver_earnings_new (
+                    id VARCHAR PRIMARY KEY NOT NULL,
+                    trip_id VARCHAR NOT NULL REFERENCES trips(id),
+                    amount_minor INTEGER NOT NULL CHECK (amount_minor >= 0),
+                    currency VARCHAR NOT NULL
+                )
+            """)
+            connection.exec_driver_sql("""
+                INSERT INTO driver_earnings_new (id, trip_id, amount_minor, currency)
+                SELECT id, trip_id, amount_minor, currency FROM driver_earnings
+            """)
+            connection.exec_driver_sql("DROP TABLE driver_earnings")
+            connection.exec_driver_sql("ALTER TABLE driver_earnings_new RENAME TO driver_earnings")
+            connection.exec_driver_sql("CREATE INDEX ix_driver_earnings_trip_id ON driver_earnings (trip_id)")
         ticket_columns = {col.name for col in connection.exec_driver_sql("PRAGMA table_info(tickets)")}
         if "deleted_at" not in ticket_columns:
             connection.exec_driver_sql("ALTER TABLE tickets ADD COLUMN deleted_at VARCHAR")
