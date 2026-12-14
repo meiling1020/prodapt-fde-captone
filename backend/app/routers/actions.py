@@ -71,7 +71,7 @@ def action_queue(actor: Account = Depends(current_account), db: Session = Depend
     if not allowed:
         raise HTTPException(403, "action_access_required")
     actions = db.scalars(select(ActionProposal).join(Ticket, Ticket.id == ActionProposal.ticket_id)
-                         .where(or_(*allowed)).order_by(ActionProposal.created_at.desc(), ActionProposal.id)
+                         .where(Ticket.deleted_at.is_(None), or_(*allowed)).order_by(ActionProposal.created_at.desc(), ActionProposal.id)
                          .limit(100))
     return {"items": [approvals.view(item) for item in actions]}
 

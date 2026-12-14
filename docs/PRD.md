@@ -15,13 +15,13 @@ Sources: [Capstone assignment](../AI-Powered_Ride-Hailing_Trust_Safety_and_Suppo
 
 ## 2. Users, roles and permissions
 
-### 2.1 Login roles and Rider persona
+### 2.1 Login roles
 
 - **Support Agents** investigate complaints and propose refunds.
 - **Admins** use grants for Safety, Compliance and approvals.
 - **Drivers** view their own permitted trips and earnings.
 
-- **Riders** submit through a simulated form operated by the demo user. The prototype returns an acknowledgement and simulates an outcome without a Rider login.
+- **Riders** sign in to submit a simulated report and receive a ticket receipt. The signed-in account supplies the Rider reference, and the backend checks that any linked trip belongs to that Rider.
 
 ### 2.2 Admin responsibilities
 
@@ -72,7 +72,7 @@ Four software agents share protected ticket context in one backend under A-22. T
 
 ## 3. Primary user journeys
 
-1. **Simulated rider report.** A demo operator submits a form or fixture with rider reference, available trip reference, category, description, timestamp and applicable safety indicators. Intake validates the report, assigns a ticket reference and simulates acknowledgement. Ordinary complaints enter the support workbench. Safety indicators take precedence over a conflicting category and route the report to the restricted queue. Simulate an outcome notification after handling.
+1. **Simulated rider report.** A signed-in Rider supplies a category, description, optional trip reference and applicable safety details. The form records the submission time, and the server supplies the Rider reference. Intake validates the report, assigns a ticket reference and simulates acknowledgement. Ordinary complaints enter the support workbench. Safety indicators take precedence over a conflicting category and route the report to the restricted queue. Simulate an outcome notification after handling.
 2. **Fare and route dispute.** A human Support Agent opens a complaint. When a GPS inconsistency is flagged, the software agents follow the investigation in section 5.1 before recommending an outcome. The copilot retrieves permitted trip, GPS, fare and payment evidence, compares routes and cites applicable policy. It recommends a refund, no refund or manual review. A separate authorised Admin reviews a submitted refund request. The simulator executes an approved refund, verifies the result and records the outcome.
 3. **Safety triage.** The backend checks for immediate danger, classifies severity and routes to the restricted human queue. The Safety Agent then helps an authorised reviewer interpret supporting evidence, missing information, policy references and deadlines. An Admin with safety-team access records the investigation and any proposed intervention. Urgent routing continues during LLM, MCP and retrieval failures, including simultaneous outages.
 4. **Deactivate D-55120.** An authorised Admin proposes temporarily suspending the sample driver from accepting new trips pending investigation. Record the reason, evidence, impact and policy clause. A different Admin with trust and safety lead authority approves or rejects. After approval, the simulator applies suspension, verifies that new assignments are blocked and records the outcome and simulated notification. Preserve the driver record and trip history.
@@ -83,7 +83,7 @@ Four software agents share protected ticket context in one backend under A-22. T
 
 | Capability | Four-day prototype | Production target |
 | --- | --- | --- |
-| Rider reporting | Simulated intake | Existing rider app integration |
+| Rider reporting | Authenticated simulated intake | Existing rider app integration |
 | Authentication | Three roles and individual grants | Full permission lifecycle |
 | Ingestion | Four core sources and supporting events | Continuous ingestion at scale |
 | Incidents | At least three labelled incidents | Correlation across 100+ alert types |
@@ -258,7 +258,7 @@ Simulate temporary suspension pending investigation. Verify that the sample driv
 | --- | --- | --- | --- |
 | BR-10 | Must | Store UTC timestamps, display ticket-local time, preserve currency and source provenance, and avoid inferred conversions. | PDF p. 4, proposed presentation |
 | BR-11 | Must | Treat a licence as expired after its stated expiry date in the issuing jurisdiction. Refer missing fields, uncertain extraction and unexplained discrepancies for review. A matching date alone cannot establish authenticity. | PDF p. 1, proposed interpretation |
-| BR-12 | Must | Simulate rider intake without a Rider account. Form and fixture paths use identical routing rules. | Discovery §2 |
+| BR-12 | Must | Require sign-in for demo intake. Rider identity comes from the session. Support-operated fixtures and Rider reports use the same routing rules. | Discovery §2 |
 | BR-13 | Must | Require an explicit grant for each restricted Admin duty. Deny access without that grant. | A-08, A-14 |
 | BR-14 | Must | Safety indicators override an incorrectly selected ordinary complaint category. | Discovery §2 |
 | BR-15 | Must | Require independent human approval for sensitive actions even when AI or fraud findings support intervention. | PDF pp. 1–3 |
@@ -476,7 +476,7 @@ All external questions remain open. Use the prototype defaults in §15 while awa
 
 ## 15. Gate 1 review decisions
 
-- **People and actions.** Three login roles, simulated Rider intake, separate Admin grants and independent approvals for refunds and temporary suspensions.
+- **People and actions.** Four login roles, authenticated simulated Rider intake, separate Admin grants and independent approvals for refunds and temporary suspensions.
 - **Agents and safety.** Four specialists, scoped ticket context, read-only MCP, one GPS handoff and direct deterministic escalation independent of models and MCP. Full A2A and other design topics stay open for later increments.
 - **Evidence.** Policies are the fourth core source. Apply mandatory privacy transformations and preserve NYC and synthetic Bengaluru provenance separately.
 

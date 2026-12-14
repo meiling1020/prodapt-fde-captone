@@ -36,6 +36,8 @@ def apply(db, actor, action_id, request, *, reverse=False):
     effect = (db.scalar(select(Refund).where(Refund.action_id == record.id))
               if refund else db.get(SuspensionEffect, record.id))
     ticket = db.get(Ticket, record.ticket_id)
+    if not ticket or ticket.deleted_at:
+        deny(404, "record_unavailable")
 
     if reverse:
         if record.status == "reversed" and effect and effect.reversed_at:

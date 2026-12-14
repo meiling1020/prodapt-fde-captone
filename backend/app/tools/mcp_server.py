@@ -24,6 +24,7 @@ from ..security.access import digest, permissions, session_account
 from ..security.scopes import TASKS, ToolRead, ToolScope, permits_read
 
 TOOLS = {
+    "ticket_summary": "Read the selected Support ticket's title, category, status and assignment.",
     "policy_search": "Find verified fare clauses applicable to the assigned case.",
     "trip_summary": "Read coarse pickup and drop-off zones and trip duration.",
     "gps_consistency": "Check for implausible speed between consecutive GPS samples.",
@@ -57,8 +58,17 @@ def binding(db, account, agent, task, ticket_id):
                          document_ids=tuple(ref for ref, _, _ in records))
 
     case = db.get(Ticket, ticket_id)
+    if not case or case.deleted_at:
+        raise PermissionError
+    if task == "ticket_overview":
+        # Admin oversight can see ordinary metadata. It never grants trip, payment or narrative access.
+        if case.access_label != "support" or (account.role != Role.ADMIN and case.assigned_to != account.id):
+            raise PermissionError
+        version = digest(json.dumps([case.category, case.status, case.assigned_to]))
+        return ToolScope(ticket_id=ticket_id, task=task, assigned_to=account.id, workspace="support",
+                         evidence_version=version)
     if task == "safety_review":
-        if (account.role != Role.ADMIN or not case or case.access_label != "safety"
+        if (account.role != Role.ADMIN or case.access_label != "safety"
                 or case.assigned_to != account.id):
             raise PermissionError
         queued, original = db.get(SafetyQueueItem, ticket_id), db.get(ReportOriginal, ticket_id)
@@ -66,7 +76,7 @@ def binding(db, account, agent, task, ticket_id):
             raise PermissionError
         return ToolScope(ticket_id=ticket_id, task=task, assigned_to=account.id, workspace="safety",
                          evidence_version=safety.evidence_version(queued, original))
-    if (task not in ("fare_dispute", "gps_investigation") or not case
+    if (task not in ("fare_dispute", "gps_investigation")
             or case.assigned_to != account.id or case.access_label != "support"
             or case.category != "fare_dispute"):
         raise PermissionError
@@ -101,6 +111,10 @@ def binding(db, account, agent, task, ticket_id):
 
 def project(db, scope, name, routes):
     """Select approved fields only. Missing evidence never falls back to another case."""
+    if name == "ticket_summary":
+        case = db.get(Ticket, scope.ticket_id)
+        return {"title": case.title, "category": case.category, "status": case.status,
+                "assignment": case.assigned_to or "Unassigned"}
     # Reuse only measured aggregates after the latest access and version checks.
     key = (scope.assigned_to, scope.ticket_id, scope.trip_id, scope.evidence_version)
     route = routes.get(key)

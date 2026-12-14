@@ -23,16 +23,18 @@ If the certificate expired, stop both servers, move `local.crt` and `local.key` 
 
 ## Try the protected ticket
 
-Run `npm run seed` from `frontend/` with the API stopped. Set two distinct **8–256 character** passwords. One command sets up the fare ticket, licence reviews and the suspension review.
+Run `npm run seed` from `frontend/` with the API stopped. Set a distinct **8–256 character** password for each new account. One command sets up the fare ticket, licence reviews and the suspension review.
 
 | Account | Demo access | Password variable for unattended setup |
 | --- | --- | --- |
 | OP-01 | Support, including the assigned TKT-101 fare dispute | `COPILOT_SUPPORT_PASSWORD` |
 | ADM-01 | All Admin grants, including Safety, Compliance and approvals | `COPILOT_ADMIN_PASSWORD` |
+| R-101 | Rider report submission | `COPILOT_RIDER_PASSWORD` |
+| D-100 | Driver sign-in. Trips and earnings are planned under [RHC-025](TASKS.md#m5--console-and-agent-integration). | `COPILOT_DRIVER_PASSWORD` |
 
-Rerunning the seed preserves existing credentials and synthetic evidence. It retires the older extra demo accounts and keeps their historical records. Ticket assignment and independent approval checks still apply. For normal restarts, skip seeding.
+Rerunning the seed preserves active accounts' passwords and synthetic evidence. It retires the older extra demo accounts and keeps their historical records. Ticket assignment and independent approval checks still apply. Run the seed once to add missing demo accounts. If an older seed retired D-100, the new seed restores it with the supplied password.
 
-For unattended setup, set both password variables in your private capstone `.env`. If needed, copy [`.env.example`](../.env.example) first. Exported variables take precedence. Blank values allow the interactive prompt. The seed uses these passwords only for missing accounts.
+For unattended setup, set the password variables in your private capstone `.env`. If needed, copy [`.env.example`](../.env.example) first. Exported variables take precedence. Blank values allow the interactive prompt for accounts that need setup.
 
 SQLite defaults to `.runtime/copilot.sqlite3`. To use a separate database, set the same absolute `COPILOT_DB_PATH` for the seed and the API. See [API sign-in and session checks](DEVELOPER_REFERENCE.md#api-authentication).
 
@@ -40,7 +42,7 @@ SQLite defaults to `.runtime/copilot.sqlite3`. To use a separate database, set t
 
 ## Submit a Rider report
 
-While signed out, open **Rider report**. Choose **Fare dispute** for TKT-101 or **Safety concern** for TKT-202, then select **Submit report**. The Rider sees a receipt and ticket reference. OP-01 can also use **Custom** to submit synthetic reports. See the [report API and retry rules](DEVELOPER_REFERENCE.md#simulate-a-rider-report).
+Sign in as **R-101**, open **Rider report**, enter the issue details and submit. The receipt shows the ID saved in SQLite as `tickets.id`, for example `TKT-001`. Existing tickets keep their original IDs. Use the ID in the Support Workbench for an ordinary report. For a safety report, sign in as an authorised Safety Admin, open **Workbench**, and paste the ID into the Ticket ID column filter. Filters combine across columns. Set Severity to **All** or **Review** to include reports awaiting classification. See the [report API and retry rules](DEVELOPER_REFERENCE.md#simulate-a-rider-report).
 
 <a name="analyse-the-sample-fare-dispute"></a>
 
@@ -48,16 +50,16 @@ While signed out, open **Rider report**. Choose **Fare dispute** for TKT-101 or 
 
 If an older demo is missing tickets, stop the API and rerun the seed to load the [sample rows](../data/samples/workbench.json).
 
-1. Open **Workbench → Support tickets** and select **TKT-101** under **Ticket ID**. Check the ₹100 recommendation, T-101, policy citations and coarse trip map. Expect **Rules only** without a model. [Fare walkthrough](DEVELOPER_REFERENCE.md#analyse-the-sample-fare-dispute)
-2. Ask a fare question in Copilot chat, then ask for the rider's home address and check that it is refused.
+1. Open **Workbench** and select **TKT-101** under **Ticket ID**. Check the ₹100 recommendation, T-101, policy citations and coarse trip map. Expect **Rules only** without a model. [Fare walkthrough](DEVELOPER_REFERENCE.md#analyse-the-sample-fare-dispute)
+2. Open the bottom-right Support Agent chat. Ask a fare question, then ask for the rider's home address and check that it is refused.
 3. Try **TKT-102** for a payment requiring manual review or **TKT-104** for a fare dispute without a trip reference.
 4. After [importing v4 development data](DATA_GUIDE.md#import-v4-development-data), open **Incidents** and select **Bengaluru**. To check affected riders, [configure the payment token key](DEVELOPER_REFERENCE.md#check-affected-riders).
 
 ## Try the Admin Safety view
 
-- Submit the **Safety concern** sample. Sign in as **ADM-01** and select **TKT-202** under **Workbench → Safety queue → S1**.
+- Submit the **Safety concern** sample through the Support API. Sign in as **ADM-01**, open **Workbench**, and select **TKT-202** in the Admin ticket list. Scroll the table horizontally to reach the remaining columns while keeping the detail pane open.
 - Check receipt, deadline and the next-15-minutes checklist. Use **Claim report** when a report has no eligible owner. Use **Acknowledge** to record the human response separately from receipt.
-- **Verify Safety Agent guidance** is read-only. On TKT-202, an assigned Admin with phone unmask permission can select **Verify contact** and reveal the synthetic phone briefly. [Safety walkthrough](DEVELOPER_REFERENCE.md#try-immediate-safety-escalation)
+- Open the bottom-right Safety Agent chat on an assigned ticket to ask about urgency, next steps or acknowledgement. On TKT-202, an assigned Admin with phone unmask permission can also select **Verify contact** and reveal the synthetic phone briefly. [Safety walkthrough](DEVELOPER_REFERENCE.md#try-immediate-safety-escalation)
 
 ## Review licences and approvals
 

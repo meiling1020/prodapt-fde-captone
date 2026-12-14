@@ -16,6 +16,7 @@ class Role(StrEnum):
     SUPPORT = "Support Agent"
     ADMIN = "Admin"
     DRIVER = "Driver"
+    RIDER = "Rider"
 
 
 class Account(Base):
@@ -51,6 +52,7 @@ class Ticket(Base):
         CheckConstraint("status IN ('open', 'in_review', 'resolved')"), server_default="open"
     )
     created_at: Mapped[str | None]
+    deleted_at: Mapped[str | None]
 
     @property
     def title(self) -> str:
@@ -58,6 +60,15 @@ class Ticket(Base):
         return {"fare_dispute": "Fare dispute", "route": "Route complaint",
                 "lost_item": "Lost item", "payment": "Payment issue",
                 "safety": "Safety report"}.get(self.category, "Support ticket")
+
+
+class IntakeTicketNumber(Base):
+    """Allocate readable ticket numbers and remember keyed intake retries."""
+    __tablename__ = "intake_ticket_numbers"
+    __table_args__ = {"sqlite_autoincrement": True}
+
+    number: Mapped[int] = mapped_column(primary_key=True)
+    retry_token: Mapped[str | None] = mapped_column(unique=True)
 
 
 class RiderAlias(Base):

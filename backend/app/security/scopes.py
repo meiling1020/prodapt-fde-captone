@@ -10,6 +10,7 @@ from .access import permissions
 # Each entry requires BOTH the operator's grant and the specialist's task.
 # Compliance is a separate workspace, never a new label on a support case.
 TASKS = {
+    "ticket_overview": ("support", "support", frozenset({"ticket_summary"})),
     "fare_dispute": ("support", "support", frozenset({
         "trip_summary", "route_summary", "fare_breakdown", "payment_status", "policy_search",
     })),
@@ -25,7 +26,7 @@ TASKS = {
 }
 
 
-CaseTask = Literal["fare_dispute", "gps_investigation", "safety_review"]
+CaseTask = Literal["fare_dispute", "gps_investigation", "safety_review", "ticket_overview"]
 
 
 class ToolScope(Contract):
@@ -84,6 +85,6 @@ def permits_read(account: Account, agent: str, scope: ToolScope, request: ToolRe
         return scope.workspace == "safety" and request.trip_id is None
     if scope.workspace != "support":
         return False
-    if request.tool == "policy_search":
+    if request.tool in ("policy_search", "ticket_summary"):
         return request.trip_id is None
     return scope.trip_id is not None and request.trip_id == scope.trip_id

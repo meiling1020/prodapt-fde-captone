@@ -6,7 +6,7 @@ import socket
 from datetime import datetime, timedelta, timezone
 from secrets import token_hex
 from time import monotonic
-from uuid import uuid4
+from uuid import NAMESPACE_URL, uuid4, uuid5
 
 import pytest
 from sqlalchemy import select
@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.models import Account, AuditEvent, Ticket, ReportOriginal, RiderAlias, SafetyQueueItem
 from app.routers import reports
-from app.services.intake import SAMPLES
+from app.services.intake import SAMPLES, RiderReport, record_report
 
 pytestmark = pytest.mark.anyio
 FIXTURE = {"fixture": "TKT-202"}
@@ -27,27 +27,86 @@ def form(**changes):
     return {**SAMPLES["TKT-101"].model_dump(mode="json"), "rider_id": "R-test", **changes}
 
 
-async def test_custom_form_requires_an_operator(access, sign_in, request_headers):
+async def test_form_and_fixtures_require_sign_in(access, sign_in, request_headers):
     client, _, _ = access
     assert (await client.post("/reports", headers=request_headers, json=form())).status_code == 401
+    assert (await client.post("/reports", headers=request_headers, json=FIXTURE)).status_code == 401
     await sign_in("D-100")
     assert (await client.post("/reports", headers=request_headers, json=form())).status_code == 403
 
 
-async def test_sample_replay_and_legacy_case(access, request_headers):
+async def test_signed_in_rider_creates_scoped_tickets(access, sign_in, request_headers):
+    client, engine, _ = access
+    await sign_in("R-101")
+    assert (await client.get("/auth/me")).json()["permissions"] == ["report_issue"]
+    headers = {**request_headers, "Idempotency-Key": str(uuid4())}
+    # Even an exact match to the old fare fixture from a Rider creates a fresh ticket.
+    body = form(rider_id="R-101")
+    assert (await client.post("/reports", json={**body, "rider_id": "R-other"}, headers=headers)).status_code == 403
+    assert (await client.post("/reports", json=FIXTURE, headers=headers)).status_code == 403
+    del body["rider_id"]
+    first = await client.post("/reports", json=body, headers=headers)
+    assert first.status_code == 200
+    assert (await client.post("/reports", json=body, headers=headers)).json() == first.json()
+    ticket_id = first.json()["ticket_id"]
+    assert ticket_id == "TKT-001"
+    assert (await client.get(f"/tickets/{ticket_id}/report")).status_code == 403
+    urgent = await client.post("/reports", headers=request_headers, json={**body, "trip_id": "T-unverified",
+        "safety_indicators": {"immediate_danger": True}})
+    assert urgent.status_code == 200 and "could not link" in urgent.json()["message"]
+    safety_id = urgent.json()["ticket_id"]
+    assert safety_id == "TKT-002"
+    with Session(engine) as db:
+        assert db.get(ReportOriginal, ticket_id).rider_alias == db.get(RiderAlias, "R-101").alias
+        assert db.get(Ticket, ticket_id).assigned_to == "OP-01"
+        assert db.get(ReportOriginal, safety_id).trip_id is None
+        assert db.get(SafetyQueueItem, safety_id).severity == "S1"
+    await sign_in("OP-02")
+    assert (await client.get(f"/tickets/{ticket_id}/report")).status_code == 404
+    await sign_in()
+    assert (await client.get(f"/tickets/{ticket_id}/report")).json() == {
+        "description": body["description"], "trip_id": "T-101",
+    }
+    assert any(row["ticket_id"] == ticket_id for row in (await client.get("/tickets")).json()["items"])
+    assert (await client.get(f"/tickets/{safety_id}/report")).status_code == 404
+
+
+async def test_numbering_skips_existing_ids_and_preserves_legacy_retry(access, sign_in, request_headers):
+    client, engine, _ = access
+    key = str(uuid4())
+    old_id = f"TKT-{uuid5(NAMESPACE_URL, f'R-101/{key}').hex}"
+    old_report = form(rider_id="R-101", description="An earlier report")
+    with Session(engine) as db, db.begin():
+        record_report(db, RiderReport.model_validate(old_report), source_ticket_id=old_id)
+        db.add(Ticket(id="TKT-001", access_label="support", assigned_to="OP-01", category="lost_item"))
+    await sign_in("R-101")
+    del old_report["rider_id"]
+    retry = await client.post("/reports", json=old_report, headers={**request_headers, "Idempotency-Key": key})
+    assert retry.status_code == 200 and retry.json()["ticket_id"] == old_id
+    new = await client.post("/reports", json={**old_report, "description": "A new report"}, headers=request_headers)
+    assert new.status_code == 200 and new.json()["ticket_id"] == "TKT-002"
+    with Session(engine) as db:
+        assert db.get(ReportOriginal, old_id).description == "An earlier report"
+        assert db.get(Ticket, "TKT-001").category == "lost_item"
+        assert db.get(ReportOriginal, "TKT-002").description == "A new report"
+
+
+async def test_sample_replay_and_legacy_case(access, sign_in, request_headers):
     client, engine, _ = access
     # Reproduce a database seeded before intake details were introduced.
     with Session(engine) as db:
         db.delete(db.get(ReportOriginal, "TKT-101"))
         db.delete(db.scalar(select(AuditEvent)))
         db.commit()
+    await sign_in()
     for body in ({"fixture": "TKT-101"}, form(rider_id="R-101")):
         response = await client.post("/reports", json=body, headers=request_headers)
         assert response.status_code == 200
         assert response.json() == {"ticket_id": "TKT-101", "message": "We received your fare complaint."}
         assert "set-cookie" not in response.headers
         assert response.headers["cache-control"] == "no-store"
-    assert (await client.get("/tickets/TKT-101")).status_code == 401
+    await sign_in("R-101")
+    assert (await client.get("/tickets/TKT-101")).status_code == 403
     with Session(engine) as db:
         assert db.get(ReportOriginal, "TKT-101").trip_id == "T-101"
         assert db.scalars(select(AuditEvent.event)).all() == ["report_received"]
@@ -126,6 +185,7 @@ async def test_guarded_and_bounded_input(access, request_headers):
 @pytest.mark.parametrize("state", ["absent", "inactive", "revoked"])
 async def test_pending_safety_assignment(access, state, caplog, sign_in, request_headers):
     client, engine, _ = access
+    await sign_in()
     with Session(engine) as db:
         admin = db.get(Account, "ADM-01")
         if state == "absent":
@@ -183,6 +243,7 @@ async def test_no_partial_case_on_storage_failure(access, sign_in, request_heade
 
 async def test_s1_offline_once_with_durable_deadline(access, monkeypatch, caplog, sign_in, request_headers):
     client, engine, _ = access
+    await sign_in()
 
     def offline(*args):
         pytest.fail("Unexpected network connection during local escalation")
@@ -233,7 +294,9 @@ async def test_s1_offline_once_with_durable_deadline(access, monkeypatch, caplog
 
 async def test_queue_access_and_revocation(access, sign_in, request_headers):
     client, engine, _ = access
+    await sign_in()
     assert (await client.post("/reports", headers=request_headers, json=FIXTURE)).status_code == 200
+    client.cookies.clear()
     assert (await client.get("/safety")).status_code == 401
     assert (await client.get("http://test/safety")).status_code == 403
     for key in ("OP-01", "OP-02", "D-100"):
@@ -292,8 +355,9 @@ async def test_concurrent_custom_retries_and_conflict(access, sign_in, request_h
         assert db.scalars(select(AuditEvent).where(AuditEvent.event == "s1_queued")).one()
 
 
-async def test_failed_queue_write_rolls_back_and_retry_succeeds(access, caplog, request_headers):
+async def test_failed_queue_write_rolls_back_and_retry_succeeds(access, caplog, sign_in, request_headers):
     client, engine, _ = access
+    await sign_in()
     with engine.begin() as connection:
         connection.exec_driver_sql("""
             CREATE TRIGGER reject_queue BEFORE INSERT ON safety_queue
@@ -314,8 +378,9 @@ async def test_failed_queue_write_rolls_back_and_retry_succeeds(access, caplog, 
         assert db.scalars(select(SafetyQueueItem)).one().severity == "S1"
 
 
-async def test_delayed_commit_alert_keeps_urgent_case(access, monkeypatch, caplog, request_headers):
+async def test_delayed_commit_alert_keeps_urgent_case(access, monkeypatch, caplog, sign_in, request_headers):
     client, engine, _ = access
+    await sign_in()
     # Simulate a slow commit without sleeping or changing the wall clock.
     delays = iter([0, 61])
     monkeypatch.setattr(reports, "monotonic", lambda: monotonic() + next(delays))

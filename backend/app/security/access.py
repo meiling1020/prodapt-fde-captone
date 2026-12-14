@@ -34,6 +34,8 @@ def permissions(account: Account) -> set[str]:
         return {"support"}
     if account.role == Role.DRIVER:
         return {"own_trips", "own_earnings"}
+    if account.role == Role.RIDER:
+        return {"report_issue"}
     if account.role != Role.ADMIN:
         return set()
     # An Admin starts with no powers. Only recognised grants count.
@@ -88,7 +90,8 @@ def assigned_case(db: Session, account: Account, ticket_id: str) -> Ticket:
     if "support" not in permissions(account):
         raise HTTPException(403, "Access denied")
     case = db.scalar(select(Ticket).where(
-        Ticket.id == ticket_id, Ticket.access_label == "support", Ticket.assigned_to == account.id
+        Ticket.id == ticket_id, Ticket.access_label == "support", Ticket.assigned_to == account.id,
+        Ticket.deleted_at.is_(None),
     ))
     # Use the same 404 for missing and hidden cases so their existence stays private.
     if case is None:

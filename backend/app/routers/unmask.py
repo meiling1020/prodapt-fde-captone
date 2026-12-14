@@ -36,7 +36,7 @@ def authorised(db, token, ref, field, include_image):
         raise HTTPException(403, "Reveal unavailable")
     if field == "phone":
         ticket = db.get(Ticket, ref)
-        if not ticket or ticket.access_label != "safety" or ticket.assigned_to != actor.id:
+        if not ticket or ticket.deleted_at or ticket.access_label != "safety" or ticket.assigned_to != actor.id:
             raise HTTPException(404, "Reveal unavailable")
         if not db.get(ReportOriginal, ref):
             raise HTTPException(404, "Reveal unavailable")

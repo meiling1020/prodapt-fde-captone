@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="1546" viewBox="0 0 1440 1546" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="1728" viewBox="0 0 1440 1728" role="img" aria-labelledby="title desc">
 <title id="title">RideDesk roles, software agents and MCP tools</title>
-<desc id="desc">Proposed access by login role. Support delegates GPS checks to Fraud. Safety and Driver Compliance assist authorised Admins. MCP tools only read evidence. Drivers view their own trips and earnings. Support Agents investigate fare and payment issues and propose refunds. Admin permissions separately govern safety, compliance, approvals and audit. A different person approves each proposed refund or suspension.</desc>
-<rect width="1440" height="1546" fill="#f5f8fc"/>
+<desc id="desc">RideDesk roles and actions. Signed-in Riders submit issues and receive a ticket reference. The backend routes safety concerns directly to restricted review during intake. The planned Driver view covers the driver's own trips and earnings. Support delegates GPS checks to Fraud. Safety and Driver Compliance assist authorised Admins. MCP tools only read evidence. Admin permissions separately govern safety, compliance, approvals and audit. A different person approves each proposed refund or suspension.</desc>
+<rect width="1440" height="1728" fill="#f5f8fc"/>
 <g font-family="Arial, sans-serif">
 <text x="30" y="55" font-size="40" fill="#132b45" font-weight="700">Who does what in RideDesk?</text>
 <text x="1165" y="51" font-size="21" fill="#466380" font-weight="700">PROPOSED DESIGN</text>
@@ -11,6 +11,23 @@
 <text x="281" y="155" font-size="19" fill="white" font-weight="700">USER ACTION</text>
 <text x="682" y="155" font-size="19" fill="white" font-weight="700">SOFTWARE AGENT</text>
 <text x="964" y="155" font-size="19" fill="white" font-weight="700">MCP TOOLS  /  READ ONLY</text>
+<rect x="244" y="186" width="1166" height="168" fill="white"/>
+<path d="M264 270H1410 M264 354H1410" stroke="#d7e2ed" stroke-width="1.5" fill="none"/>
+<rect x="30" y="186" width="222" height="168" rx="12" fill="#00654e"/>
+<g transform="translate(50 203) scale(1.5)" stroke="white" stroke-width="1.6" fill="none" stroke-linecap="round">
+  <circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/>
+</g>
+<text x="50" y="271" font-size="25" fill="white" font-weight="700">Rider</text>
+<text x="50" y="305" font-size="20" fill="white">Signed-in reporting</text>
+<text x="281" y="223" font-size="23" fill="#132b45" font-weight="700">Report a trip issue</text>
+<text x="281" y="251" font-size="20" fill="#34485f">Get a ticket receipt for Support.</text>
+<text x="682" y="235" font-size="21" fill="#55687c">None at submission</text>
+<text x="964" y="235" font-size="21" fill="#34485f">None</text>
+<text x="281" y="307" font-size="23" fill="#132b45" font-weight="700">Report a safety concern</text>
+<text x="281" y="335" font-size="20" fill="#34485f">Backend routes to restricted review.</text>
+<text x="682" y="319" font-size="21" fill="#55687c">None at submission</text>
+<text x="964" y="319" font-size="21" fill="#34485f">None</text>
+<g transform="translate(0 182)">
 <rect x="244" y="186" width="1166" height="84" rx="0" fill="white"/>
 <text x="281" y="223" font-size="23" fill="#132b45" font-weight="700">Find my trips</text>
 <text x="281" y="251" font-size="20" fill="#34485f" font-weight="400">T-401 shows zones Z-12 to Z-18.</text>
@@ -27,6 +44,7 @@
 <g transform="translate(50 203) scale(1.5)"><path d="M3 12l2-6q.4-1 2-1h10q1.6 0 2 1l2 6v7h-3v-2H6v2H3z M3 11h18 M6 14h2 M16 14h2" stroke="white" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
 </g><text x="50" y="271" font-size="25" fill="white" font-weight="700">Driver</text>
 <text x="50" y="305" font-size="20" fill="white" font-weight="400">Own records only</text>
+<text x="50" y="332" font-size="17" fill="white">Planned · RHC-025</text>
 <rect x="244" y="368" width="1166" height="106" rx="0" fill="white"/>
 <text x="281" y="416" font-size="23" fill="#132b45" font-weight="700">Investigate a fare dispute</text>
 <text x="281" y="444" font-size="20" fill="#34485f" font-weight="400">Compare the quote with the charge.</text>
@@ -126,4 +144,4 @@
 <text x="735" y="1422" font-size="18" fill="#8be5ce" font-weight="700">INDEPENDENT APPROVAL</text>
 <text x="735" y="1458" font-size="22" fill="white" font-weight="400">A different authorised person must approve a refund or</text>
 <text x="735" y="1489" font-size="22" fill="white" font-weight="400">suspension before the simulator applies and verifies it.</text>
-</g></svg>
+</g></g></svg>

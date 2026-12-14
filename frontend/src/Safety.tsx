@@ -1,14 +1,21 @@
 import { ProposalButton, Reveal } from "./Review"
+import { TicketCategoryTabs, TicketTableHead, TicketTimestamp } from "./TicketTable"
+import { TicketChat } from "./TicketChat"
 import { useEffect, useState } from "react"
 import { api, RequestError } from "./api"
 
 type Severity = "S1" | "S2" | "S3" | "S4"
-type QueueItem = {
+type TicketListItem = {
   ticket_id: string
   title: string
+  category: string
   status: string
   severity: Severity | null
-  queue_received_at: string
+  queue_received_at: string | null
+  assignment: string
+}
+type QueueItem = TicketListItem & {
+  kind: "safety"
   queue_deadline: string | null
   review_target: string | null
   follow_up_ticket_id: string | null
@@ -20,70 +27,67 @@ type QueueItem = {
   policy: string
   next_15_minutes: string[]
 }
+type AdminTicket = QueueItem | (TicketListItem & { kind: "support"; assigned_to_me: boolean })
 
-const utc = new Intl.DateTimeFormat("en-GB", {
-  timeZone: "UTC", timeZoneName: "short",
-  day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit",
-})
-const severities = ["S1", "S2", "S3", "S4", "Review"] as const
-type Filter = "All" | typeof severities[number]
+const emptyFilters = { id: "", title: "", severity: "", status: "", receipt: "", assignment: "" }
+const severityLabel = (ticket: AdminTicket) => ticket.severity ?? (ticket.kind === "safety" ? "Review" : "None")
+const readable = (value: string) => value.charAt(0).toUpperCase() + value.slice(1).replaceAll("_", " ")
 
-function received(value: string | null, fallback: string) {
-  return value ? <time dateTime={value}>{utc.format(new Date(value))}</time> : fallback
+function ColumnSelect({ label, value, options, onChange }: {
+  label: string; value: string; options: string[]; onChange: (value: string) => void
+}) {
+  return <select aria-label={label} value={value} onChange={event => onChange(event.currentTarget.value)}>
+    <option value="">All</option>
+    {options.map(option => <option key={option} value={option}>{readable(option)}</option>)}
+  </select>
 }
 
-function SafetyGuidance({ caseId }: { caseId: string }) {
-  const [state, setState] = useState<"idle" | "loading" | "available" | "unavailable">("idle")
-  async function check() {
-    setState("loading")
-    try {
-      await api("/safety/" + encodeURIComponent(caseId) + "/guidance")
-      setState("available")
-    } catch {
-      setState("unavailable")
-    }
-  }
-  return <>
-    <button className="outline" onClick={check} disabled={state === "loading"}>
-      {state === "loading" ? "Checking guidance…" : "Verify Safety Agent guidance"}
-    </button>
-    {state === "available" && <p role="status">Safety Agent guidance checked for this case.</p>}
-    {state === "unavailable" && <p role="status">Safety Agent guidance unavailable. Use the local checklist.</p>}
-  </>
-}
-
-export function Safety({ canRevealPhone }: { canRevealPhone: boolean }) {
-  const [items, setItems] = useState<QueueItem[]>()
-  const [selected, setSelected] = useState<string>()
-  const [filter, setFilter] = useState<Filter>("All")
+export function AdminTickets({ canRevealPhone }: { canRevealPhone: boolean }) {
+  const [items, setItems] = useState<AdminTicket[]>()
+  // Undefined selects the first visible result. Null keeps the detail pane closed.
+  const [selected, setSelected] = useState<string | null>()
+  const [category, setCategory] = useState("")
+  const [filters, setFilters] = useState(emptyFilters)
   const [error, setError] = useState("")
   const [reviewError, setReviewError] = useState("")
   const [writing, setWriting] = useState(false)
 
   useEffect(() => {
     let active = true
-    // The server scopes this read to assigned cases and cases awaiting assignment.
-    api<{ items: QueueItem[] }>("/safety")
+    // The server combines the permitted Support metadata and restricted Safety queue.
+    api<{ items: AdminTicket[] }>("/tickets/admin-workbench")
       .then(data => { if (active) setItems(data.items) })
       .catch(err => {
         if (active) setError(err instanceof RequestError && err.status === 403
-          ? "Safety queue access is unavailable." : "Unable to load the safety queue. Try refreshing.")
+          ? "Workbench access is unavailable." : "Unable to load tickets. Try refreshing.")
       })
     return () => { active = false }
   }, [])
 
   if (error) return <p role="alert">{error}</p>
-  if (!items) return <p role="status">Loading safety queue…</p>
+  if (!items) return <p role="status">Loading tickets…</p>
 
-  const visible = items.filter(item => filter === "All" || (item.severity ?? "Review") === filter)
-  const current = visible.find(item => item.ticket_id === selected) ?? visible[0]
+  const id = filters.id.trim().toLowerCase(), title = filters.title.trim().toLowerCase()
+  const visible = items.filter(item => item.ticket_id.toLowerCase().includes(id)
+    && item.title.toLowerCase().includes(title)
+    && (!filters.severity || severityLabel(item) === filters.severity)
+    && (!category || item.category === category)
+    && (!filters.status || item.status === filters.status)
+    && (!filters.receipt || item.queue_received_at?.startsWith(filters.receipt))
+    && (!filters.assignment || item.assignment === filters.assignment))
+  const current = selected === null ? undefined : visible.find(item => item.ticket_id === selected) ?? visible[0]
+  const options = (values: string[]) => [...new Set(values)].sort()
+
+  function changeFilter(key: keyof typeof filters, value: string) {
+    setFilters(previous => ({ ...previous, [key]: value }))
+  }
 
   async function update(step: "claim" | "acknowledge", ticketId: string) {
     setWriting(true)
     setReviewError("")
     try {
       await api("/safety/" + encodeURIComponent(ticketId) + "/" + step, {})
-      setItems((await api<{ items: QueueItem[] }>("/safety")).items)
+      setItems((await api<{ items: AdminTicket[] }>("/tickets/admin-workbench")).items)
     } catch {
       setReviewError("Report update unavailable. Refresh the queue before retrying.")
     } finally {
@@ -91,55 +95,123 @@ export function Safety({ canRevealPhone }: { canRevealPhone: boolean }) {
     }
   }
 
-  return <div className="safety-view">
-    <section className="panel case-list">
-      <h2>Reports for review <span className="count">{visible.length}</span></h2>
-      <div className="filter-row" role="group" aria-label="Filter by severity">
-        {(["All", ...severities] as const).map(option => <button key={option} className="outline"
-          aria-pressed={filter === option} onClick={() => { setFilter(option); setSelected(undefined) }}>{option}</button>)}
-      </div>
-      {visible.length ? <div className="table-scroll">
-        <table aria-label="Safety reports">
-          <thead><tr><th>Safety report</th><th>Severity</th><th>Status</th><th>Queue receipt</th><th>Assignment</th><th>Acknowledgement</th></tr></thead>
+  async function remove(ticketId: string) {
+    if (!window.confirm(`Delete ${ticketId} from the Workbench? Its audit history will be kept.`)) return
+    setWriting(true)
+    setReviewError("")
+    try {
+      await api(`/tickets/${encodeURIComponent(ticketId)}/delete`, {})
+      setItems(previous => previous?.filter(item => item.ticket_id !== ticketId))
+      setSelected(previous => previous === undefined || previous === ticketId ? null : previous)
+    } catch (err) {
+      if (err instanceof RequestError && (err.status === 405 || (err.status === 404 && err.detail === "Not Found"))) {
+        setReviewError("The running API does not have ticket deletion yet. Restart the API, then refresh the Workbench.")
+      } else if (err instanceof RequestError && err.status === 409) {
+        setReviewError(err.detail === "Acknowledge the Safety report before deleting it"
+          ? "Acknowledge the Safety report before deleting it."
+          : "Finish the pending approval or active action before deleting this ticket.")
+      } else if (err instanceof RequestError && (err.status === 403 || err.status === 404)) {
+        setReviewError("This ticket is no longer available for deletion. Refresh the Workbench.")
+      } else {
+        setReviewError("Unable to delete the ticket. Try again when the API is reachable.")
+      }
+    } finally {
+      setWriting(false)
+    }
+  }
+
+  const deleteButton = current && (current.kind === "support" || current.assigned_to_me)
+    ? <button className="outline ticket-delete" onClick={() => remove(current.ticket_id)}
+        disabled={writing || (current.kind === "safety" && !current.human_acknowledged_at)}
+        title={current.kind === "safety" && !current.human_acknowledged_at ? "Acknowledge the report first" : undefined}>
+        Delete ticket
+      </button> : null
+
+  return <div className="workbench-split">
+    <section className="panel case-list admin-ticket-list">
+      <TicketCategoryTabs categories={items.map(item => item.category)} current={category} onSelect={setCategory} />
+      <div className="table-scroll" tabIndex={0} role="region" aria-label="Admin ticket list">
+        <table aria-label="Admin tickets">
+          <TicketTableHead filters={<>
+            <td><input type="search" aria-label="Filter by Ticket ID" placeholder="Ticket ID" value={filters.id}
+              maxLength={52} onChange={event => changeFilter("id", event.currentTarget.value)} /></td>
+            <td><input type="search" aria-label="Filter by ticket title" placeholder="Ticket title" value={filters.title}
+              onChange={event => changeFilter("title", event.currentTarget.value)} /></td>
+            <td><ColumnSelect label="Filter by severity" value={filters.severity} options={options(items.map(severityLabel))}
+              onChange={value => changeFilter("severity", value)} /></td>
+            <td><ColumnSelect label="Filter by status" value={filters.status} options={options(items.map(item => item.status))}
+              onChange={value => changeFilter("status", value)} /></td>
+            <td><input type="date" aria-label="Filter by queue receipt date (UTC)" value={filters.receipt}
+              onChange={event => changeFilter("receipt", event.currentTarget.value)} /></td>
+            <td><ColumnSelect label="Filter by assignment" value={filters.assignment} options={options(items.map(item => item.assignment))}
+              onChange={value => changeFilter("assignment", value)} /></td>
+          </>} />
           <tbody>{visible.map(item => <tr key={item.ticket_id}
-            className={item.ticket_id === current?.ticket_id ? "selected" : ""} onClick={() => setSelected(item.ticket_id)}>
-            <td><button aria-pressed={item.ticket_id === current?.ticket_id}>{item.ticket_id}</button></td>
-            <td><span className={item.severity === "S1" ? "badge critical" : "badge"}>{item.severity ?? "Review"}</span></td>
+            className={item.ticket_id === current?.ticket_id ? "selected" : ""}
+            onClick={() => setSelected(item.ticket_id === current?.ticket_id ? null : item.ticket_id)}>
+            <td><button aria-expanded={item.ticket_id === current?.ticket_id}>{item.ticket_id}</button></td>
+            <td>{item.title}</td>
+            <td>{item.kind === "support" ? "—" : <span className={item.severity === "S1" ? "badge critical" : "badge"}>{severityLabel(item)}</span>}</td>
             <td className="category">{item.status.replaceAll("_", " ")}</td>
-            <td>{received(item.queue_received_at, "Unavailable")}</td>
-            <td>{item.assigned_to_me ? "Me" : "Unassigned"}</td>
-            <td>{item.human_acknowledged_at ? "Received" : "Pending"}</td>
-          </tr>)}</tbody>
+            <td><TicketTimestamp value={item.queue_received_at} /></td>
+            <td>{item.assignment}</td>
+          </tr>)}
+          {!visible.length && <tr><td colSpan={6}><p role="status">No tickets match the current filters.</p></td></tr>}
+          </tbody>
         </table>
-      </div> : <p role="status">No reports for this selection.</p>}
+      </div>
     </section>
-    {current && <section className="panel" key={current.ticket_id}>
-      <h2>{current.ticket_id} · {current.severity === "S1" ? "Immediate danger" : "Safety review"}</h2>
-      <div className="badges">
-        {current.needs_trip_follow_up && <span className="badge">Trip link unavailable</span>}</div>
+    {current?.kind === "support" && <section className="panel workbench-detail ticket-detail" aria-label="Support ticket overview">
+      <header className="ticket-detail-header ticket-detail-heading">
+        <div><p className="eyebrow">{current.ticket_id}</p><h2>{current.title}</h2></div>{deleteButton}
+      </header>
+      <dl className="facts">
+        <dt>Category</dt><dd>{readable(current.category)}</dd>
+        <dt>Status</dt><dd>{readable(current.status)}</dd>
+        <dt>Queue receipt</dt><dd><TicketTimestamp value={current.queue_received_at} /></dd>
+        <dt>Assignment</dt><dd>{current.assignment}</dd>
+      </dl>
+      {reviewError && <p role="alert">{reviewError}</p>}
+    </section>}
+    {current?.kind === "safety" && <section className="panel workbench-detail ticket-detail" aria-label="Safety ticket details" key={current.ticket_id}>
+      <header className="ticket-detail-header">
+        <div className="ticket-detail-heading">
+          <div><p className="eyebrow">{current.ticket_id}</p>
+            <h2>{current.severity === "S1" ? "Immediate danger" : "Safety review"}</h2></div>{deleteButton}
+        </div>
+        <div className="badges">
+          <span className={current.severity === "S1" ? "badge critical" : "badge"}>{current.severity ?? "Awaiting classification"}</span>
+          <span className="badge muted category">{current.status.replaceAll("_", " ")}</span>
+          {current.needs_trip_follow_up && <span className="badge muted">Trip link unavailable</span>}
+        </div>
+      </header>
       {/* Receiving a case and a person acknowledging it are distinct events. */}
       <dl className="facts">
-        <dt>Queue receipt</dt><dd>{received(current.queue_received_at, "Unavailable")}</dd>
-        <dt>Routing deadline</dt><dd>{received(current.queue_deadline, "Unavailable")}</dd>
-        {current.review_target && <><dt>Human review target</dt><dd>{received(current.review_target, "Unavailable")}</dd></>}
+        <dt>Queue receipt</dt><dd><TicketTimestamp value={current.queue_received_at} /></dd>
+        <dt>Routing deadline</dt><dd><TicketTimestamp value={current.queue_deadline} /></dd>
+        {current.review_target && <><dt>Human review target</dt><dd><TicketTimestamp value={current.review_target} /></dd></>}
         {current.follow_up_ticket_id && <><dt>Linked safety case</dt><dd>{current.follow_up_ticket_id}</dd></>}
-        <dt>Human acknowledgement</dt><dd>{received(current.human_acknowledged_at, "Pending")}</dd>
+        <dt>Human acknowledgement</dt><dd><TicketTimestamp value={current.human_acknowledged_at} fallback="Pending" /></dd>
         <dt>Policy</dt><dd>{current.policy}</dd>
       </dl>
       {current.advisory === "flagged" && <p><strong>Advisory flag · human review requested</strong></p>}
       {current.advisory === "unavailable" && <p>Advisory screening unavailable. Follow the local checklist.</p>}
-      <h3>Next 15 minutes</h3>
-      <ol>{current.next_15_minutes.map(action => <li key={action}>{action}</li>)}</ol>
+      <div className="ticket-detail-section">
+        <h3>Next 15 minutes</h3>
+        <ol>{current.next_15_minutes.map(action => <li key={action}>{action}</li>)}</ol>
+      </div>
       {current.claimable && <button className="outline" disabled={writing}
         onClick={() => update("claim", current.ticket_id)}>Claim report</button>}
       {current.assigned_to_me && <>
         {!current.human_acknowledged_at && <button className="outline" disabled={writing}
           onClick={() => update("acknowledge", current.ticket_id)}>Acknowledge</button>}
-        <SafetyGuidance key={current.ticket_id} caseId={current.ticket_id} />
         <ProposalButton ticketId={current.ticket_id} actionType="deactivate_driver" />
         {canRevealPhone && <Reveal reference={current.ticket_id} field="phone" />}
       </>}
       {reviewError && <p role="alert">{reviewError}</p>}
     </section>}
+    {current && (current.kind === "support" || current.assigned_to_me) &&
+      <TicketChat key={`chat-${current.ticket_id}`} ticketId={current.ticket_id} agent={current.kind}
+        overviewOnly={current.kind === "support" && (!current.assigned_to_me || current.category !== "fare_dispute")} />}
   </div>
 }

@@ -1,6 +1,8 @@
 import { ProposalButton } from "./Review"
-import { useEffect, useState, type FormEvent } from "react"
-import { Safety } from "./Safety"
+import { useEffect, useState } from "react"
+import { AdminTickets } from "./Safety"
+import { TicketCategoryTabs, TicketTableHead, TicketTimestamp } from "./TicketTable"
+import { TicketChat } from "./TicketChat"
 import { api, RequestError } from "./api"
 
 const modelLabels = {
@@ -16,7 +18,6 @@ type Result = {
   currency?: string
   fare_comparison?: { estimate: string; settled: string; verified: string; prior_correction: string }
   explanation: string
-  chat_answer?: string
   generation_mode?: keyof typeof modelLabels
   generation_note?: string
   policy_summary?: string
@@ -29,94 +30,122 @@ type Result = {
 }
 const headings = { refund: "Recommended refund", no_refund: "No refund due", needs_review: "Manual review needed" }
 
-type CaseRow = { ticket_id: string; type: string; title: string; status: string; reported_at: string | null; has_trip: boolean }
-type Access = { initialCase: string; support: boolean; safety: boolean; canRevealPhone: boolean }
+type CaseRow = { ticket_id: string; type: string; title: string; status: string; created_at: string | null; has_trip: boolean }
+type Access = { admin: boolean; canRevealPhone: boolean }
 
-export function Workbench({ initialCase, support, safety, canRevealPhone }: Access) {
-  const [restricted, setRestricted] = useState(safety)
+export function Workbench({ admin, canRevealPhone }: Access) {
   const [revision, setRevision] = useState(0)
   return <>
     <div className="page-heading">
       <h1>Workbench</h1>
       <button className="outline" onClick={() => setRevision(value => value + 1)}>
-        {restricted ? "Refresh queue" : "Refresh tickets"}
+        {admin ? "Refresh queue" : "Refresh tickets"}
       </button>
     </div>
-    <div className="queues" role="group" aria-label="Workbench queues">
-      {support && <button aria-pressed={!restricted} onClick={() => setRestricted(false)}>Support tickets</button>}
-      {safety && <button aria-pressed={restricted} onClick={() => setRestricted(true)}>Safety queue</button>}
-    </div>
-    {/* Switching queues unmounts the previous case and clears its private content. */}
-    {restricted ? <Safety key={revision} canRevealPhone={canRevealPhone} /> : <SupportCases key={revision} initialCase={initialCase} />}
+    {admin ? <AdminTickets key={revision} canRevealPhone={canRevealPhone} /> : <SupportCases key={revision} />}
   </>
 }
 
-function SupportCases({ initialCase }: { initialCase: string }) {
+function SupportCases() {
   const [items, setItems] = useState<CaseRow[]>()
   const [failed, setFailed] = useState(false)
-  const [caseRef, setCaseRef] = useState("")
+  // Null means the reviewer closed the pane. An empty ID still allows manual lookup.
+  const [caseRef, setCaseRef] = useState<string | null>("")
+  const [category, setCategory] = useState("")
   useEffect(() => {
     let active = true
     api<{ items: CaseRow[] }>("/tickets")
       .then(({ items }) => {
         if (!active) return
         setItems(items)
-        // Only preselect a case returned for this account.
-        setCaseRef(items.find(item => item.ticket_id === initialCase)?.ticket_id ?? items[0]?.ticket_id ?? "")
+        // The API lists the newest assigned ticket first.
+        setCaseRef(items[0]?.ticket_id ?? "")
       })
       .catch(() => { if (active) setFailed(true) })
     return () => { active = false }
-  }, [initialCase])
+  }, [])
 
   if (failed) return <p role="alert">Tickets unavailable. Refresh tickets to retry.</p>
   if (!items) return <p role="status">Loading tickets…</p>
   const selected = items.find(item => item.ticket_id === caseRef)
-  return <>
+  const visible = category ? items.filter(item => item.type === category) : items
+  return <div className="workbench-split">
     <section className="panel case-list">
-      <h2>Assigned to me <span className="count">{items.length}</span></h2>
-      {items.length ? <div className="table-scroll">
+      <h2>Assigned to me <span className="count">{visible.length}</span></h2>
+      <TicketCategoryTabs categories={items.map(item => item.type)} current={category} onSelect={value => {
+        setCategory(value)
+        if (value && selected?.type !== value) setCaseRef(items.find(item => item.type === value)?.ticket_id ?? null)
+      }} />
+      {visible.length ? <div className="table-scroll">
         <table aria-label="Assigned Support tickets">
-          <thead><tr><th>Ticket ID</th><th>Title</th><th>Status</th><th>Reported · UTC</th><th>Trip reference</th></tr></thead>
-          <tbody>{items.map(item =>
+          <TicketTableHead />
+          <tbody>{visible.map(item =>
             <tr key={item.ticket_id} className={caseRef === item.ticket_id ? "selected" : ""}
-              onClick={() => setCaseRef(item.ticket_id)}>
-              <td><button aria-pressed={caseRef === item.ticket_id}>{item.ticket_id}</button></td>
+              onClick={() => setCaseRef(previous => previous === item.ticket_id ? null : item.ticket_id)}>
+              <td><button aria-expanded={caseRef === item.ticket_id}>{item.ticket_id}</button></td>
               <td>{item.title}</td>
+              <td>—</td>
               <td className="category">{item.status.replaceAll("_", " ")}</td>
-              <td>{item.reported_at ? new Date(item.reported_at).toLocaleString("en-GB", {
-                timeZone: "UTC", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit",
-              }) : "Unavailable"}</td>
-              <td><span className={item.has_trip ? "badge" : "badge muted"}>{item.has_trip ? "Provided" : "Missing"}</span></td>
+              {/* Queue receipt is the server's creation time, independent of the Rider's report time. */}
+              <td><TicketTimestamp value={item.created_at} /></td>
+              <td>Me</td>
             </tr>)}</tbody>
         </table>
       </div> : <p>No Support tickets assigned.</p>}
     </section>
-    <section className="panel case-tools">
-      <label>Ticket ID<input name="case" value={caseRef} maxLength={50}
-        onChange={event => setCaseRef(event.currentTarget.value)} /></label>
-      {selected && selected.type !== "fare_dispute"
-        ? <p>Manual review needed. Copilot chat currently supports fare disputes.</p>
-        : <FareReview key={caseRef} caseRef={caseRef} />}
-    </section>
-  </>
+    {caseRef !== null && <section className="panel workbench-detail ticket-detail" aria-label="Support ticket details">
+      {selected && <>
+        <header className="ticket-detail-header">
+          <p className="eyebrow">{selected.ticket_id}</p><h2>{selected.title}</h2>
+          <div className="badges">
+            <span className="badge category">{selected.status.replaceAll("_", " ")}</span>
+            <span className="badge muted">{selected.has_trip ? "Trip linked" : "Trip unavailable"}</span>
+          </div>
+        </header>
+        <RiderReportDetails key={selected.ticket_id} ticketId={selected.ticket_id} />
+      </>}
+      <div className="case-tools">
+        <label>Ticket ID<input name="case" value={caseRef} maxLength={50}
+          onChange={event => setCaseRef(event.currentTarget.value)} /></label>
+        {selected && selected.type !== "fare_dispute"
+          ? <p>This ticket needs manual review.</p>
+          : <FareReview key={caseRef} caseRef={caseRef} />}
+      </div>
+    </section>}
+    {selected && <TicketChat key={selected.ticket_id} ticketId={selected.ticket_id} agent="support"
+      overviewOnly={selected.type !== "fare_dispute"} />}
+  </div>
 }
 
-// Each case owns its own chat and analysis, including any request still in flight.
+function RiderReportDetails({ ticketId }: { ticketId: string }) {
+  const [report, setReport] = useState<{ description: string; trip_id: string | null }>()
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    let active = true
+    // This endpoint returns the narrative only to the assigned Support reviewer.
+    api<{ description: string; trip_id: string | null }>(`/tickets/${encodeURIComponent(ticketId)}/report`)
+      .then(result => { if (active) setReport(result) })
+      .catch(() => { if (active) setFailed(true) })
+    return () => { active = false }
+  }, [ticketId])
+
+  return <section className="ticket-detail-section" aria-label="Rider report details">
+    <h3>Rider report details</h3>
+    {report ? <>
+      <p className="report-description">{report.description}</p>
+      <p>{report.trip_id ? `Linked trip ${report.trip_id}` : "No trip linked. Follow up with the rider if needed."}</p>
+    </> : <p role={failed ? "alert" : "status"}>{failed ? "Report details unavailable." : "Loading report details…"}</p>}
+  </section>
+}
+
+// Analysis results belong to the current ticket only.
 function FareReview({ caseRef }: { caseRef: string }) {
   const [result, setResult] = useState<Result>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   const valid = /^TKT-[a-zA-Z0-9_-]{1,48}$/.test(caseRef)
 
-  async function ask(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const form = event.currentTarget
-    const question = String(new FormData(form).get("question")).trim()
-    form.reset()
-    await runAnalysis(question)
-  }
-
-  async function runAnalysis(question?: string) {
+  async function runAnalysis() {
     const id = caseRef.trim()
     setBusy(true)
     setError("")
@@ -124,20 +153,14 @@ function FareReview({ caseRef }: { caseRef: string }) {
     try {
       // The server checks assignment and loads its own trip, payment and policy.
       const task = { task: "fare_dispute", version: "v1" }
-      const data = question === undefined
-        ? await api<Result>("/tickets/" + encodeURIComponent(id) + "/analysis", task)
-        : await api<Result>("/chat", { ...task, ticket_id: id, question })
+      const data = await api<Result>("/tickets/" + encodeURIComponent(id) + "/analysis", task)
       if (data.ticket_id !== id) throw new Error()
       setResult(data)
     } catch (err) {
       // A hidden case should look the same as a missing one.
-      if (err instanceof RequestError && err.status === 403 && question !== undefined) {
-        setError("This question is restricted. Try asking why the fare was higher, how much can be refunded, or which fare policy applies.")
-      } else {
-        setError(err instanceof RequestError && [403, 404].includes(err.status)
-          ? "Ticket unavailable. Check the ID and your assignment."
-          : "Analysis unavailable. Please try again.")
-      }
+      setError(err instanceof RequestError && [403, 404].includes(err.status)
+        ? "Ticket unavailable. Check the ID and your assignment."
+        : "Analysis unavailable. Please try again.")
     } finally {
       setBusy(false)
     }
@@ -154,11 +177,6 @@ function FareReview({ caseRef }: { caseRef: string }) {
     <button className="primary analyse" disabled={busy || !valid} onClick={() => runAnalysis()}>
       {busy ? "Analysing…" : "Analyse dispute"}
     </button>
-    <form className="search chat" onSubmit={ask}>
-      <label>Copilot chat<input aria-label="Ticket question" name="question" placeholder="Why was the fare higher?" required
-        maxLength={1000} disabled={busy} autoComplete="off" /></label>
-      <button className="primary" disabled={busy || !valid}>Ask about this ticket</button>
-    </form>
     {error && <p role="alert">{error}</p>}
     {result && <div className="grid" role="status">
       <section className="panel">
@@ -171,8 +189,7 @@ function FareReview({ caseRef }: { caseRef: string }) {
           <dt>Verified fare</dt><dd>{money.format(Number(comparison.verified))}</dd>
           <dt>Prior correction</dt><dd>{money.format(Number(comparison.prior_correction))}</dd>
         </dl>}
-        {/* The server returns a verified answer for a recognised case question. */}
-        <p>{result.chat_answer ?? result.explanation}</p>
+        <p>{result.explanation}</p>
         <p><strong>Model status</strong> · <span>{modelLabel}</span></p>
         {mode === "rules_only" && <p>Showing rules-based findings.</p>}
         {/* Show only the reviewed note returned for a successful model response. */}

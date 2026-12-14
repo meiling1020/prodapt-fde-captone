@@ -62,7 +62,9 @@ async def test_each_read_rechecks_live_access(access, sign_in, change):
 
 async def test_denied_session_and_wrong_specialist(access, sign_in, request_headers):
     client, engine, _ = access
+    await sign_in()
     await client.post("/reports", headers=request_headers, json={"fixture": "TKT-202"})
+    client.cookies.clear()
     with pytest.raises(HTTPException):
         async with connect(engine, "", **SUPPORT):
             pytest.fail("Missing session accepted")

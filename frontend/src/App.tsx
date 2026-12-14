@@ -7,6 +7,14 @@ import { Workbench } from "./Workbench"
 import { Approvals, LicenceReviews } from "./Review"
 import "./style.css"
 
+function Brand() {
+  return <strong className="brand"><svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true">
+    <rect width="34" height="34" rx="10" fill="#065f55"/>
+    <path d="M9 24V14Q9 10 13 10H21Q26 10 25 15Q25 18 21 18H15L23 25" fill="none" stroke="white" strokeWidth="3" strokeLinecap="round"/>
+    <circle cx="9" cy="24" r="3.5" fill="#aeef88"/>
+  </svg>RideDesk</strong>
+}
+
 function Login({ onLogin }: { onLogin: (user: Account) => void }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
@@ -27,6 +35,7 @@ function Login({ onLogin }: { onLogin: (user: Account) => void }) {
     }
   }
   return <form className="panel narrow" onSubmit={submit}>
+    <Brand />
     <h1>Sign in</h1>
     <p>Use your assigned account to open your workspace.</p>
     <label>Account ID<input name="account_id" autoComplete="username" required maxLength={64} /></label>
@@ -38,22 +47,22 @@ function Login({ onLogin }: { onLogin: (user: Account) => void }) {
 
 function App() {
   const [user, setUser] = useState<Account | null>(null)
-  const [page, setPage] = useState("report")
+  const [page, setPage] = useState("login")
   const [loading, setLoading] = useState(true)
   const [notice, setNotice] = useState("")
-  const [caseId, setCaseId] = useState("TKT-101")
 
   const active = useRef<Account | null>(null)
 
   function enter(account: Account | null) {
     active.current = account
     setUser(account)
-    const safety = account?.role === "Admin" && account.permissions.includes("safety_team")
-    setPage(safety || account?.permissions.includes("support") ? "work"
+    const adminWorkbench = account?.role === "Admin" && account.permissions.some(grant =>
+      grant === "safety_team" || grant === "support")
+    setPage(account?.permissions.includes("report_issue") ? "report"
+      : adminWorkbench || (account?.role === "Support Agent" && account.permissions.includes("support")) ? "work"
       : account?.permissions.includes("compliance") ? "licences"
       : account?.permissions.some(grant => ["refund_approval", "trust_and_safety_lead"].includes(grant)) ? "approvals"
-      : account ? "profile" : "report")
-    setCaseId("TKT-101")
+      : account ? "profile" : "login")
     setNotice("")
   }
 
@@ -104,48 +113,46 @@ function App() {
     }
   }
 
-  const support = !!user?.permissions.includes("support")
+  if (!user) return <main className="login-page">
+    {notice && <p className="narrow" role="alert">{notice}</p>}
+    {loading ? <p role="status">Checking session…</p> : <Login onLogin={enter} />}
+  </main>
+
+  const support = user.role === "Support Agent" && user.permissions.includes("support")
   const safety = user?.role === "Admin" && user.permissions.includes("safety_team")
   const compliance = user?.role === "Admin" && user.permissions.includes("compliance")
-  const approvals = support || safety || (user?.role === "Admin"
+  const approvals = user.permissions.includes("support") || safety || (user?.role === "Admin"
     && user.permissions.some(grant => ["refund_approval", "trust_and_safety_lead"].includes(grant)))
   // List implemented screens only, using the same grants as the content below.
   const destinations = [
-    { id: "work", label: "Workbench", allowed: support || safety },
+    { id: "work", label: "Workbench", allowed: support || safety || (user.role === "Admin" && user.permissions.includes("support")) },
     { id: "incidents", label: "Incidents", allowed: support && user?.role === "Support Agent" },
     { id: "licences", label: "Licence reviews", allowed: compliance },
     { id: "approvals", label: "Approvals", allowed: approvals },
-    { id: "report", label: "Rider report", allowed: !user || support },
+    { id: "report", label: "Rider report", allowed: user.permissions.includes("report_issue") },
   ].filter(destination => destination.allowed)
   const available = (id: string) => destinations.some(destination => destination.id === id)
   return <div className="app-shell">
     <header className="sidebar">
-      <strong className="brand"><svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true">
-        <rect width="34" height="34" rx="10" fill="#065f55"/>
-        <path d="M9 24V14Q9 10 13 10H21Q26 10 25 15Q25 18 21 18H15L23 25" fill="none" stroke="white" strokeWidth="3" strokeLinecap="round"/>
-        <circle cx="9" cy="24" r="3.5" fill="#aeef88"/>
-      </svg>RideDesk</strong>
+      <Brand />
       {!loading && <nav aria-label="Main" className="sidebar-nav">
         {destinations.map(({ id, label }) =>
           <button key={id} aria-current={page === id} className="sidebar-tab"
             onClick={() => setPage(id)}>{label}</button>)}
         {/* Show account actions after the destinations available to this role. */}
         <div className="sidebar-account">
-          {user && <button aria-current={page === "profile"} onClick={() => setPage("profile")}>{user.role} · {user.account_id}</button>}
-          {user ? <button className="outline" onClick={logout}>Sign out</button> :
-            <button className="outline" aria-current={page === "login"} onClick={() => setPage("login")}>Sign in</button>}
+          <button aria-current={page === "profile"} onClick={() => setPage("profile")}>{user.role} · {user.account_id}</button>
+          <button className="outline" onClick={logout}>Sign out</button>
         </div>
       </nav>}
     </header>
-    <main>
+    <main className={page === "work" ? "workbench-main" : undefined}>
       {notice && <p role="alert">{notice}</p>}
       {loading && <p role="status">Checking session…</p>}
-      <div hidden={loading} key={user?.account_id ?? "public"}>
-        {!user && page === "login" && <Login onLogin={enter} />}
-        {page === "report" && available("report") && <Report operator={!!support}
-          onSubmitted={setCaseId} />}
+      <div hidden={loading} key={user.account_id}>
+        {page === "report" && available("report") && <Report />}
         {page === "work" && available(page) &&
-          <Workbench initialCase={caseId} support={support} safety={safety}
+          <Workbench admin={user.role === "Admin"}
             canRevealPhone={!!user?.permissions.includes("phone_unmask")} />}
         {page === "licences" && available(page) &&
           <LicenceReviews canReveal={!!user?.permissions.includes("licence_unmask")} />}
@@ -156,7 +163,7 @@ function App() {
           <p>Signed in as {user.account_id}</p>
           <h2>Assigned permissions</h2>
           <ul>{user.permissions.map(grant => <li key={grant}>{grant.replaceAll("_", " ")}</li>)}</ul>
-          {!destinations.some(item => item.id !== "report") && <p>Your operational views are not available in this prototype yet.</p>}
+          {!destinations.length && <p>Your operational views are not available in this prototype yet.</p>}
         </section>}
       </div>
     </main>

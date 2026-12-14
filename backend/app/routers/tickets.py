@@ -8,11 +8,12 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..agents.support import FareFollowUp, investigate
+from ..agents.support import FareFollowUp, answer_ticket_overview, investigate
 from ..database import get_db
-from ..models import Account, AuditEvent, Ticket, ReportOriginal
+from ..models import Account, ActionProposal, AuditEvent, Role, SafetyQueueItem, Ticket, ReportOriginal
 from ..security.access import COOKIE, assigned_case, current_account, permissions
 from .auth import require_same_origin
+from .safety import visible_safety_items
 
 router = APIRouter()
 
@@ -20,14 +21,34 @@ FARE_FOLLOW_UPS: dict[str, FareFollowUp] = {
     "why was the fare higher": "higher_fare",
     "why was my fare higher": "higher_fare",
     "why was i charged more": "higher_fare",
+    "why did i get charged more": "higher_fare",
     "why was the fare higher than estimated": "higher_fare",
+    "why did the fare go up": "higher_fare",
+    "why did they pay more": "higher_fare",
+    "why was the rider charged more": "higher_fare",
     "how much can be refunded": "refund",
+    "how much can i refund": "refund",
+    "how much can we refund": "refund",
+    "how much should i refund": "refund",
+    "how much should we refund": "refund",
+    "what can i refund": "refund",
     "how much is the refund": "refund",
     "what refund is recommended": "refund",
     "what is the refund amount": "refund",
+    "what's the recommended refund": "refund",
     "which fare policy applies": "policy",
     "what fare policy applies": "policy",
     "what policy applies": "policy",
+    "which policy applies here": "policy",
+    "what rule applies here": "policy",
+    "how was the refund calculated": "refund_reason",
+    "why that refund amount": "refund_reason",
+}
+WHY_FOLLOW_UPS = {"why", "why is that", "why's that", "why that amount", "how so", "can you explain why"}
+OVERVIEW_QUESTIONS = {
+    "what is this ticket about": "summary", "summarize this ticket": "summary", "summarise this ticket": "summary",
+    "what is the status": "status", "what is the status of this ticket": "status",
+    "who is assigned": "assignment", "who is assigned to this ticket": "assignment",
 }
 
 
@@ -42,13 +63,24 @@ class AnalysisRequest(BaseModel):
 class ChatRequest(AnalysisRequest):
     ticket_id: str = Field(pattern=r"^TKT-[a-zA-Z0-9_-]{1,48}$")
     question: str = Field(min_length=1, max_length=1000, repr=False)
+    previous_topic: FareFollowUp | None = None
 
 
 async def support_result(request: Request, db: Session, case: Ticket, question: str | None,
-                         *, chat: bool = False) -> dict:
+                         *, chat: bool = False, previous_topic: FareFollowUp | None = None) -> dict:
     """Accept only complete supported phrases for this case."""
     phrase = " ".join(question.casefold().split()).rstrip("?!.").rstrip() if question else ""
-    follow_up = FARE_FOLLOW_UPS.get(phrase) if chat else None
+    follow_up = None
+    if chat:
+        phrase = phrase.replace("’", "'").removeprefix("and ").removeprefix("please ")
+        phrase = phrase.removesuffix(" please").rstrip(", ").removesuffix(" for this ticket").removesuffix(" for this trip")
+        follow_up = FARE_FOLLOW_UPS.get(phrase)
+        if phrase in WHY_FOLLOW_UPS:
+            if previous_topic is None:
+                return {"ticket_id": case.id, "evidence": [],
+                        "chat_answer": "What would you like me to explain about the fare, refund, or policy?"}
+            # The prior topic only selects an explanation. It supplies no evidence or permissions.
+            follow_up = "refund_reason" if previous_topic == "refund" else previous_topic
     # Match the complete question so adding a private request still fails closed.
     if question and phrase not in {"analyse dispute", "analyze dispute"} and follow_up is None:
         # Deny by default. Even an indirect request cannot trigger location reconstruction.
@@ -64,9 +96,10 @@ async def support_result(request: Request, db: Session, case: Ticket, question: 
         raise HTTPException(403, detail)
 
     # MCP binds the case to the stored trip and rider. No question text leaves this handler.
-    result = await investigate(db.get_bind(), request.cookies[COOKIE], case.id, follow_up=follow_up)
-    if follow_up and "chat_answer" not in result:
-        result["chat_answer"] = "I can't answer from the current evidence. " + result["explanation"]
+    result = await investigate(db.get_bind(), request.cookies[COOKIE], case.id, follow_up=follow_up, use_model=not chat)
+    if follow_up:
+        result["chat_topic"] = follow_up
+        result.setdefault("chat_answer", "I can't answer from the current evidence. " + result["explanation"])
     return result
 
 
@@ -78,11 +111,65 @@ def assigned_cases(account: Account = Depends(current_account), db: Session = De
     rows = db.execute(
         select(Ticket, ReportOriginal.reported_at, ReportOriginal.trip_id.is_not(None))
         .outerjoin(ReportOriginal, ReportOriginal.ticket_id == Ticket.id)
-        .where(Ticket.assigned_to == account.id, Ticket.access_label == "support")
-        .order_by(ReportOriginal.reported_at.desc(), Ticket.id)
+        .where(Ticket.assigned_to == account.id, Ticket.access_label == "support", Ticket.deleted_at.is_(None))
+        .order_by(Ticket.created_at.desc(), Ticket.id)
     )
     return {"items": [{**ticket_metadata(ticket), "reported_at": date, "has_trip": linked}
                       for ticket, date, linked in rows]}
+
+
+@router.get("/tickets/admin-workbench")
+def admin_workbench(account: Account = Depends(current_account), db: Session = Depends(get_db)):
+    grants = permissions(account)
+    if account.role != Role.ADMIN or not grants.intersection({"support", "safety_team"}):
+        raise HTTPException(403, "Access denied")
+    items = []
+    if "safety_team" in grants:
+        items.extend({**item, "kind": "safety", "assignment": "Me" if item["assigned_to_me"] else "Unassigned"}
+                     for item in visible_safety_items(account, db))
+    if "support" in grants:
+        # Admin oversight lists ordinary ticket metadata. Report contents and actions still require assignment.
+        tickets = db.scalars(select(Ticket).where(Ticket.access_label == "support", Ticket.deleted_at.is_(None))
+                             .order_by(Ticket.created_at.desc(), Ticket.id))
+        items.extend({**ticket_metadata(ticket), "kind": "support", "category": ticket.category,
+                      "severity": None, "queue_received_at": ticket.created_at,
+                      "assigned_to_me": ticket.assigned_to == account.id,
+                      "assignment": "Me" if ticket.assigned_to == account.id else ticket.assigned_to or "Unassigned"}
+                     for ticket in tickets)
+    return {"items": items}
+
+
+@router.post("/tickets/{ticket_id}/delete", dependencies=[Depends(require_same_origin)])
+def delete_ticket(ticket_id: str, request: Request, db: Session = Depends(get_db)):
+    with db.begin():
+        # Serialize deletion with Safety acknowledgement and action writes.
+        db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+        actor = current_account(request, db)
+        if actor.role != Role.ADMIN:
+            raise HTTPException(403, "Access denied")
+        ticket = db.get(Ticket, ticket_id)
+        grants = permissions(actor)
+        if not ticket or ticket.access_label not in ("support", "safety"):
+            raise HTTPException(404, "Record unavailable")
+        if ticket.access_label == "safety":
+            if "safety_team" not in grants or ticket.assigned_to != actor.id:
+                raise HTTPException(404, "Record unavailable")
+            queue = db.get(SafetyQueueItem, ticket_id)
+            if not queue or not queue.human_acknowledged_at:
+                raise HTTPException(409, "Acknowledge the Safety report before deleting it")
+        elif "support" not in grants:
+            raise HTTPException(404, "Record unavailable")
+        if not ticket.deleted_at:
+            active_action = db.scalar(select(ActionProposal.id).where(
+                ActionProposal.ticket_id == ticket_id,
+                ActionProposal.status.in_(("proposed", "approved", "verified")),
+            ).limit(1))
+            if active_action:
+                raise HTTPException(409, "The ticket has a pending approval or an active action")
+            ticket.deleted_at = datetime.now(timezone.utc).isoformat()
+            db.add(AuditEvent(ticket_id=ticket_id, actor_id=actor.id,
+                              event="ticket_deleted", occurred_at=ticket.deleted_at))
+    return {"ticket_id": ticket_id, "deleted": True}
 
 
 # The summary is a session-protected read. Only POSTs need the origin guard.
@@ -91,6 +178,16 @@ def case_summary(ticket_id: str, account: Account = Depends(current_account),
                  db: Session = Depends(get_db)):
     """Return safe workflow metadata after the access check."""
     return ticket_metadata(assigned_case(db, account, ticket_id))
+
+
+@router.get("/tickets/{ticket_id}/report")
+def assigned_report(ticket_id: str, account: Account = Depends(current_account), db: Session = Depends(get_db)):
+    # The assigned reviewer can read the narrative in the detail view, away from model tools.
+    ticket = assigned_case(db, account, ticket_id)
+    report = db.get(ReportOriginal, ticket.id)
+    if report is None:
+        raise HTTPException(404, "Report unavailable")
+    return {"description": report.description, "trip_id": report.trip_id}
 
 
 def ticket_metadata(ticket):
@@ -110,5 +207,10 @@ async def analyse_case(request: Request, ticket_id: str, body: AnalysisRequest =
 async def case_question(request: Request, body: ChatRequest, account: Account = Depends(current_account),
                         db: Session = Depends(get_db)):
     """Use the same access checks and restricted task list as the workbench."""
+    phrase = " ".join(body.question.casefold().split()).rstrip("?!. ")
+    if topic := OVERVIEW_QUESTIONS.get(phrase):
+        if "support" not in permissions(account):
+            raise HTTPException(403, "Access denied")
+        return await answer_ticket_overview(db.get_bind(), request.cookies[COOKIE], body.ticket_id, topic)
     case = assigned_case(db, account, body.ticket_id)
-    return await support_result(request, db, case, body.question, chat=True)
+    return await support_result(request, db, case, body.question, chat=True, previous_topic=body.previous_topic)

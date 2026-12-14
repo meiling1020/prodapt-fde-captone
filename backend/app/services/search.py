@@ -182,7 +182,7 @@ def related_sources(db, actor_id, city, category, start, end):
             (trace.trip_id == SourceEvent.trip_id) & (trace.source == "traces")
             & trace.processed_at.is_not(None)
         ).where(
-            Ticket.access_label == "support", Ticket.category == "fare_dispute",
+            Ticket.deleted_at.is_(None), Ticket.access_label == "support", Ticket.category == "fare_dispute",
             Ticket.assigned_to == actor_id, SourceEvent.source == "disputes",
             SourceEvent.payload["access_label"].as_string() == "support",
             SourceEvent.processed_at.is_not(None), fare.source == "fares",

@@ -225,8 +225,10 @@ async def test_suspension_requires_assigned_documented_safety_review(action_acce
     await login("ADM-01")
     for ticket_id, expected in (("LC-55120", 404), ("TKT-101", 404), ("TKT-202", 409)):
         if ticket_id == "TKT-202":
+            await login("OP-01")
             response = await client.post("/reports", headers=request_headers, json={"fixture": "TKT-202"})
             assert response.status_code == 200
+            await login("ADM-01")
         result = await client.get(f"/actions/draft/{ticket_id}", params={"action_type": "deactivate_driver"})
         assert result.status_code == expected
     await login("OP-02")

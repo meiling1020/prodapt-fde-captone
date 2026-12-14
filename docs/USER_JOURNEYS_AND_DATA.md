@@ -7,12 +7,12 @@ Based on [Discovery](DISCOVERY.md), [PRD §§2–3 and 6](PRD.md) and the [decis
 
 [View the UI design reference by role](UI_DESIGN_REFERENCE.md).
 
-![Planned role and tool map. Drivers view their own records directly. Support uses fare and policy tools and delegates GPS checks to Fraud. Safety reviews triage and Driver Compliance compares licences. People approve sensitive actions.](images/role-actions.svg)
+![Role and tool map. Signed-in Riders submit issues and get a ticket reference. Driver access to their own trips and earnings is planned for RHC-025. Support delegates GPS checks to Fraud. Safety reviews triage and Driver Compliance compares licences. People approve sensitive actions.](images/role-actions.svg)
 
 [Open the full-size role map](images/role-actions.svg) · [Check the permission matrix](PRD.md#23-proposed-permission-matrix-q-04) · [See agent and tool permissions](ARCHITECTURES.md#3-four-agents-and-shared-tools)
 
 - Follow the map from human role to software agent and permitted tools.
-- Simulated Rider intake needs no Rider account. Refunds and suspensions require a separate authorised approver.
+- Simulated Rider intake requires a Rider account. Refunds and suspensions require a separate authorised approver.
 
 - In the live Support workbench, open **Support tickets** and select a **Ticket ID**. The Safety queue labels its records **Safety report**. Sample data and API examples use the ticket ID for the same record.
 
@@ -93,7 +93,7 @@ The response and audit record contain no address, coordinates or raw question.
 
 ## 2. Rider reports an issue
 
-A demo operator acts as the Rider. Enter a synthetic rider reference, trip reference if available, category, description, time and relevant safety indicators. A saved sample follows the same flow.
+Sign in as the demo Rider R-101. Enter a trip reference if available, category, description and relevant safety indicators. The server uses the signed-in Rider reference, and the form supplies the report timestamp. Support-operated fixtures follow the same routing rules.
 
 - Validate the report and check every category for danger. Route ordinary tickets to Support and safety concerns to restricted review.
 - Return a receipt for either route. Optional screening after commit can flag possible danger in non-S1 reports for a Safety Admin.
@@ -103,12 +103,12 @@ A demo operator acts as the Rider. Enter a synthetic rider reference, trip refer
 | Stage | Expected data and types | Basis |
 | --- | --- | --- |
 | Received from source | Support ticket or in-app chat as text. Safety report as a structured form plus free text. | PDF p. 1 |
-| Entered by demo operator | `trip_id` string if available, `description` string and category mapped to `type` enum (fare_dispute, route, lost_item, payment, safety). Treat all free text as untrusted. | PDF p. 5 ticket fields. The form layout is a prototype choice. |
-| Additional form values | Pseudonymous rider reference `string`, report time `datetime` and safety answers `boolean or unknown`. | Prototype. An unanswered question stays unknown. |
+| Entered by Rider | `trip_id` string if available, `description` string and category mapped to `type` enum (fare_dispute, route, lost_item, payment, safety). Treat all free text as untrusted. | PDF p. 5 ticket fields. The form layout is a prototype choice. |
+| Session and form metadata | Session-bound Rider reference `string`, report time `datetime` and safety answers `boolean or unknown`. | Prototype. An unanswered question stays unknown. |
 | Assigned by system | `ticket_id` string, `access_label` enum (support, safety, legal) and `severity` enum (S1–S4) for safety tickets only. Keep `gt_decision` string exclusively in evaluation data. | PDF p. 5. The operator cannot set access, severity or evaluation labels. |
 | Returned to Rider simulation | Ticket reference `string` and acknowledgement `string`, then a simulated outcome message `string`. | Prototype |
 
-The ticket reference is a receipt. The prototype has no Rider login or status page. A missing trip reference prompts follow-up and never delays urgent routing. If the Rider selects **Fare** but writes “I cannot get out safely,” the safety flow takes priority. General support never receives the safety narrative.
+The ticket reference is a receipt. The Rider workspace covers reporting and acknowledgement. A missing trip reference prompts follow-up and never delays urgent routing. If the Rider selects **Fare** but writes “I cannot get out safely,” the safety flow takes priority. General support never receives the safety narrative.
 
 ### Implicit danger after routing
 
@@ -136,7 +136,6 @@ Use the PDF p. 1 fare complaint. The Rider supplies the complaint, not the verif
 
 ```json
 {
-  "rider_id": "R-101",
   "trip_id": "T-101",
   "type": "fare_dispute",
   "description": "The driver took a longer route. I was quoted ₹380 but charged ₹640.",
@@ -148,12 +147,12 @@ Use the PDF p. 1 fare complaint. The Rider supplies the complaint, not the verif
 
 ```json
 {
-  "rider_receipt": {"ticket_id": "TKT-101", "message": "We received your fare complaint."},
+  "rider_receipt": {"ticket_id": "TKT-001", "message": "We received your fare complaint."},
   "internal_routing": {"access_label": "support", "destination": "Support workbench"}
 }
 ```
 
-Open TKT-101 in §3. The acknowledgement makes no refund commitment.
+Open the new reference in Support. The selected ticket shows **Rider report details** above the Copilot controls. Use the existing TKT-101 fixture for the cited refund walkthrough in §3. The acknowledgement makes no refund commitment.
 
 ## 3. Support investigates a fare dispute
 
@@ -585,7 +584,7 @@ Seed T-401 as owned by D-100 and T-402 as owned by another driver. The second re
 
 | ID | Actor and use case | Expected result | Scope and PDF page |
 | --- | --- | --- | --- |
-| UC-07 | Demo operator submits a Rider report or chat (§2). | Accept the category, text, optional trip link and safety answers. Return a ticket receipt without a Rider login. Check every category for danger before ordinary routing. | Prototype · 1, 5 |
+| UC-07 | Signed-in Rider submits a report (§2). | Accept the category, text, optional trip link and safety answers. Return a ticket receipt. Check every category for danger before ordinary routing. | Prototype · 1, 5 |
 | UC-08 | Rider reports a lost item. | Create a trip-linked support ticket where possible. Keep personal contact details private. Use masked contact for any follow-up. Item recovery logistics remain unspecified. | Prototype intake · 1–2 |
 | UC-09 | Support Agent, Driver or Admin signs in, changes workspace or signs out (§1). | Check active session, grants, ownership and ticket assignment on each request. Clear protected views after sign-out or revocation. | Prototype · 2–3 |
 | UC-10 | Driver requests their own trips or earnings (§8). | Show only owned records, coarse zones and permitted amounts. Apply the same checks to a changed record ID. | Prototype · 2 |

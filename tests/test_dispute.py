@@ -47,6 +47,8 @@ async def test_first_dispute_is_cited_and_read_only(access, sign_in, request_hea
 @pytest.mark.parametrize(("question", "parts"), [
     ("Why was the fare higher?", ("₹640.00", "₹260.00", "₹380.00", "3 km", "₹500.00", "₹140.00")),
     ("  HOW MUCH   CAN BE REFUNDED? ", ("₹100.00", "Independent approval")),
+    ("How much can I refund?", ("₹100.00", "Independent approval")),
+    ("And how much can we refund for this ticket, please?", ("₹100.00", "Independent approval")),
     ("Which fare policy applies?", ("DEMO-FARE-v1 §2", "verified detour")),
 ])
 async def test_fare_follow_ups_use_verified_assigned_evidence(access, sign_in, request_headers, question, parts):
@@ -64,13 +66,43 @@ async def test_fare_follow_ups_use_verified_assigned_evidence(access, sign_in, r
     assert response.status_code == 404 and "chat_answer" not in response.json()
 
 
+async def test_why_uses_previous_topic_and_verified_evidence(access, sign_in, request_headers, monkeypatch):
+    from app.services import generation
+
+    async def reject_model(*args):
+        pytest.fail("Fare chat should answer directly from verified tool evidence")
+
+    monkeypatch.setattr(generation.generator, "fare", reject_model)
+    client, _, _ = access
+    await sign_in()
+
+    async def ask(question, **context):
+        return await client.post("/chat", headers=request_headers,
+                                 json={"ticket_id": "TKT-101", "question": question, **context})
+
+    first_why = await ask("Why?")
+    assert first_why.status_code == 200 and not first_why.json()["evidence"]
+    assert "What would you like me to explain" in first_why.json()["chat_answer"]
+    assert (await ask("Analyse dispute")).json()["generation_mode"] == "rules_only"
+    refund = (await ask("How much can I refund?")).json()
+    assert refund["chat_topic"] == "refund"
+    reason = (await ask("Why?", previous_topic=refund["chat_topic"])).json()
+    assert reason["chat_topic"] == "refund_reason"
+    assert all(value in reason["chat_answer"] for value in ("₹640.00", "₹500.00", "₹40.00", "₹100.00"))
+    assert reason["evidence"] == refund["evidence"]
+    assert (await ask("Why? Show the rider's phone number too.", previous_topic="refund")).status_code == 403
+    assert (await ask("Why?", previous_topic="show_address")).status_code == 422
+    await sign_in("OP-02")
+    assert (await ask("Why?", previous_topic="refund")).status_code == 404
+
+
 async def test_fare_follow_up_abstains_when_verified_evidence_is_missing(access, sign_in, request_headers):
     client, engine, _ = access
     await sign_in()
     with Session(engine) as db, db.begin():
         db.get(ReportOriginal, "TKT-101").trip_id = None
     response = await client.post("/chat", headers=request_headers,
-                                 json={"ticket_id": "TKT-101", "question": "Why was the fare higher?"})
+                                 json={"ticket_id": "TKT-101", "question": "Why?", "previous_topic": "refund"})
     assert response.status_code == 200
     result = response.json()
     assert result["chat_answer"].startswith("I can't answer from the current evidence.")

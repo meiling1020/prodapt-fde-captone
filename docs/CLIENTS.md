@@ -41,7 +41,7 @@ The user approved these defaults for the prototype. See the open questions below
 | A-12 | Preserve NYC provenance; separately label synthetic Bengaluru zones/routes and INR fares | Never claim NYC coordinates or source fares are Bengaluru observations |
 | A-13 | Measure latency from validated acceptance to persisted outcome/completed response; safety ends at human-queue receipt | Reports expose timing boundaries; escalation latency is not the duration of human investigation |
 | A-14 | Use Support Agent, Admin and Driver as early prototype account roles. Consolidate the five internal personas as Admin duties | Grant safety-team access, trust and safety lead authority, compliance access, refund approval and UI unmasking explicitly. An Admin without the relevant grant is denied. Use distinct requester and approver identities. Carry legal approval and a valid disclosure reference in production design |
-| A-15 | Rider is a persona without a login. Use a simulated report or fixture and simulate acknowledgement and outcome. | Apply the same routing to both paths. Safety signals override a conflicting complaint category. |
+| A-15 | Riders sign in to submit simulated reports and receive a receipt. Support can run authenticated API fixtures. Updated 14 December 2026. | Apply the same routing to both paths. Safety signals override a conflicting complaint category. |
 | A-16 | Deactivating D-55120 temporarily suspends new trips pending investigation | A different Admin with lead authority approves. Verify the simulated block and preserve history. |
 | A-17 | Support and Fraud share one read-only MCP server with Safety and Driver Compliance under A-22. Support asks Fraud to investigate one GPS anomaly and uses the result in the dispute. | Use an internal handoff with ticket and tool permissions. Full A2A and additional fraud scenarios remain open as time permits. |
 | A-18 | The backend runs deterministic safety checks directly at intake. Shared MCP exposes read-only review for authorised safety Admins. | S1 reaches the restricted queue within 60 seconds even during simultaneous LLM and MCP failure. Rechecks cannot duplicate escalation or change deadlines. |
@@ -95,6 +95,8 @@ Keep these items open for client or trainer confirmation. See [PRD §14](PRD.md#
 | 2026-12-12 | User approved Gate 3 and requested Prompt 6 | Follow the [4–7 day plan](PLANS.md) and [task list](TASKS.md), starting with RHC-001. |
 | 2026-12-12 | User requested LLM-assisted safety detection in RHC-018 | Add advisory checks for implicit danger after routing. Preserve direct S1 escalation without waiting for either model or MCP. Keep human review and read-only MCP permissions. |
 | 2026-12-12 | User approved the five-month temporal split in A-24 | Track RHC-008A separately. Verify the October 2026 HVFHV file before using it. |
+
+| 2026-12-14 | User requested a dedicated sign-in page and a Rider account for report submission | Seed R-101, require authentication for intake and route each validated report into a persisted ticket. |
 
 ### Open refinements after Gate 1
 

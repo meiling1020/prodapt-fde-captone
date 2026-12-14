@@ -21,7 +21,7 @@ Sources include the [assignment](../AI-Powered_Ride-Hailing_Trust_Safety_and_Sup
 - Use one FastAPI backend, React, SQLite via SQLAlchemy, four specialists and shared read-only MCP tools. Keep PostgreSQL, regional streams and independently scaled workers in the [production design](ARCHITECTURES.md).
 - Use OpenAI with a local SLM backup and shared access, privacy and citation controls. Report live model, offline fixture and deterministic results separately.
 - Run automatic Safety routing independently of both models and MCP. Use MCP for authorised review after routing. For RHC-018, screen protected non-S1 reports after commit and leave escalation decisions with authorised humans.
-- Use three login roles with individual Admin grants and simulated Rider intake. Implement protected licence OCR and one internal Support–Fraud GPS handoff. Full A2A and broader fraud checks remain extensions.
+- Use Rider, Driver, Support Agent and Admin login roles with individual Admin grants and authenticated simulated Rider intake. Implement protected licence OCR and one internal Support–Fraud GPS handoff. Full A2A and broader fraud checks remain extensions.
 
 ## The app and scope
 

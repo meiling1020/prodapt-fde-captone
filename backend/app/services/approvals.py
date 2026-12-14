@@ -124,7 +124,7 @@ def suspension_draft(db, actor, ticket_id):
     if actor.role != Role.ADMIN or "safety_team" not in permissions(actor):
         raise HTTPException(403, "request_grant_required")
     case = db.get(Ticket, ticket_id)
-    if not case or case.access_label != "safety" or case.assigned_to != actor.id:
+    if not case or case.deleted_at or case.access_label != "safety" or case.assigned_to != actor.id:
         raise PermissionError
     review = db.get(SuspensionReview, ticket_id)
     original = db.get(ReportOriginal, ticket_id)

@@ -3,10 +3,11 @@
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..agents.safety import review
+from ..agents.safety import answer_question, review
 from ..database import get_db
 from ..models import Account, AuditEvent, Ticket, ReportOriginal, Role, SafetyAdvisory, SafetyQueueItem
 from ..security.access import COOKIE, current_account, digest, permissions, session_account
@@ -25,6 +26,11 @@ def safety_admin(account: Account = Depends(current_account)) -> Account:
 @router.get("/safety")
 def safety_queue(account: Account = Depends(safety_admin), db: Session = Depends(get_db)):
     """Show urgent cases first. A read never acknowledges or changes a case."""
+    return {"items": visible_safety_items(account, db)}
+
+
+def visible_safety_items(account: Account, db: Session):
+    safety_admin(account)
     # Select only the missing-trip flag from the original, never the complaint.
     eligible = [reviewer.id for reviewer in db.scalars(select(Account).where(Account.role == Role.ADMIN))
                 if reviewer.active and "safety_team" in permissions(reviewer)]
@@ -33,7 +39,7 @@ def safety_queue(account: Account = Depends(safety_admin), db: Session = Depends
         .join(Ticket, SafetyQueueItem.ticket_id == Ticket.id)
         .join(ReportOriginal, ReportOriginal.ticket_id == Ticket.id)
         .outerjoin(SafetyAdvisory, SafetyAdvisory.ticket_id == Ticket.id)
-        .where(Ticket.access_label == "safety", (Ticket.assigned_to == account.id) | Ticket.assigned_to.is_(None)
+        .where(Ticket.deleted_at.is_(None), Ticket.access_label == "safety", (Ticket.assigned_to == account.id) | Ticket.assigned_to.is_(None)
                | Ticket.assigned_to.not_in(eligible))
         .order_by((SafetyQueueItem.severity == "S1").desc().nulls_last(),
                   SafetyQueueItem.queue_deadline.asc().nulls_last(), SafetyQueueItem.validated_at)
@@ -45,7 +51,7 @@ def safety_queue(account: Account = Depends(safety_admin), db: Session = Depends
         related = db.get(Ticket, item.follow_up_ticket_id) if item.follow_up_ticket_id else None
         items.append({
             "ticket_id": item.ticket_id, "severity": item.severity,
-            "title": ticket.title, "status": ticket.status, "created_at": ticket.created_at,
+            "title": ticket.title, "category": ticket.category, "status": ticket.status, "created_at": ticket.created_at,
             "reason": "needs_review" if item.reason == "advisory_review" and owner != account.id else item.reason,
             "validated_at": item.validated_at, "queue_received_at": item.queue_received_at,
             "queue_deadline": item.queue_deadline, "review_target": target.isoformat() if target else None,
@@ -53,11 +59,11 @@ def safety_queue(account: Account = Depends(safety_admin), db: Session = Depends
             "assigned_to_me": owner == account.id,
             "claimable": owner not in eligible,
             "follow_up_ticket_id": related.id if related and related.access_label == "safety"
-            and related.assigned_to == account.id else None,
+            and related.assigned_to == account.id and not related.deleted_at else None,
             "advisory": advisory if owner == account.id and advisory in ("flagged", "unavailable") else None,
             "policy": POLICY, "next_15_minutes": policy_steps(item.severity, missing_trip, owner in eligible),
         })
-    return {"items": items}
+    return items
 
 
 @router.get("/safety/{ticket_id}/guidance", dependencies=[Depends(safety_admin)])
@@ -66,13 +72,24 @@ async def safety_guidance(ticket_id: str, request: Request):
     return await review(request.app.state.engine, request.cookies[COOKIE], ticket_id)
 
 
+class SafetyQuestion(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    question: str = Field(min_length=1, max_length=1000, repr=False)
+
+
+@router.post("/safety/{ticket_id}/chat", dependencies=[Depends(require_same_origin), Depends(safety_admin)])
+async def safety_chat(ticket_id: str, body: SafetyQuestion, request: Request):
+    # The Safety Agent verifies assignment through its read-only tool binding.
+    return await answer_question(request.app.state.engine, request.cookies[COOKIE], ticket_id, body.question)
+
+
 def review_write(ticket_id, request, db, *, claim):
     with db.begin():
         # Keep assignment and permission checks in the same write transaction.
         db.connection().exec_driver_sql("BEGIN IMMEDIATE")
         actor = safety_admin(session_account(db, digest(request.cookies.get(COOKIE, ""))))
         ticket, item = db.get(Ticket, ticket_id), db.get(SafetyQueueItem, ticket_id)
-        if not ticket or ticket.access_label != "safety" or not item:
+        if not ticket or ticket.deleted_at or ticket.access_label != "safety" or not item:
             raise HTTPException(404, "Report unavailable")
         at = datetime.now(timezone.utc).isoformat()
         if claim:

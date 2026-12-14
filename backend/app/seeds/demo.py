@@ -22,6 +22,8 @@ MIN_DEMO_PASSWORD_LENGTH = 8
 DEMO_ACCOUNTS = {
     "OP-01": (Role.SUPPORT, [], "COPILOT_SUPPORT_PASSWORD"),
     "ADM-01": (Role.ADMIN, sorted(ADMIN_GRANTS), "COPILOT_ADMIN_PASSWORD"),
+    "R-101": (Role.RIDER, [], "COPILOT_RIDER_PASSWORD"),
+    "D-100": (Role.DRIVER, [], "COPILOT_DRIVER_PASSWORD"),
 }
 
 
@@ -37,6 +39,8 @@ class SeedPasswords(BaseSettings):
 
     support: SecretStr = Field(default=SecretStr(""), alias="COPILOT_SUPPORT_PASSWORD")
     admin: SecretStr = Field(default=SecretStr(""), alias="COPILOT_ADMIN_PASSWORD")
+    rider: SecretStr = Field(default=SecretStr(""), alias="COPILOT_RIDER_PASSWORD")
+    driver: SecretStr = Field(default=SecretStr(""), alias="COPILOT_DRIVER_PASSWORD")
 
 
 def seed_accounts(db: Session, *, interactive: bool = False) -> None:
@@ -46,12 +50,13 @@ def seed_accounts(db: Session, *, interactive: bool = False) -> None:
     for key, (role, grants, variable) in DEMO_ACCOUNTS.items():
         account = db.get(Account, key)
         if account is not None:
-            if account.role != role or not account.active:
+            if account.role != role or (not account.active and key != "D-100"):
                 raise SystemExit(f"Existing demo account {key} is unavailable.")
-            if account.grants != grants:
+            if account.active and account.grants != grants:
                 # Keep the stored password. Updating grants invalidates any older session.
                 account.grants = grants.copy()
-            continue
+            if account.active:
+                continue
         value = configured[variable].get_secret_value()
         # Local users can enter a missing password without saving it in shell history.
         if interactive and not value:
@@ -61,7 +66,14 @@ def seed_accounts(db: Session, *, interactive: bool = False) -> None:
         passwords.add(value)
         # Argon2id adds a random salt, so equal passwords would produce different hashes.
         # The encoded hash carries the salt and settings needed for the next sign-in.
-        db.add(Account(id=key, role=role, grants=grants, password_hash=PASSWORDS.hash(value)))
+        password_hash = PASSWORDS.hash(value)
+        if account is None:
+            db.add(Account(id=key, role=role, grants=grants, password_hash=password_hash))
+        else:
+            # Older demo seeds retired D-100. Restore it with freshly configured credentials.
+            account.password_hash = password_hash
+            account.grants = grants.copy()
+            account.active = True
     # Insert the accounts before the case references OP-01. Commit both steps together.
     db.flush()
 
@@ -99,7 +111,7 @@ def seed_evidence(db: Session, sample: dict, report: RiderReport) -> None:
 
 
 def seed_base(db: Session, *, interactive: bool = False) -> None:
-    """Stage the two logins and restore the bundled fare case if needed."""
+    """Stage the demo logins and restore the bundled fare case if needed."""
     sample = json.loads((SAMPLE_DIR / "fare.json").read_text(encoding="utf-8"))
     ticket_id = canonical_ticket_id(sample["case_id"])
     report = SAMPLES[ticket_id]
@@ -158,7 +170,7 @@ def seed(db: Session, *, interactive: bool = False) -> None:
     seed_suspension(db)
     seed_workbench(db)
     # Keep history attached to retired identities and revoke their sign-in sessions.
-    for key in ("OP-02", "ADM-02", "ADM-03", "D-100"):
+    for key in ("OP-02", "ADM-02", "ADM-03"):
         account = db.get(Account, key)
         if account is not None and account.active:
             account.active = False

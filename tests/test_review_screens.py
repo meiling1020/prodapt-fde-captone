@@ -16,6 +16,7 @@ pytestmark = pytest.mark.anyio
 @pytest.mark.parametrize("previous_owner", ["unassigned", "inactive", "grant_revoked"])
 async def test_claim_and_acknowledge_preserve_receipt(access, sign_in, request_headers, previous_owner):
     client, engine, _ = access
+    await sign_in()
     await client.post("/reports", json={"fixture": "TKT-202"}, headers=request_headers)
     with Session(engine) as db, db.begin():
         ticket = db.get(Ticket, "TKT-202")
@@ -52,6 +53,7 @@ async def test_claim_and_acknowledge_preserve_receipt(access, sign_in, request_h
 
 async def test_reveal_requires_presence_grant_and_ui_context(access, sign_in, request_headers, monkeypatch):
     client, engine, _ = access
+    await sign_in()
     await client.post("/reports", json={"fixture": "TKT-202"}, headers=request_headers)
     await sign_in("ADM-01")
     browser = {**request_headers, "Sec-Fetch-Site": "same-origin"}

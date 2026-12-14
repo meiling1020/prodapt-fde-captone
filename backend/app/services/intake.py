@@ -4,7 +4,7 @@ import json
 import logging
 from datetime import datetime, timezone
 from pathlib import Path
-from uuid import NAMESPACE_URL, uuid4, uuid5
+from uuid import NAMESPACE_URL, uuid5
 
 from pydantic import AliasChoices, AwareDatetime, BaseModel, ConfigDict, Field, StrictBool, field_validator
 from sqlalchemy import select
@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from ..contracts import CaseType
 from ..ticket_ids import TICKET_ID_PATTERN, canonical_ticket_id, legacy_ticket_id
-from ..models import Account, AuditEvent, Ticket, ReportOriginal, Role, SafetyAdvisory
+from ..models import Account, AuditEvent, IntakeTicketNumber, Ticket, ReportOriginal, Role, SafetyAdvisory
 from ..security.access import permissions
 from ..security.privacy import rider_alias
 from .triage import REASON_SEVERITY, assess, enqueue
@@ -27,10 +27,9 @@ class SafetyIndicators(BaseModel):
     injury: StrictBool | None = None
 
 
-class RiderReport(BaseModel):
+class ReportForm(BaseModel):
     # Reject caller-supplied assignments, access labels, severity and case IDs.
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    rider_id: str = Field(pattern=r"^R-[A-Za-z0-9_-]{1,48}$")
     trip_id: str | None = Field(default=None, pattern=r"^T-[A-Za-z0-9_-]{1,48}$")
     type: CaseType
     follow_up_ticket_id: str | None = Field(default=None,
@@ -43,6 +42,11 @@ class RiderReport(BaseModel):
     description: str = Field(min_length=1, max_length=2000, repr=False)
     reported_at: AwareDatetime
     safety_indicators: SafetyIndicators = Field(default_factory=SafetyIndicators)
+
+
+class RiderReport(ReportForm):
+    # Trusted operator and import paths can provide the rider reference explicitly.
+    rider_id: str = Field(pattern=r"^R-[A-Za-z0-9_-]{1,48}$")
 
 
 # Resolve bundled samples from the project root, regardless of the startup directory.
@@ -66,9 +70,31 @@ def sample_id(report: RiderReport) -> str | None:
     return next((key for key, value in SAMPLES.items() if report == value), None)
 
 
+def allocate_ticket_id(db: Session, replay_key: str | None) -> str:
+    """Reserve a number in the same SQLite write transaction as the report."""
+    retry_token = uuid5(NAMESPACE_URL, replay_key).hex if replay_key else None
+    if retry_token:
+        number = db.scalar(select(IntakeTicketNumber.number).where(IntakeTicketNumber.retry_token == retry_token))
+        if number is not None:
+            return f"TKT-{number:03d}"
+        # A retry can arrive after an upgrade from the UUID-based intake.
+        legacy_id = f"TKT-{retry_token}"
+        if db.get(Ticket, legacy_id) is not None:
+            return legacy_id
+
+    while True:
+        number = db.scalar(insert(IntakeTicketNumber).values(retry_token=None).returning(IntakeTicketNumber.number))
+        ticket_id = f"TKT-{number:03d}"
+        if db.get(Ticket, ticket_id) is None and ticket_id not in SAMPLES:
+            if retry_token:
+                db.get(IntakeTicketNumber, number).retry_token = retry_token
+            return ticket_id
+
+
 def record_report(
     db: Session, report: RiderReport, *, validated_at: datetime | None = None,
     replay_key: str | None = None, source_ticket_id: str | None = None,
+    allow_sample_replay: bool = True,
 ) -> tuple[str, str, datetime | None]:
     """Stage a report in the caller's transaction. The caller commits before replying."""
     validated_at = validated_at or datetime.now(timezone.utc)
@@ -78,7 +104,7 @@ def record_report(
     if reason == "safety_follow_up":
         # A public reference never proves ownership or exposes the prior case.
         linked_safety_case = db.scalar(select(Ticket.id).join(ReportOriginal)
-            .where(Ticket.id == report.follow_up_ticket_id, Ticket.access_label == "safety",
+            .where(Ticket.id == report.follow_up_ticket_id, Ticket.access_label == "safety", Ticket.deleted_at.is_(None),
                    ReportOriginal.rider_alias == alias))
         if not linked_safety_case:
             reason = "needs_review"
@@ -95,10 +121,9 @@ def record_report(
         owner = None
     owner_id = owner.id if owner else None
 
-    # A retry key is scoped to the submitting operator by the router.
-    reference = uuid5(NAMESPACE_URL, replay_key) if replay_key else uuid4()
+    sample = sample_id(report) if allow_sample_replay else None
     ticket_id = canonical_ticket_id(source_ticket_id) if source_ticket_id else (
-        sample_id(report) or f"TKT-{reference.hex}"
+        sample or allocate_ticket_id(db, replay_key)
     )
     # A previous setup may already have the TKT-101 case but no intake details.
     db.execute(insert(Ticket).values(
@@ -121,7 +146,7 @@ def record_report(
     if original and case.access_label == "safety" and not restricted:
         advisory = db.get(SafetyAdvisory, ticket_id)
         if advisory and advisory.status == "flagged":
-            return ticket_id, message, None
+            return case.id, message, None
     # A replay must not change a pending or subsequently claimed assignment.
     if (case.category, case.access_label) != (category, label) or (
         not restricted and case.assigned_to != owner_id
@@ -153,4 +178,5 @@ def record_report(
             validated_at = datetime.fromisoformat(first_seen)
 
     deadline = enqueue(db, ticket_id, reason, validated_at, follow_up_ticket_id=linked_safety_case) if reason else None
-    return ticket_id, message, deadline
+    # The caller commits before displaying the ID from this ticket row.
+    return case.id, message, deadline

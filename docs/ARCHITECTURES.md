@@ -114,7 +114,7 @@ flowchart TD
 - **Protected storage.** Keep originals, precise GPS and OCR inputs in restricted processing. Secure the SQLite files and keep originals outside the web root. Check role, grants and ticket access on each operation.
 - **Protected outputs.** Send approved projections to agents, indexes, models and logs. Show coarse routes in Support. A UI reveal needs an explicit grant, recorded reason and audit event.
 - **Leakage checks.** Block unsafe inputs and outputs. Test seeded sensitive values in prompts and responses, embeddings and vector payloads, logs, traces and errors. Use safe codes in denial records.
-- **Console.** Provide incident, dispute, Safety, approval and chat workflows. Restrict drivers to their own records. Enable simulated Rider intake only in the demo.
+- **Console.** Provide incident, dispute, Safety, approval and chat workflows. Restrict drivers to their own records. Require a Rider session for the simulated report form. Bind any linked trip to the signed-in Rider.
 
 ### Approved project structure
 

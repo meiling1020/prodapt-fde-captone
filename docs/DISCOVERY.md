@@ -19,7 +19,7 @@ The early prototype uses three account roles: Support Agent, Admin and Driver. T
 | Support agent | Inspect permitted trip/fare evidence, receive a cited recommendation and propose a refund; no safety details, home addresses or unrestricted location history | Explicit in assignment pages 1–2 |
 | Admin | Use the assigned safety, compliance or approval permissions listed below | Prototype simplification agreed on 2026-12-12 |
 | Driver | Access own permitted records; cross-driver access must fail | Explicit negative test on page 2; a full driver interface is not mandated |
-| Rider | Reports a trip issue through simulated intake and receives simulated updates. Persona only, with no login role in the four-day prototype | User-confirmed prototype scope |
+| Rider | Reports a trip issue through simulated intake and receives simulated updates. Signs in to submit the report and receive a ticket receipt | User-confirmed UI/UX update on 14 December 2026 |
 
 | Duty within Admin | Permission boundary |
 | --- | --- |
@@ -33,10 +33,10 @@ Use separate requester and approver identities for the simulated refund and deac
 
 ### Simulated rider report flow
 
-1. A demo operator submits a synthetic report using demo intake or loads a saved fixture. This stands in for a report sent from the rider app. Both paths use the same intake and routing rules.
+1. The Rider signs in and submits a synthetic report. The server takes the Rider reference from the session. Authenticated Support fixtures follow the same routing rules.
 2. Intake records the trip reference when available, report time, issue type and rider description. For safety reports, it also captures whether the incident is ongoing and any immediate danger or injury indicators. Missing details stay unknown. The prototype assigns a ticket reference.
 3. A fare or route complaint goes to the support workbench. A safety report goes through safety triage and into the restricted safety queue. Safety indicators take precedence if the reported category and description disagree.
-4. The operator can demonstrate a simulated acknowledgement with the ticket reference and a simulated outcome notification. The rider does not log in to submit a report or track its status in the four-day prototype.
+4. The Rider receives a ticket receipt. Outcome notifications remain simulated. The prototype provides submission and a receipt only.
 
 **Discovery acceptance example.** Submit a synthetic fare complaint and a report that a rider currently cannot exit the vehicle safely. Verify that the fare complaint appears in the support workbench and the safety report reaches the restricted queue within 60 seconds of validated intake. Show the simulated acknowledgements and verify that general support has no access to the safety report.
 

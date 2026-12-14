@@ -1,4 +1,4 @@
-"""Simulated Rider intake. The caller gets a receipt without a Rider session."""
+"""Authenticated Rider intake and Support-operated fixtures."""
 
 import logging
 from datetime import datetime, timezone
@@ -12,9 +12,10 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from ..database import get_db
+from ..models import SourceEvent
 from ..security.access import current_account, permissions
 from ..services.intake import (
-    SAMPLES, IntakeUnavailable, ReplayConflict, RiderReport, record_report, sample_id,
+    SAMPLES, IntakeUnavailable, ReplayConflict, ReportForm, RiderReport, record_report, sample_id,
 )
 from .auth import require_same_origin
 
@@ -30,7 +31,7 @@ class SampleChoice(BaseModel):
 
 @router.post("/reports", dependencies=[Depends(require_same_origin)])
 def submit_report(
-    request: Request, body: RiderReport | SampleChoice, db: Session = Depends(get_db),
+    request: Request, body: RiderReport | ReportForm | SampleChoice, db: Session = Depends(get_db),
     idempotency_key: UUID | None = Header(default=None),
 ):
     """Use the same checks for a saved example and a form submission."""
@@ -38,19 +39,32 @@ def submit_report(
     started = monotonic()
     validated_at = datetime.now(timezone.utc)
     replay_key = None
-    report = SAMPLES[body.fixture] if isinstance(body, SampleChoice) else body
+    trip_unlinked = False
     try:
         # Exiting this block commits all records or rolls them all back.
         with db.begin():
-            # Only the fixed examples can run without an operator session.
-            if sample_id(report) is None:
-                operator = current_account(request, db)
-                if "support" not in permissions(operator):
-                    raise HTTPException(403, "Access denied")
-                if idempotency_key:
-                    replay_key = f"{operator.id}/{idempotency_key}"
+            actor = current_account(request, db)
+            grants = permissions(actor)
+            rider_submission = "report_issue" in grants
+            if rider_submission and not isinstance(body, (RiderReport, SampleChoice)):
+                fields = body.model_dump()
+                if body.trip_id:
+                    trip = db.get(SourceEvent, ("trips", body.trip_id))
+                    # An unknown or foreign trip must not expose evidence or delay urgent intake.
+                    trip_unlinked = not (trip and trip.processed_at and trip.payload.get("rider_id") == actor.id)
+                    if trip_unlinked:
+                        fields["trip_id"] = None
+                report = RiderReport(rider_id=actor.id, **fields)
+            elif "support" in grants and isinstance(body, (RiderReport, SampleChoice)):
+                report = SAMPLES[body.fixture] if isinstance(body, SampleChoice) else body
+            else:
+                raise HTTPException(403, "Access denied")
+            if idempotency_key and (rider_submission or sample_id(report) is None):
+                # Retry keys are unique to the signed-in submitter.
+                replay_key = f"{actor.id}/{idempotency_key}"
             ticket_id, message, deadline = record_report(
-                db, report, validated_at=validated_at, replay_key=replay_key
+                db, report, validated_at=validated_at, replay_key=replay_key,
+                allow_sample_replay=not rider_submission,
             )
     except ReplayConflict:
         raise HTTPException(409, "Report key already used") from None
@@ -67,4 +81,6 @@ def submit_report(
                    (started - request.state.ingress) * 1000, elapsed * 1000, late)
 
     # Never return internal routing, the original complaint or a login credential.
+    if trip_unlinked:
+        message += " We could not link the trip reference. The reviewer can follow up."
     return {"ticket_id": ticket_id, "message": message}

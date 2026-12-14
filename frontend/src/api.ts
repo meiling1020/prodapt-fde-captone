@@ -1,11 +1,11 @@
 export type Account = {
   account_id: string
-  role: "Support Agent" | "Admin" | "Driver"
+  role: "Support Agent" | "Admin" | "Driver" | "Rider"
   permissions: string[]
 }
 
 export class RequestError extends Error {
-  constructor(public status: number) {
+  constructor(public status: number, public detail?: string) {
     super("Request failed")
   }
 }
@@ -28,7 +28,10 @@ export async function api<T>(path: string, body?: object, retryKey?: string): Pr
     if (response.status === 401 && !path.startsWith("/auth/")) {
       window.dispatchEvent(new Event("session-ended"))
     }
-    throw new RequestError(response.status)
+    const failure: unknown = await response.json().catch(() => null)
+    const detail = failure && typeof failure === "object" && "detail" in failure && typeof failure.detail === "string"
+      ? failure.detail : undefined
+    throw new RequestError(response.status, detail)
   }
   return response.status === 204 ? (undefined as T) : response.json()
 }

@@ -41,7 +41,9 @@ Passwords use Argon2id. The server stores session token digests and invalidates 
 
 ## Simulate a Rider report
 
-Use synthetic data only. Start the [seeded HTTPS service](DEVELOPER_GUIDE.md#run-the-react-console) and send JSON to `POST /reports` with `X-Copilot-Request: 1`. No Rider account is needed. Try this request in your API client without signing in.
+Use synthetic data only. Start the [seeded HTTPS service](DEVELOPER_GUIDE.md#run-the-react-console), sign in as R-101 and submit **Rider report**. In an API client, sign in as R-101 and send the [sample report fields](USER_JOURNEYS_AND_DATA.md#report-a-longer-route-and-higher-fare) to `POST /reports` with `X-Copilot-Request: 1`. The session supplies `rider_id`. The server links a trip only when its published record belongs to that Rider. Unverified references stay unlinked for follow-up.
+
+Sign in as OP-01 to replay the historical fixtures through the same endpoint.
 
 ```json
 {"fixture":"TKT-101"}
@@ -50,23 +52,29 @@ Use synthetic data only. Start the [seeded HTTPS service](DEVELOPER_GUIDE.md#run
 - Expect ticket TKT-101 and a receipt message. A receipt grants no ticket access.
 - Replay TKT-101 or TKT-202 by fixture ID or exact form content to reuse the ticket and audit event. Replay TKT-101 on older databases to add missing intake details.
 
-For a custom report, sign in as an operator with Support permission, such as OP-01. Start with the [fare example](USER_JOURNEYS_AND_DATA.md#report-a-longer-route-and-higher-fare) and change the description. Each custom submission creates a new ticket by default. To retry a custom report safely, send a fresh UUID in the `Idempotency-Key` header on the first request and reuse that UUID with the same operator and content. Changing a keyed custom report returns 409. Use these fields.
+Each custom submission normally creates a new ticket. To retry safely, send a fresh UUID in the `Idempotency-Key` header on the first request and reuse that UUID with the same account and report content. Changing a keyed custom report returns 409 when its stored details differ. Use these fields.
 
-- Supply a synthetic `rider_id` beginning with `R-` and an optional `trip_id` beginning with `T-`. Each suffix allows 1–48 letters, digits, underscores or hyphens.
+- Supply an optional `trip_id` beginning with `T-`. The suffix allows 1–48 letters, digits, underscores or hyphens. The authenticated Support API also accepts operator submissions with an explicit synthetic `rider_id` beginning with `R-`.
 - Choose `type` from `fare_dispute`, `route`, `lost_item`, `payment` or `safety`. Include a `description` of 1–2,000 characters and a timezone-aware `reported_at` timestamp.
 - Optional `safety_indicators` fields are `immediate_danger`, `ongoing` and `injury`. Use true, false or null. Omitted answers stay unknown.
 
-- Ordinary tickets are assigned to OP-01. Safety indicators or recognised danger phrases can route a ticket to restricted Safety review regardless of submitted category.
+- Ordinary tickets are assigned to OP-01. The assigned Support reviewer sees **Rider report details** when selecting a ticket. The UI calls `GET /tickets/{ticket_id}/report` for the scoped narrative and linked trip reference. Safety indicators or recognised danger phrases can route a ticket to restricted Safety review regardless of submitted category.
 - Safety assignment stays pending if ADM-01 is unavailable or lacks the grant. Intake logs a coverage alert.
 - A storage failure returns 503. Retry with the same fixture or idempotency key after storage recovers.
 
 ## Try immediate safety escalation
 
-1. Submit `{"fixture":"TKT-202"}` to `POST /reports` using the HTTPS setup and request header above. Repeat the request. Both responses contain only a receipt.
+1. Sign in as OP-01 and submit `{"fixture":"TKT-202"}` to `POST /reports` using the HTTPS setup and request header above. Repeat the request. Both responses contain only a receipt.
 2. Sign in as ADM-01 and call `GET /safety`. Find one TKT-202 entry with S1 severity, a missing-trip flag and a deadline 60 seconds after server validation. The checklist is local. Opening the queue leaves `human_acknowledged_at` empty.
 3. Sign in as OP-01. The queue returns 403 and `GET /tickets/TKT-202` returns 404. Only active Admins with the safety-team grant see unassigned queue entries. Once assigned, only the assigned Safety Admin sees the entry.
 
 The demo treats an immediate-danger answer, recognised urgent language such as being unable to exit, or an ongoing incident with injury as S1. These are provisional rules. Explicit past and resolved serious incidents can be S2. Concerning driving on a completed trip can be S3. A follow-up with no new risk requires a verified prior safety ticket for S4. Ambiguous safety concerns stay restricted for prompt review with severity unset.
+
+An assigned Safety Admin can open **Safety Agent chat** from the bottom-right launcher. The UI sends one question at a time to `POST /safety/{ticket_id}/chat`. The Safety Agent answers supported questions about recorded severity, policy steps or human acknowledgement using read-only guidance for that ticket. The same launcher opens **Support Agent chat** for assigned fare disputes and uses `POST /chat` to look up verified evidence via MCP. Support can ask **“How much can I refund?”** and follow it with **“Why?”**. The request can include the previous topic returned by the server. That topic helps interpret the question. Every answer uses current MCP evidence for the selected ticket. The browser clears the conversation and topic on ticket change.
+
+The Admin Workbench uses `GET /tickets/admin-workbench`. It combines the Safety records the Admin can review with ordinary ticket metadata for Admins who also have the Support grant. The ordinary ticket overview and Support Agent chat can read the title, category, status and assignment through the metadata-only path. The existing assigned-ticket API governs access to report contents, fare evidence and actions. Category tabs filter the list alongside the remaining column filters.
+
+**Delete ticket** calls `POST /tickets/{ticket_id}/delete`. The server checks the Admin's grant in the write transaction and saves `deleted_at` and the audit event together. It retains the original report and linked history. Assigned Safety reports must be acknowledged first. Tickets with pending, approved or active actions remain in the Workbench so their actions can be completed or reversed.
 
 - The ticket, restricted report, queue entry and audit events commit together. S1 routing runs independently of models, MCP and search.
 - `queue_received_at` records receipt. Local logs record commit latency, missed deadlines and write failures.
@@ -80,7 +88,7 @@ The backend records durable S1 receipt without starting model screening. Other n
 
 The worker uses the [optional model configuration](#optional-model-assistance). Its only decisions are request human review and no additional flag. A flag restricts a Support ticket and can add it to the human review queue. It preserves the original validation time and any existing severity, queue deadline or acknowledgement. A missing, invalid or failed result leaves the first route in place. Regular ticket events that do not create a report ticket still use deterministic ingestion checks. Those records are outside the advisory worker's scope.
 
-To exercise the local policy, submit the TKT-202 sample or a synthetic custom report as Support. Sign in as ADM-01 to open the [Safety queue](DEVELOPER_GUIDE.md#try-the-admin-safety-view), filter by severity and inspect routing and human review times separately. For S4, submit through the API with `follow_up_ticket_id`. The reference must belong to the same rider and the follow-up must contain no new risk indicators. Support can also enter the prior reference in the custom Rider report form. Missing or unverified links go to restricted manual review. Use **Verify Safety Agent guidance** on an assigned item to run the read-only MCP calls. The queue and its local checklist stay readable during MCP failures. See the [verification evidence](evidence/tasks/RHC-018/README.md).
+To exercise the local policy, submit the TKT-202 sample or a synthetic custom report as Support. Sign in as ADM-01 and open **Workbench** to see the [Safety queue](DEVELOPER_GUIDE.md#try-the-admin-safety-view), filter by severity and inspect routing and human review times separately. For S4, submit through the Rider form or API with a prior safety ticket reference. It must belong to the same Rider, and the follow-up must contain no new risk indicators. Missing or unverified links go to restricted manual review. **Agent chat** on an assigned item uses the read-only MCP tools. The queue and its local checklist stay readable during MCP failures. See the [verification evidence](evidence/tasks/RHC-018/README.md).
 
 ## Analyse the sample fare dispute
 

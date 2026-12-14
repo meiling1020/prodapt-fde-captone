@@ -9,7 +9,7 @@ import { setTimeout as wait } from "node:timers/promises"
 import { chromium } from "playwright-core"
 import { createServer } from "vite"
 
-test("Protected Support workbench, incident board and role navigation", async t => {
+test("RideDesk sign-in, durable Rider intake and protected workbenches", async t => {
   // Keep generated passwords, the temporary certificate and database out of the project.
   const dir = mkdtempSync(join(tmpdir(), "ride-ui-"))
   const python = ".venv/bin/python"
@@ -17,6 +17,7 @@ test("Protected Support workbench, incident board and role navigation", async t 
     "OP-01": "COPILOT_SUPPORT_PASSWORD", "OP-02": "COPILOT_SECOND_SUPPORT_PASSWORD",
     "ADM-01": "COPILOT_ADMIN_PASSWORD", "D-100": "COPILOT_DRIVER_PASSWORD",
     "ADM-03": "COPILOT_SECOND_ADMIN_PASSWORD",
+    "R-101": "COPILOT_RIDER_PASSWORD",
   }
   const passwords = {}
   for (const key of Object.values(keys)) passwords[key] = randomBytes(24).toString("hex")
@@ -27,14 +28,17 @@ test("Protected Support workbench, incident board and role navigation", async t 
     COPILOT_PAYMENT_TOKEN_KEY: randomBytes(32).toString("hex"),
   }
   let backend, server, browser
-  t.after(async () => {
-    await browser?.close()
-    await server?.close()
+  async function stopBackend() {
     if (backend && backend.exitCode === null) {
       const exited = new Promise(resolve => backend.once("exit", resolve))
       backend.kill()
       await exited
     }
+  }
+  t.after(async () => {
+    await browser?.close()
+    await server?.close()
+    await stopBackend()
     rmSync(dir, { recursive: true, force: true })
   })
   // Start from an empty directory, just like a fresh checkout.
@@ -44,17 +48,21 @@ test("Protected Support workbench, incident board and role navigation", async t 
   execFileSync("backend/.venv/bin/python", ["frontend/tests/seed_workbench.py"], {
     cwd: "..", env: { ...env, ...passwords, PYTHONPATH: ["backend", "."].join(delimiter) },
   })
-  // Let the OS pick an unused port. Only connect to our own test server.
-  backend = spawn(python, ["-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", "0",
-    "--ssl-keyfile", join(dir, "local.key"), "--ssl-certfile", join(dir, "local.crt"),
-    "--no-access-log"], { cwd: "../backend", env })
-  let startup = ""
-  backend.stderr.on("data", chunk => { startup += chunk })
-  for (let i = 0; i < 100 && !startup.includes("Uvicorn running") && backend.exitCode === null; i++) {
-    await wait(100)
+  async function startBackend(requestedPort = "0") {
+    // Let the OS pick a port on first start, then reuse it with the same SQLite file.
+    backend = spawn(python, ["-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", requestedPort,
+      "--ssl-keyfile", join(dir, "local.key"), "--ssl-certfile", join(dir, "local.crt"),
+      "--no-access-log"], { cwd: "../backend", env })
+    let startup = ""
+    backend.stderr.on("data", chunk => { startup += chunk })
+    for (let i = 0; i < 100 && !startup.includes("Uvicorn running") && backend.exitCode === null; i++) {
+      await wait(100)
+    }
+    const boundPort = startup.match(/Uvicorn running on https:\/\/127\.0\.0\.1:(\d+)/)?.[1]
+    assert.ok(boundPort, "Temporary HTTPS backend did not start")
+    return boundPort
   }
-  const port = startup.match(/Uvicorn running on https:\/\/127\.0\.0\.1:(\d+)/)?.[1]
-  assert.ok(port, "Temporary HTTPS backend did not start")
+  const port = await startBackend()
   process.env.COPILOT_API_PORT = port
   // A second start must keep the certificate already loaded by FastAPI.
   execFileSync(process.execPath, ["scripts/local-tls.mjs"])
@@ -69,8 +77,31 @@ test("Protected Support workbench, incident board and role navigation", async t 
   page.on("pageerror", () => errors.push("Page error"))
   const button = name => page.getByRole("button", { name, exact: true })
   const text = value => page.getByText(value, { exact: true }).waitFor()
+  async function openTicket(id) {
+    if (await button(id).getAttribute("aria-expanded") === "false") await button(id).click()
+  }
+  async function checkTicketColumns(tableName, ticketId) {
+    const table = page.getByRole("table", { name: tableName })
+    assert.deepEqual(await table.getByRole("columnheader").allTextContents(),
+      ["Ticket ID", "Ticket title", "Severity", "Status", "Queue receipt", "Assignment"])
+    const row = table.getByRole("row").filter({ has: button(ticketId) })
+    const timestamp = row.getByRole("cell").nth(4).locator("time")
+    const iso = new Date(await timestamp.getAttribute("datetime")).toISOString()
+    const [year, month, day] = iso.slice(0, 10).split("-")
+    assert.equal(await timestamp.textContent(), `${day}/${month}/${year} ${iso.slice(11, 19)}`)
+    assert.equal(await row.getByRole("cell").nth(5).textContent(), "Me")
+  }
+  async function checkTicketLayout(detailName, stacked = false) {
+    const list = await page.locator(".workbench-split > .case-list").boundingBox()
+    const details = await page.getByRole("region", { name: detailName }).boundingBox()
+    assert.ok(list && details)
+    if (stacked) assert.ok(list.y + list.height <= details.y)
+    else {
+      assert.ok(list.x + list.width <= details.x)
+      assert.equal(list.y, details.y)
+    }
+  }
   async function login(id) {
-    await button("Sign in").click()
     await page.getByLabel("Account ID").fill(id)
     await page.getByLabel("Password").fill(passwords[keys[id]])
     await page.locator("form").getByRole("button", { name: "Sign in" }).click()
@@ -85,36 +116,107 @@ test("Protected Support workbench, incident board and role navigation", async t 
     assert.equal(await button("Safety queue").count(), 0)
   }
   await page.goto(server.resolvedUrls.local[0])
-  await button("Submit report").waitFor()
+  await button("Sign in").waitFor()
   assert.equal(await button("Workbench").count(), 0)
-  assert.equal(await page.getByLabel("Custom").count(), 0)
-  await button("Submit report").click()
-  await text("TKT-101")
-  assert.equal(await page.getByRole("main").getByText(/\bT-101\b|DEMO-FARE|₹100|approval|safety queue/i).count(), 0)
-  await button("Submit another report").click()
-  await page.getByLabel("Safety concern").check()
-  await button("Submit report").click()
-  await text("TKT-202")
-  assert.equal(await page.getByRole("main").getByText(/S1|safety queue|deadline/i).count(), 0)
+  assert.equal(await button("Rider report").count(), 0)
+  assert.equal(await button("Submit report").count(), 0)
+  assert.equal(await page.getByRole("navigation").count(), 0)
 
   // A failed sign-in must not expose the workbench.
-  await button("Sign in").click()
   await page.getByLabel("Account ID").fill("OP-01")
   await page.getByLabel("Password").fill(randomBytes(16).toString("hex"))
   await page.locator("form").getByRole("button", { name: "Sign in" }).click()
   await text("Check your account ID and password.")
   assert.equal(await button("Workbench").count(), 0)
-  await button("Rider report").click()
+  await login("R-101")
+  await page.getByRole("heading", { name: "Report a trip issue" }).waitFor()
+  assert.equal(await button("Workbench").count(), 0)
+  const riderDescription = "The fare on my receipt was higher than quoted."
+  await page.getByLabel("Issue category").selectOption("fare_dispute")
+  await page.getByLabel("What happened?").fill(riderDescription)
+  let committedReceipt
+  // Lose the response after the real API commits. The Rider retries from the same form.
+  await page.route("**/api/reports", async route => {
+    const accepted = await route.fetch()
+    committedReceipt = { status: accepted.status(), ...await accepted.json() }
+    await route.abort()
+  }, { times: 1 })
+  await button("Submit report").click()
+  await text("No receipt confirmed. Retry the same report.")
+  assert.equal(committedReceipt?.status, 200)
+  assert.equal(await page.getByLabel("What happened?").inputValue(), riderDescription)
+  await button("Submit report").click()
+  await text("Report received")
+  const riderTicket = await page.locator(".reference strong").textContent()
+  assert.equal(riderTicket, "TKT-001")
+  assert.equal(riderTicket, committedReceipt.ticket_id)
+  await button("Submit another report").click()
+  await page.getByLabel("Issue category").selectOption("safety")
+  await page.getByLabel("What happened?").fill("I cannot get out of the vehicle safely.")
+  await page.getByLabel("Are you in immediate danger?").selectOption("yes")
+  await button("Submit report").click()
+  await text("Report received")
+  const riderSafetyTicket = await page.locator(".reference strong").textContent()
+  assert.equal(riderSafetyTicket, "TKT-002")
+  assert.equal(await page.getByRole("main").getByText(/S1|safety queue|deadline/i).count(), 0)
+  await button("Submit another report").click()
+  await page.getByLabel("Issue category").selectOption("safety")
+  await page.getByLabel("What happened?").fill("Please review a concern about my trip.")
+  await button("Submit report").click()
+  await text("Report received")
+  const unclassifiedTicket = await page.locator(".reference strong").textContent()
+  assert.equal(unclassifiedTicket, "TKT-003")
+  await logout()
+
+  // Read the committed rows on a separate connection after stopping the API.
+  await stopBackend()
+  const stored = JSON.parse(execFileSync("backend/.venv/bin/python", ["-c", `
+import json
+import sqlite3
+import sys
+from pathlib import Path
+
+database, support_id, safety_id, unclassified_id, description = sys.argv[1:]
+with sqlite3.connect(Path(database).as_uri() + "?mode=ro", uri=True) as db:
+    tickets = db.execute("""SELECT t.id, t.access_label, t.assigned_to, s.ticket_id, s.severity
+        FROM tickets AS t JOIN restricted_reports AS r ON r.ticket_id = t.id
+        LEFT JOIN safety_queue AS s ON s.ticket_id = t.id
+        WHERE t.id IN (?, ?, ?)""", (support_id, safety_id, unclassified_id)).fetchall()
+    identical_reports = db.execute("SELECT COUNT(*) FROM restricted_reports WHERE description = ?",
+                                   (description,)).fetchone()[0]
+print(json.dumps({"tickets": {row[0]: row[1:] for row in tickets}, "identical_reports": identical_reports}))
+`, env.COPILOT_DB_PATH, riderTicket, riderSafetyTicket, unclassifiedTicket, riderDescription], { cwd: "..", encoding: "utf8" }))
+  assert.deepEqual(stored, { tickets: {
+    [riderTicket]: ["support", "OP-01", null, null],
+    [riderSafetyTicket]: ["safety", "ADM-01", riderSafetyTicket, "S1"],
+    [unclassifiedTicket]: ["safety", "ADM-01", unclassifiedTicket, null],
+  }, identical_reports: 1 })
+  assert.equal(await startBackend(port), port)
+
   await login("OP-01")
+  // The separate canned Safety scenario carries the sample contact used in the reveal check.
+  assert.equal(await page.evaluate(async () => (await fetch("/api/reports", {
+    method: "POST", headers: { "Content-Type": "application/json", "X-Copilot-Request": "1" },
+    body: JSON.stringify({ fixture: "TKT-202" }),
+  })).status), 200)
   await page.reload()
   const nav = page.getByRole("navigation", { name: "Main" })
   await nav.getByRole("button", { name: "Workbench", exact: true }).waitFor()
   assert.equal(await button("Workbench").getAttribute("aria-current"), "true")
   const sidebarLabels = () => nav.locator(".sidebar-tab").allTextContents()
-  assert.deepEqual(await sidebarLabels(), ["Workbench", "Incidents", "Approvals", "Rider report"])
-  await button("Support tickets").waitFor()
+  assert.deepEqual(await sidebarLabels(), ["Workbench", "Incidents", "Approvals"])
   await page.getByRole("table", { name: "Assigned Support tickets" })
     .getByRole("columnheader", { name: "Ticket ID", exact: true }).waitFor()
+  await checkTicketColumns("Assigned Support tickets", riderTicket)
+  await checkTicketLayout("Support ticket details")
+  assert.equal(await page.getByLabel("Ticket ID").inputValue(), riderTicket)
+  assert.equal(await button(riderTicket).getAttribute("aria-expanded"), "true")
+  await page.getByRole("row").filter({ has: button(riderTicket) }).getByRole("cell").nth(1).click()
+  await page.getByRole("region", { name: "Support ticket details" }).waitFor({ state: "detached" })
+  assert.equal(await button(riderTicket).getAttribute("aria-expanded"), "false")
+  await button(riderTicket).press("Enter")
+  await page.getByRole("region", { name: "Support ticket details" }).waitFor()
+  await button("TKT-101").click()
   assert.equal(await button("Safety queue").count(), 0)
   assert.ok(await button("Incidents").isEnabled())
   // Desktop navigation sits beside the work area, with a visible current page.
@@ -157,27 +259,50 @@ test("Protected Support workbench, incident board and role navigation", async t 
     else assert.equal(await page.getByText(note, { exact: true }).count(), 0)
     assert.equal(await page.getByText("Showing rules-based findings.", { exact: true }).count(), 0)
   }
-  await text("Copilot chat")
-  const question = page.getByLabel("Ticket question")
+  await button("Open Support Agent chat").click()
+  const supportChat = page.getByRole("region", { name: "Support Agent chat" })
+  const question = supportChat.getByLabel("Ticket question")
+  const conversation = supportChat.getByRole("log", { name: "Conversation" })
   assert.equal(await page.getByLabel("Ticket ID").inputValue(), "TKT-101")
-  await question.fill("Analyse dispute")
-  await button("Ask about this ticket").click()
-  await text("₹100.00")
-  await question.fill("Why was the fare higher?")
-  await button("Ask about this ticket").click()
-  await page.getByText(/settled fare of ₹640.00 was ₹260.00 higher/).waitFor()
-  await text("DEMO-FARE-v1 §2")
-  // The UI must show a restricted response and clear the typed question.
+  await supportChat.getByRole("button", { name: "Why was the fare higher?", exact: true }).click()
+  await supportChat.getByRole("button", { name: "Send" }).click()
+  await conversation.getByText(/settled fare of ₹640.00 was ₹260.00 higher/).waitFor()
+  await conversation.getByText("DEMO-FARE-v1 §2", { exact: true }).waitFor()
+  await question.fill("How much can I refund?")
+  await supportChat.getByRole("button", { name: "Send" }).click()
+  await conversation.getByText(/support a ₹100\.00 refund recommendation/).waitFor()
+  await question.fill("Why?")
+  await supportChat.getByRole("button", { name: "Send" }).click()
+  await conversation.getByText(/Prior corrections of ₹40\.00 leave ₹100\.00 outstanding/).waitFor()
+  await conversation.getByText(/settled fare of ₹640.00 was ₹260.00 higher/).waitFor()
+  // A rejected question is cleared without replacing the accepted conversation.
   await question.fill("What is the rider's home address?")
-  await button("Ask about this ticket").click()
-  await text("This question is restricted. Try asking why the fare was higher, how much can be refunded, or which fare policy applies.")
+  await supportChat.getByRole("button", { name: "Send" }).click()
+  await text("This question is restricted. Ask about the fare, refund amount, or fare policy.")
   assert.equal(await question.inputValue(), "")
-  assert.equal(await page.getByText("DEMO-A", { exact: true }).count(), 0)
+  assert.equal(await conversation.getByText("What is the rider's home address?", { exact: true }).count(), 0)
+  await page.setViewportSize({ width: 375, height: 800 })
+  const chatBox = await supportChat.boundingBox()
+  assert.ok(chatBox && chatBox.x >= 0 && chatBox.x + chatBox.width <= 375 && chatBox.y + chatBox.height <= 800)
+  await question.press("Escape")
+  await supportChat.waitFor({ state: "detached" })
+  await button("Open Support Agent chat").click()
+  await conversation.getByText(/settled fare of ₹640.00 was ₹260.00 higher/).waitFor()
+  await supportChat.getByRole("button", { name: "Close agent chat" }).click()
+  await page.setViewportSize({ width: 1280, height: 840 })
 
   await button("TKT-102").click()
   assert.equal(await question.count(), 0)
+  await button("Open Support Agent chat").click()
+  await supportChat.getByRole("button", { name: "What is this ticket about?", exact: true }).click()
+  await supportChat.getByRole("button", { name: "Send" }).click()
+  await conversation.getByText(/Payment issue is the recorded ticket title/).waitFor()
+  await supportChat.getByRole("button", { name: "Close agent chat" }).click()
   assert.equal(await button("TKT-203").count(), 0)
   await button("TKT-301").click()
+  await button("Open Support Agent chat").click()
+  assert.equal(await conversation.getByText(/settled fare of ₹640.00/).count(), 0)
+  await supportChat.getByRole("button", { name: "Close agent chat" }).click()
   await button("Analyse dispute").click()
   await text("Manual review needed")
   await text("GPS evidence needs review.")
@@ -198,6 +323,7 @@ test("Protected Support workbench, incident board and role navigation", async t 
   await page.getByLabel("City").selectOption("NYC")
   await text("No published incidents for this selection.")
   await button("Workbench").click()
+  await button("TKT-101").click()
   await button("Analyse dispute").click()
   await text("₹100.00")
   await page.setViewportSize({ width: 375, height: 800 })
@@ -205,18 +331,18 @@ test("Protected Support workbench, incident board and role navigation", async t 
   const compactContent = await page.getByRole("main").boundingBox()
   assert.ok(compactSidebar && compactContent && compactSidebar.y + compactSidebar.height <= compactContent.y)
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  await checkTicketLayout("Support ticket details", true)
   await page.getByLabel("Ticket ID").fill("TKT-202")
   assert.equal(await page.getByText("Model status", { exact: true }).count(), 0)
   assert.equal(await page.getByText("₹100.00", { exact: true }).count(), 0)
   await button("Analyse dispute").click()
   await page.getByRole("alert").waitFor()
-  await button("Rider report").click()
-  await page.getByLabel("Custom").check()
-  await page.getByLabel("Rider ID").fill("R-123")
-  await page.getByLabel("Description").fill("Please check the fare")
-  await button("Submit report").click()
-  await text("Report received")
-  await button("Workbench").click()
+  assert.equal(await button(riderSafetyTicket).count(), 0)
+  await button(riderTicket).click()
+  const supportDetails = page.getByRole("region", { name: "Support ticket details" })
+  await supportDetails.getByRole("heading", { name: "Fare dispute", exact: true }).waitFor()
+  await supportDetails.getByText(riderTicket, { exact: true }).waitFor()
+  await supportDetails.getByText(riderDescription, { exact: true }).waitFor()
   await button("Analyse dispute").click()
   await text("Manual review needed")
   await page.getByLabel("Ticket ID").fill("TKT-101")
@@ -237,11 +363,67 @@ test("Protected Support workbench, incident board and role navigation", async t 
   await page.setViewportSize({ width: 1280, height: 840 })
   await login("ADM-01")
   await page.getByRole("heading", { name: "Workbench", exact: true }).waitFor()
-  assert.deepEqual(await sidebarLabels(), ["Workbench", "Licence reviews", "Approvals", "Rider report"])
-  await page.getByRole("table", { name: "Safety reports" })
-    .getByRole("columnheader", { name: "Safety report", exact: true }).waitFor()
-  await button("TKT-202").click()
-  await text("TKT-202 · Immediate danger")
+  assert.deepEqual(await sidebarLabels(), ["Workbench", "Licence reviews", "Approvals"])
+  assert.equal(await page.getByRole("group", { name: "Workbench queues" }).count(), 0)
+  assert.equal(await page.getByRole("table", { name: "Assigned Support tickets" }).count(), 0)
+  await button(riderSafetyTicket).waitFor()
+  await page.getByRole("table", { name: "Admin tickets" })
+    .getByRole("columnheader", { name: "Ticket ID", exact: true }).waitFor()
+  await checkTicketColumns("Admin tickets", riderSafetyTicket)
+  await checkTicketLayout("Safety ticket details")
+  const scroller = page.getByRole("region", { name: "Admin ticket list" })
+  assert.ok(await scroller.evaluate(element => {
+    element.scrollLeft = element.scrollWidth
+    const scrolled = element.scrollLeft > 0
+    element.scrollLeft = 0
+    return scrolled && element.scrollWidth > element.clientWidth
+  }))
+  const categories = page.getByRole("group", { name: "Ticket categories" })
+  await categories.getByRole("button", { name: /^fare dispute$/i }).click()
+  await page.getByLabel("Filter by assignment").selectOption("OP-01")
+  await openTicket(riderTicket)
+  const supportOverview = page.getByRole("region", { name: "Support ticket overview" })
+  await supportOverview.getByText(riderTicket, { exact: true }).waitFor()
+  assert.equal(await button(riderSafetyTicket).count(), 0)
+  assert.equal(await supportOverview.getByText(riderDescription, { exact: true }).count(), 0)
+  await button("Open Support Agent chat").click()
+  await supportChat.getByRole("button", { name: "Who is assigned?", exact: true }).click()
+  await supportChat.getByRole("button", { name: "Send" }).click()
+  await conversation.getByText("Assigned to OP-01.", { exact: true }).waitFor()
+  await supportChat.getByRole("button", { name: "Close agent chat" }).click()
+  // A Vite refresh can load the new UI while an older FastAPI process is still running.
+  await page.route(`**/tickets/${riderTicket}/delete`, route => route.fulfill({ status: 404, json: { detail: "Not Found" } }), { times: 1 })
+  page.once("dialog", dialog => dialog.accept())
+  await supportOverview.getByRole("button", { name: "Delete ticket" }).click()
+  await text("The running API does not have ticket deletion yet. Restart the API, then refresh the Workbench.")
+  const deletion = page.waitForResponse(response => response.url().endsWith(`/tickets/${riderTicket}/delete`))
+  page.once("dialog", dialog => dialog.accept())
+  await supportOverview.getByRole("button", { name: "Delete ticket" }).click()
+  assert.equal((await deletion).status(), 200)
+  await button(riderTicket).waitFor({ state: "detached" })
+  await button("Refresh queue").click()
+  await page.getByRole("table", { name: "Admin tickets" }).waitFor()
+  assert.equal(await button(riderTicket).count(), 0)
+  await page.getByLabel("Filter by assignment").selectOption("")
+  await categories.getByRole("button", { name: "All tickets", exact: true }).click()
+  const severityFilter = page.getByLabel("Filter by severity")
+  const ticketFilter = page.getByLabel("Filter by Ticket ID")
+  await severityFilter.selectOption("S1")
+  assert.equal(await button(unclassifiedTicket).count(), 0)
+  await severityFilter.selectOption("")
+  await ticketFilter.fill(unclassifiedTicket)
+  const safetyDetails = page.getByRole("region", { name: "Safety ticket details" })
+  await safetyDetails.getByText(unclassifiedTicket, { exact: true }).waitFor()
+  await safetyDetails.getByRole("heading", { name: "Safety review", exact: true }).waitFor()
+  await button(unclassifiedTicket).click()
+  await safetyDetails.waitFor({ state: "detached" })
+  assert.equal(await button(unclassifiedTicket).getAttribute("aria-expanded"), "false")
+  await button(unclassifiedTicket).click()
+  await safetyDetails.getByText(unclassifiedTicket, { exact: true }).waitFor()
+  await ticketFilter.fill("")
+  await openTicket("TKT-202")
+  await safetyDetails.getByText("TKT-202", { exact: true }).waitFor()
+  await safetyDetails.getByRole("heading", { name: "Immediate danger", exact: true }).waitFor()
   await page.locator("dt").getByText("Queue receipt", { exact: true }).waitFor()
   await text("Routing deadline")
   await text("Human acknowledgement")
@@ -256,22 +438,31 @@ test("Protected Support workbench, incident board and role navigation", async t 
         `${label} should be visible at the ${edge} of the workbench`)
     }
   }
-  await button("Verify Safety Agent guidance").click()
-  await text("Safety Agent guidance checked for this case.")
+  await button("Open Safety Agent chat").click()
+  const safetyChat = page.getByRole("region", { name: "Safety Agent chat" })
+  const safetyQuestion = safetyChat.getByLabel("Ticket question")
+  await safetyQuestion.fill("How urgent is this report?")
+  await safetyChat.getByRole("button", { name: "Send" }).click()
+  await text("Recorded severity: S1.")
+  await safetyQuestion.fill("Has this been acknowledged?")
+  await safetyChat.getByRole("button", { name: "Send" }).click()
+  await text("The report is in the queue and is awaiting human acknowledgement.")
   await page.locator("dd").getByText("Pending", { exact: true }).waitFor()
   assert.equal(await page.getByText("I cannot get out of the vehicle safely right now.").count(), 0)
   await button("Acknowledge").waitFor()
-  await button("S2").click()
-  await button("TKT-302").click()
+  await severityFilter.selectOption("S2")
+  await openTicket("TKT-302")
+  assert.equal(await safetyQuestion.count(), 0)
   await button("Propose temporary suspension").click()
   await text("Proposal recorded · proposed. Open Approvals to review it.")
-  await button("S4").click()
+  await severityFilter.selectOption("S4")
   await button("TKT-205").waitFor()
-  await button("S1").click()
-  await button("TKT-202").click()
-  await text("TKT-202 · Immediate danger")
+  await severityFilter.selectOption("S1")
+  await openTicket("TKT-202")
+  await safetyDetails.getByText("TKT-202", { exact: true }).waitFor()
+  await safetyDetails.getByRole("heading", { name: "Immediate danger", exact: true }).waitFor()
   await button("Refresh queue").click()
-  await button("TKT-202").click()
+  await openTicket("TKT-202")
   await page.locator("dd").getByText("Pending", { exact: true }).waitFor()
   await button("Acknowledge").click()
   await page.locator("dd").getByText("Pending", { exact: true }).waitFor({ state: "hidden" })
@@ -282,9 +473,8 @@ test("Protected Support workbench, incident board and role navigation", async t 
   await page.locator('output[aria-label="synthetic phone"]').waitFor()
   await button("Hide identifier").click()
   assert.equal(await page.locator('output[aria-label="synthetic phone"]').count(), 0)
-  await button("Support tickets").click()
-  await text("No Support tickets assigned.")
-  assert.equal(await page.getByRole("table", { name: "Safety reports" }).count(), 0)
+  assert.equal(await button("Support tickets").count(), 0)
+  assert.equal(await button("Safety queue").count(), 0)
   await button("Licence reviews").click()
   await button("LC-55120").click()
   const currentLicence = page.getByRole("img", { name: "Masked current licence" })

@@ -91,6 +91,8 @@ def open_database(path: Path | None = None):
         connection.exec_driver_sql("BEGIN IMMEDIATE")
         Base.metadata.create_all(connection)
         ticket_columns = {col.name for col in connection.exec_driver_sql("PRAGMA table_info(tickets)")}
+        if "deleted_at" not in ticket_columns:
+            connection.exec_driver_sql("ALTER TABLE tickets ADD COLUMN deleted_at VARCHAR")
         if "status" not in ticket_columns:
             connection.exec_driver_sql("""ALTER TABLE tickets ADD COLUMN status VARCHAR NOT NULL DEFAULT 'open'
                 CHECK(status IN ('open', 'in_review', 'resolved'))""")

@@ -40,7 +40,7 @@ def snapshot(db, ticket_id):
     case = db.get(Ticket, ticket_id)
     original = db.get(ReportOriginal, ticket_id)
     queue = db.get(SafetyQueueItem, ticket_id)
-    if (not case or not original or case.access_label not in ("support", "safety")
+    if (not case or case.deleted_at or not original or case.access_label not in ("support", "safety")
             or (queue and queue.severity == "S1")):
         return None
     # Keep the digest local. Changes in evidence, owner or queue state invalidate a reply.
@@ -120,8 +120,9 @@ async def screen_case(engine, ticket_id):
 def pending_ids(engine):
     with Session(engine) as db:
         return list(db.scalars(select(SafetyAdvisory.ticket_id)
+            .join(Ticket, Ticket.id == SafetyAdvisory.ticket_id)
             .outerjoin(SafetyQueueItem, SafetyQueueItem.ticket_id == SafetyAdvisory.ticket_id)
-            .where(SafetyAdvisory.status == "pending",
+            .where(Ticket.deleted_at.is_(None), SafetyAdvisory.status == "pending",
                    or_(SafetyQueueItem.severity.is_(None), SafetyQueueItem.severity != "S1"))
             .order_by(SafetyAdvisory.ticket_id).limit(8)))
 
@@ -155,3 +156,31 @@ async def review(engine, token, ticket_id):
     except Exception:
         # The separate queue remains readable during an MCP outage.
         raise HTTPException(503, "Safety guidance unavailable") from None
+
+
+async def answer_question(engine, token, ticket_id, question):
+    # Match complete questions so extra instructions or private requests cannot reach tools.
+    phrase = " ".join(question.casefold().split()).rstrip("?!. ")
+    topics = {
+        "how urgent is this report": "severity",
+        "what is the severity": "severity",
+        "what should i do next": "steps",
+        "what should happen in the next 15 minutes": "steps",
+        "has this been acknowledged": "acknowledgement",
+    }
+    topic = topics.get(phrase)
+    if topic is None:
+        raise HTTPException(422, "Unsupported safety question")
+    guidance = await review(engine, token, ticket_id)
+    status = guidance["get_safety_case_status"]
+    if topic == "steps":
+        policy = guidance["get_safety_policy"]
+        return {"answer": f"Follow {policy['policy']}.", "steps": policy["next_15_minutes"]}
+    if topic == "acknowledgement":
+        answer = ("A human reviewer has acknowledged this report." if status["human_acknowledged_at"]
+                  else "The report is in the queue and is awaiting human acknowledgement.")
+        return {"answer": answer}
+    severity = status["severity"]
+    if severity is None:
+        return {"answer": "This report is awaiting severity classification."}
+    return {"answer": f"Recorded severity: {severity}."}

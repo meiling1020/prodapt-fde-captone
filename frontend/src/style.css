@@ -14,6 +14,17 @@ body, h1, h2, blockquote, fieldset { margin: 0 }
 .sidebar-nav .outline { border-color: #ffffff70 }
 .brand { font-size: 23px; letter-spacing: -1px; gap: 9px }
 main { width: min(930px, 92%); margin: clamp(34px, 8vh, 90px) auto }
+.workbench-main { width: min(1320px, 94%) }
+.login-page { display: grid; align-content: center; min-height: 100dvh; width: min(100% - 32px, 460px); margin: 0 auto; padding-block: 24px }
+.login-page form { width: 100% }
+.login-page .brand { margin-bottom: 24px; color: var(--green) }
+.report-page { max-width: 660px }
+.report-page form { margin-top: 24px }
+.report-page > form > fieldset > label:first-child { margin-top: 0 }
+.form-hint { font-size: 14px; margin-top: 6px }
+.report-safety { margin-top: 24px; padding: 16px; border: 1px solid var(--line); border-radius: 10px }
+.report-safety legend { padding: 0 6px }
+.report-description { white-space: pre-wrap }
 h1 { font-size: clamp(32px, 5vw, 42px); letter-spacing: -.045em; line-height: 1.18 }
 h2, legend { font-size: 17px; font-weight: 680; letter-spacing: -.02em }
 .eyebrow { font-size: 12px; font-weight: 750; letter-spacing: .12em; color: var(--green); text-transform: uppercase; margin-bottom: 9px }
@@ -102,10 +113,11 @@ ul { padding-left: 20px }
 button[aria-pressed=true] { background: #e9f6ef; color: var(--green); border-color: #8fbcb0 }
 
 /* Both queues share the same table and selection cues. */
-.queues { display: flex; gap: 8px; margin: 0 0 18px }
-.queues button[aria-pressed=true] { background: var(--green); color: white; border-color: var(--green) }
 .case-list { padding: 0; overflow: hidden }
 .case-list h2, .case-list > p, .case-list .filter-row { margin: 16px 22px }
+.ticket-category-tabs { display: flex; gap: 6px; overflow-x: auto; padding: 10px 14px; border-bottom: 1px solid var(--line) }
+.ticket-category-tabs button { flex-shrink: 0; white-space: nowrap; padding: 7px 12px }
+.ticket-category-tabs button[aria-pressed=true] { background: var(--green); color: white }
 .count { font-size: 14px; color: var(--green); background: #e6f4ef; padding: 3px 9px; border-radius: 20px }
 .table-scroll { overflow: auto; max-height: 300px }
 .case-list table { width: 100%; border-spacing: 0; text-align: left; font-size: 14px; white-space: nowrap }
@@ -116,16 +128,86 @@ button[aria-pressed=true] { background: #e9f6ef; color: var(--green); border-col
 .case-list tr.selected { background: #e6f4ef }
 .selected td:first-child { box-shadow: inset 4px 0 var(--green) }
 .case-list td button { color: var(--green); background: transparent; border: 0; padding: 4px 6px }
+.ticket-time { white-space: nowrap; font-variant-numeric: tabular-nums }
 .category::first-letter { text-transform: uppercase }
 .badge.muted { background: #f0f3f5; color: #435567 }
-.safety-view > .panel + .panel, .case-tools { margin-top: 18px }
+.workbench-split { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 18px; margin-top: 18px }
+.workbench-detail { min-width: 0 }
+.ticket-detail-header h2 { font-size: clamp(23px, 2vw, 28px); line-height: 1.2 }
+.ticket-detail-header .eyebrow { margin-top: 0; letter-spacing: .035em }
+.ticket-detail-heading { display: flex; align-items: start; justify-content: space-between; gap: 12px }
+.ticket-delete { flex-shrink: 0; color: #9d332c; border-color: #e7bcb6 }
+.ticket-delete:hover { background: #ffefed; color: #9d332c }
+.ticket-detail-section { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line) }
+.ticket-detail-section h3 { margin: 0; font-size: 16px }
+.ticket-detail-section + .case-tools { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line) }
 .case-tools { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 18px }
 .case-tools > label, .case-tools .analyse { margin: 0 }
-.case-tools > :is(.chat, .grid, p) { grid-column: 1 / -1; min-width: 0; margin: 0 }
+.case-tools > :is(.grid, p) { grid-column: 1 / -1; min-width: 0; margin: 0 }
+@media (min-width: 1021px) {
+  .workbench-split:has(> .workbench-detail) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) }
+  .workbench-split .table-scroll { max-height: 62vh }
+  .workbench-split .case-list table { white-space: normal }
+  .workbench-split .case-list th, .workbench-split .case-list td { padding-inline: 8px }
+  .workbench-detail .case-tools > .grid { grid-template-columns: minmax(0, 1fr) }
+}
 @media (max-width: 760px) {
   .case-tools { grid-template-columns: minmax(0, 1fr) }
   .case-list th, .case-list td { padding: 8px 10px }
 }
+.workbench-split .admin-ticket-list table { min-width: 940px; white-space: nowrap }
+.ticket-column-filters td { background: #f3f7f8 }
+.ticket-column-filters :is(input, select) { min-width: 90px; margin: 0; padding: 6px 8px; font-size: 14px }
+.ticket-column-filters input[type="date"] { min-width: 140px }
+.ticket-column-filters input::placeholder { color: #526977 }
+
+.ticket-chat-widget {
+  position: fixed;
+  inset: auto max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) auto;
+  z-index: 10;
+  display: grid;
+  justify-items: end;
+  gap: 10px;
+}
+.ticket-chat-launcher {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--green);
+  color: white;
+  box-shadow: 0 4px 16px #17323d38;
+}
+.ticket-chat-launcher:hover { background: #064f46; color: white }
+.ticket-chat-panel {
+  display: flex;
+  flex-direction: column;
+  width: min(380px, calc(100vw - 32px));
+  height: min(490px, calc(100dvh - 105px));
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: white;
+  box-shadow: 0 8px 28px #17323d26;
+}
+.ticket-chat-header { display: flex; align-items: start; justify-content: space-between; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--line) }
+.ticket-chat-header p { margin: 2px 0 0; font-size: 14px; overflow-wrap: anywhere }
+.ticket-chat-header button { min-width: 36px; padding: 1px 8px; font-size: 21px }
+.ticket-chat-log { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 16px; font-size: 14px }
+.ticket-chat-starters { display: grid; justify-items: start; gap: 8px }
+.ticket-chat-starters p { margin-top: 0 }
+.ticket-chat-starters button { text-align: left }
+.ticket-chat-turn { display: grid; gap: 8px; margin-bottom: 12px }
+.ticket-chat-message { justify-self: start; max-width: 94%; padding: 10px 12px; border-radius: 12px; background: #f0f4f6; overflow-wrap: anywhere }
+.ticket-chat-message.from-reviewer { justify-self: end; background: #e6f4ef }
+.ticket-chat-message p { margin-top: 3px; color: inherit }
+.ticket-chat-message :is(ul, ol) { margin: 5px 0 0; padding-left: 20px }
+.ticket-chat-sources { margin-top: 8px; font-size: 13px }
+.ticket-chat-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--line) }
+.ticket-chat-form input, .ticket-chat-form button { margin: 0; min-height: 44px }
+.ticket-chat-panel :is(.ticket-chat-error, .ticket-chat-pending) { margin: 0 12px 8px; font-size: 14px }
 
 .review-panel { margin-top: 18px }
 .review-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin-top: 16px }

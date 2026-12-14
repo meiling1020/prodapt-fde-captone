@@ -12,7 +12,6 @@ from app.seeds.demo import DEMO_ACCOUNTS, seed_base
 TEST_ACCOUNTS = {
     **DEMO_ACCOUNTS,
     "OP-02": (Role.SUPPORT, [], "COPILOT_SECOND_SUPPORT_PASSWORD"),
-    "D-100": (Role.DRIVER, [], "COPILOT_DRIVER_PASSWORD"),
 }
 
 
@@ -47,9 +46,8 @@ def seed_database():
             seed_base(db)
             # Exercise narrow access with additional identities in the test database only.
             db.get(Account, "ADM-01").grants = ["safety_team"]
-            for key in ("OP-02", "D-100"):
-                role, grants, _ = TEST_ACCOUNTS[key]
-                db.add(Account(id=key, role=role, grants=grants, password_hash=PASSWORDS.hash(passwords[key])))
+            db.add(Account(id="OP-02", role=Role.SUPPORT, grants=[],
+                           password_hash=PASSWORDS.hash(passwords["OP-02"])))
         return passwords
 
     return provision

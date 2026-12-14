@@ -21,7 +21,7 @@ from ..services.search import fare_source
 from ..tools.mcp_server import binding, connect
 
 
-FareFollowUp = Literal["higher_fare", "refund", "policy"]
+FareFollowUp = Literal["higher_fare", "refund", "refund_reason", "policy"]
 CURRENCY_SYMBOLS = {"INR": "₹", "USD": "US$"}
 
 
@@ -37,7 +37,27 @@ def trip_map(db, trip_id):
     return {"trip_map": {"pickup_zone": pickup, "dropoff_zone": dropoff}} if pickup and dropoff else {}
 
 
-async def investigate(engine, token, ticket_id, *, follow_up: FareFollowUp | None = None):
+async def answer_ticket_overview(engine, token, ticket_id, topic):
+    """Answer ordinary ticket questions using the metadata-only MCP task."""
+    try:
+        async with connect(engine, token, agent="support", task="ticket_overview", ticket_id=ticket_id) as (client, args):
+            result = await client.call_tool("ticket_summary", args)
+            facts = result.structuredContent
+            if result.isError or not facts:
+                raise PermissionError
+    except (PermissionError, HTTPException):
+        raise HTTPException(404, "Record unavailable") from None
+    status = facts["status"].replace("_", " ")
+    if topic == "status":
+        answer = f"This ticket is {status}."
+    elif topic == "assignment":
+        answer = f"Assigned to {facts['assignment']}." if facts["assignment"] != "Unassigned" else "This ticket is unassigned."
+    else:
+        answer = f"{facts['title']} is the recorded ticket title. Its current status is {status}."
+    return {"ticket_id": ticket_id, "chat_answer": answer, "evidence": [ticket_id]}
+
+
+async def investigate(engine, token, ticket_id, *, follow_up: FareFollowUp | None = None, use_model: bool = True):
     """Each MCP call rechecks the same assignment and evidence version."""
     deadline = monotonic() + 30
     # This cache belongs to one analysis. Never share it across requests.
@@ -80,7 +100,8 @@ async def investigate(engine, token, ticket_id, *, follow_up: FareFollowUp | Non
         result["policy_summary"] = policy["citations"][0]
         facts = generation.FareFacts(recommendation=result["recommendation"],
                                      route_deviation=result["route_deviation"])
-        guidance = await generation.generator.fare(facts, deadline)
+        # Chat explains verified tool evidence directly. Analysis can still request a guidance note.
+        guidance = await generation.generator.fare(facts, deadline) if use_model else generation.Guidance()
         try:
             # Access or evidence may have changed while a model was running.
             with Session(engine) as db:
@@ -224,6 +245,8 @@ def answer_fare_question(follow_up: FareFollowUp, fare: FareEvidence, result: di
                 "after prior corrections and the refundable balance are applied. Independent approval is required.")
     if follow_up == "policy":
         return f"The verified fare policy is {result['evidence'][1]}. {result['policy_summary']}"
+    if follow_up == "refund_reason":
+        return result["explanation"]
 
     if fare.settled <= fare.estimated:
         return (f"The settled fare of {symbol}{fare.settled:.2f} did not exceed "

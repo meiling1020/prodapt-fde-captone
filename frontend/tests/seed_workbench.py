@@ -20,7 +20,6 @@ def main():
             seed(db)
             for key, role, variable, grants in (
                 ("OP-02", Role.SUPPORT, "COPILOT_SECOND_SUPPORT_PASSWORD", []),
-                ("D-100", Role.DRIVER, "COPILOT_DRIVER_PASSWORD", []),
                 ("ADM-03", Role.ADMIN, "COPILOT_SECOND_ADMIN_PASSWORD", ["trust_and_safety_lead"]),
             ):
                 db.add(Account(id=key, role=role, grants=grants,

@@ -5,7 +5,7 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
 from app.database import open_database
-from app.models import Account, Ticket, DriverReview, LoginSession, Role, SafetyQueueItem, SourceEvent, SuspensionReview
+from app.models import Account, AuditEvent, DriverReview, LoginSession, ReportOriginal, Role, SafetyQueueItem, SourceEvent, SuspensionReview, Ticket
 from app.security.access import ADMIN_GRANTS, COOKIE, PASSWORDS, digest, permissions
 from app.seeds.demo import DEMO_ACCOUNTS, SeedPasswords, seed, seed_base
 
@@ -142,11 +142,11 @@ def test_interactive_seed_prompts_only_for_missing_passwords(tmp_path, monkeypat
     try:
         with Session(engine) as db, db.begin():
             seed(db, interactive=True)
-            assert len(prompts) == 1
+            assert len(prompts) == 3
             assert db.get(Ticket, "TKT-101").assigned_to == "OP-01"
             assert db.get(SuspensionReview, "TKT-302").reviewed_by == "ADM-01"
             assert db.get(DriverReview, "LC-55120").assigned_to == "ADM-01"
-            assert {a.id for a in db.scalars(select(Account))} == {"OP-01", "ADM-01"}
+            assert {a.id for a in db.scalars(select(Account))} == set(DEMO_ACCOUNTS)
             assert permissions(db.get(Account, "ADM-01")) == ADMIN_GRANTS
             # Recreate a previous compliance assignment and check migration on rerun.
             retired = Account(id="ADM-02", role=Role.ADMIN, grants=["compliance"],
@@ -157,7 +157,7 @@ def test_interactive_seed_prompts_only_for_missing_passwords(tmp_path, monkeypat
             db.flush()
             original_hash = db.get(Account, "ADM-01").password_hash
             seed(db, interactive=True)
-            assert len(prompts) == 1
+            assert len(prompts) == 3
             assert db.get(Account, "ADM-01").password_hash == original_hash
             assert not retired.active
             assert db.get(DriverReview, "LC-55120").assigned_to == "ADM-01"
@@ -168,19 +168,26 @@ def test_interactive_seed_prompts_only_for_missing_passwords(tmp_path, monkeypat
 def test_seed_uses_dotenv_for_new_accounts_only(tmp_path, monkeypatch):
     dotenv = tmp_path / ".env"
     monkeypatch.setitem(SeedPasswords.model_config, "env_file", dotenv)
-    file_support, file_admin, env_admin = (secrets.token_hex(4) for _ in range(3))
+    file_support, file_admin, env_admin, file_rider, file_driver = (secrets.token_hex(4) for _ in range(5))
     monkeypatch.delenv("COPILOT_SUPPORT_PASSWORD", raising=False)
     monkeypatch.setenv("COPILOT_ADMIN_PASSWORD", env_admin)
+    monkeypatch.delenv("COPILOT_RIDER_PASSWORD", raising=False)
+    monkeypatch.delenv("COPILOT_DRIVER_PASSWORD", raising=False)
     dotenv.write_text(f'COPILOT_SUPPORT_PASSWORD="{file_support}"\n'
-                      f"COPILOT_ADMIN_PASSWORD={file_admin}\nRHC_SEARCH_TOP_K=4\n")
+                      f"COPILOT_ADMIN_PASSWORD={file_admin}\nCOPILOT_RIDER_PASSWORD={file_rider}\n"
+                      f"COPILOT_DRIVER_PASSWORD={file_driver}\nRHC_SEARCH_TOP_K=4\n")
     engine = open_database(tmp_path / "setup.sqlite3")
     try:
         with Session(engine) as db, db.begin():
             seed_base(db)
             support_hash = db.get(Account, "OP-01").password_hash
             admin_hash = db.get(Account, "ADM-01").password_hash
+            rider_hash = db.get(Account, "R-101").password_hash
+            driver_hash = db.get(Account, "D-100").password_hash
             assert PASSWORDS.verify(support_hash, file_support)
             assert PASSWORDS.verify(admin_hash, env_admin)
+            assert PASSWORDS.verify(rider_hash, file_rider)
+            assert PASSWORDS.verify(driver_hash, file_driver)
             # New file values apply only when creating an account.
             monkeypatch.delenv("COPILOT_ADMIN_PASSWORD")
             dotenv.write_text(f"COPILOT_SUPPORT_PASSWORD={secrets.token_hex(4)}\n"
@@ -188,8 +195,26 @@ def test_seed_uses_dotenv_for_new_accounts_only(tmp_path, monkeypatch):
             seed_base(db)
             assert db.get(Account, "OP-01").password_hash == support_hash
             assert db.get(Account, "ADM-01").password_hash == admin_hash
+            assert db.get(Account, "R-101").password_hash == rider_hash
+            assert db.get(Account, "D-100").password_hash == driver_hash
     finally:
         engine.dispose()
+
+
+async def test_seed_restores_previously_retired_demo_driver(access, sign_in, request_headers, monkeypatch):
+    client, engine, _ = access
+    await sign_in("D-100")
+    new_password = secrets.token_urlsafe()
+    monkeypatch.setenv("COPILOT_DRIVER_PASSWORD", new_password)
+    with Session(engine) as db, db.begin():
+        db.get(Account, "D-100").active = False
+    with Session(engine) as db, db.begin():
+        seed(db)
+    assert (await client.get("/auth/me")).status_code == 401
+    login = await client.post("/auth/login", headers=request_headers,
+                              json={"account_id": "D-100", "password": new_password})
+    assert login.status_code == 200
+    assert (await client.get("/auth/me")).json()["permissions"] == ["own_earnings", "own_trips"]
 
 
 def test_full_demo_reseed_restores_reviews_without_changing_queue_receipt(tmp_path, monkeypatch):
@@ -270,3 +295,90 @@ async def test_workbench_lists_only_assigned_support_metadata(access, sign_in):
     for key in ("D-100", "ADM-01"):
         await sign_in(key)
         assert (await client.get("/tickets")).status_code == 403
+
+
+async def test_admin_workbench_combines_granted_categories_without_opening_restricted_reports(
+    access, sign_in, request_headers,
+):
+    client, engine, _ = access
+    path = "/tickets/admin-workbench"
+    assert (await client.get(path)).status_code == 401
+    await sign_in()
+    assert (await client.get(path)).status_code == 403
+    assert (await client.post("/reports", json={"fixture": "TKT-202"}, headers=request_headers)).status_code == 200
+    await sign_in("ADM-01")
+    assert [item["ticket_id"] for item in (await client.get(path)).json()["items"]] == ["TKT-202"]
+    with Session(engine) as db, db.begin():
+        admin = db.get(Account, "ADM-01")
+        admin.grants = ["safety_team", "support"]
+    await sign_in("ADM-01")
+    items = {item["ticket_id"]: item for item in (await client.get(path)).json()["items"]}
+    assert set(items) == {"TKT-101", "TKT-202"}
+    assert items["TKT-101"]["assignment"] == "OP-01"
+    assert items["TKT-101"]["category"] == "fare_dispute" and items["TKT-101"]["severity"] is None
+    assert items["TKT-202"]["assignment"] == "Me" and items["TKT-202"]["severity"] == "S1"
+    assert all("description" not in item and "trip_id" not in item for item in items.values())
+    assert (await client.get("/tickets/TKT-101/report")).status_code == 404
+    with Session(engine) as db, db.begin():
+        db.add(Account(id="ADM-OTHER", role=Role.ADMIN, grants=["safety_team"], password_hash="disabled-test-account"))
+        db.flush()
+        db.get(Ticket, "TKT-202").assigned_to = "ADM-OTHER"
+    assert [item["ticket_id"] for item in (await client.get(path)).json()["items"]] == ["TKT-101"]
+
+
+async def test_admin_delete_preserves_history_and_blocks_active_work(access, sign_in, request_headers):
+    from app.seeds.demo import seed_workbench
+
+    client, engine, _ = access
+    ordinary = "/tickets/TKT-102/delete"
+    safety = "/tickets/TKT-202/delete"
+    with Session(engine) as db, db.begin():
+        seed_workbench(db)
+        db.get(Account, "ADM-01").grants = ["support", "safety_team"]
+    assert (await client.post(ordinary, headers=request_headers)).status_code == 401
+    await sign_in()
+    assert (await client.post(ordinary, headers=request_headers)).status_code == 403
+    assert (await client.post("/reports", json={"fixture": "TKT-202"}, headers=request_headers)).status_code == 200
+    draft = await client.get("/actions/draft/TKT-101?action_type=refund")
+    assert (await client.post("/actions", json=draft.json(), headers=request_headers)).status_code == 200
+    await sign_in("ADM-01")
+    assert (await client.post("/tickets/TKT-101/delete", headers=request_headers)).status_code == 409
+    assert (await client.post(safety, headers=request_headers)).status_code == 409
+    assert (await client.post("/safety/TKT-202/acknowledge", headers=request_headers)).status_code == 200
+    assert (await client.post(safety, headers=request_headers)).status_code == 200
+    for _ in range(2):
+        assert (await client.post(ordinary, headers=request_headers)).status_code == 200
+    assert not {"TKT-102", "TKT-202"}.intersection(
+        item["ticket_id"] for item in (await client.get("/tickets/admin-workbench")).json()["items"]
+    )
+    await sign_in()
+    assert (await client.get("/tickets/TKT-102/report")).status_code == 404
+    assert (await client.post("/chat", headers=request_headers, json={"ticket_id": "TKT-102",
+        "question": "What is the status?"})).status_code == 404
+    with Session(engine) as db:
+        for ticket_id in ("TKT-102", "TKT-202"):
+            assert db.get(Ticket, ticket_id).deleted_at
+            assert db.get(ReportOriginal, ticket_id) is not None
+            events = db.scalars(select(AuditEvent).where(
+                AuditEvent.ticket_id == ticket_id, AuditEvent.event == "ticket_deleted")).all()
+            assert len(events) == 1 and events[0].actor_id == "ADM-01"
+
+
+async def test_support_overview_chat_reads_only_authorised_metadata(access, sign_in, request_headers):
+    from app.seeds.demo import seed_workbench
+
+    client, engine, _ = access
+    with Session(engine) as db, db.begin():
+        seed_workbench(db)
+        db.get(Account, "ADM-01").grants = ["support", "safety_team"]
+    body = {"ticket_id": "TKT-102", "question": "What is this ticket about?"}
+    await sign_in("OP-02")
+    assert (await client.post("/chat", json=body, headers=request_headers)).status_code == 404
+    await sign_in("ADM-01")
+    reply = await client.post("/chat", json=body, headers=request_headers)
+    assert reply.status_code == 200
+    assert reply.json() == {"ticket_id": "TKT-102", "chat_answer": "Payment issue is the recorded ticket title. Its current status is open.",
+                            "evidence": ["TKT-102"]}
+    assert (await client.post("/chat", json={**body, "ticket_id": "TKT-101", "question": "How much can I refund?"},
+                              headers=request_headers)).status_code == 404
+    assert (await client.post("/chat", json={**body, "ticket_id": "TKT-203"}, headers=request_headers)).status_code == 404
