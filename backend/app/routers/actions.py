@@ -9,14 +9,19 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..models import Account, ActionProposal, Ticket
 from ..security.access import COOKIE, current_account, digest, permissions, session_account
-from ..services import approvals
+from ..services import approvals, simulator
 from .auth import require_same_origin
 
 router = APIRouter(prefix="/actions")
 
 
 def attempt_event(request):
-    return "proposal_denied" if request.scope["route"].name == "submit_proposal" else "decision_denied"
+    return {
+        "submit_proposal": "proposal_denied",
+        "decide_proposal": "decision_denied",
+        "execute_proposal": "execution_denied",
+        "reverse_proposal": "reversal_denied",
+    }[request.scope["route"].name]
 
 
 def protect_action_write(request: Request, db: Session = Depends(get_db)):
@@ -81,3 +86,16 @@ def submit_proposal(body: approvals.Proposal, request: Request, db: Session = De
 def decide_proposal(action_id: UUID, body: approvals.Decision, request: Request, db: Session = Depends(get_db)):
     with approvals.record_attempt(db, request.cookies.get(COOKIE, ""), "decision") as actor:
         return approvals.decide(db, actor, db.get(ActionProposal, str(action_id)), body)
+
+@router.post("/{action_id}/execute", dependencies=[Depends(protect_action_write)])
+def execute_proposal(action_id: UUID, body: simulator.EffectRequest, request: Request,
+                     db: Session = Depends(get_db)):
+    with approvals.record_attempt(db, request.cookies.get(COOKIE, ""), "execution") as actor:
+        return simulator.apply(db, actor, str(action_id), body)
+
+
+@router.post("/{action_id}/reverse", dependencies=[Depends(protect_action_write)])
+def reverse_proposal(action_id: UUID, body: simulator.EffectRequest, request: Request,
+                     db: Session = Depends(get_db)):
+    with approvals.record_attempt(db, request.cookies.get(COOKIE, ""), "reversal") as actor:
+        return simulator.apply(db, actor, str(action_id), body, reverse=True)

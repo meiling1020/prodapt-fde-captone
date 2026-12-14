@@ -28,7 +28,7 @@ type Result = {
 }
 const headings = { refund: "Recommended refund", no_refund: "No refund due", needs_review: "Manual review needed" }
 
-type CaseRow = { ticket_id: string; type: string; reported_at: string | null; has_trip: boolean }
+type CaseRow = { ticket_id: string; type: string; title: string; status: string; reported_at: string | null; has_trip: boolean }
 type Access = { initialCase: string; support: boolean; safety: boolean }
 
 export function Workbench({ initialCase, support, safety }: Access) {
@@ -75,12 +75,13 @@ function SupportCases({ initialCase }: { initialCase: string }) {
       <h2>Assigned to me <span className="count">{items.length}</span></h2>
       {items.length ? <div className="table-scroll">
         <table aria-label="Assigned Support tickets">
-          <thead><tr><th>Ticket ID</th><th>Category</th><th>Reported · UTC</th><th>Trip reference</th></tr></thead>
+          <thead><tr><th>Ticket ID</th><th>Title</th><th>Status</th><th>Reported · UTC</th><th>Trip reference</th></tr></thead>
           <tbody>{items.map(item =>
             <tr key={item.ticket_id} className={caseRef === item.ticket_id ? "selected" : ""}
               onClick={() => setCaseRef(item.ticket_id)}>
               <td><button aria-pressed={caseRef === item.ticket_id}>{item.ticket_id}</button></td>
-              <td className="category">{item.type.replaceAll("_", " ")}</td>
+              <td>{item.title}</td>
+              <td className="category">{item.status.replaceAll("_", " ")}</td>
               <td>{item.reported_at ? new Date(item.reported_at).toLocaleString("en-GB", {
                 timeZone: "UTC", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit",
               }) : "Unavailable"}</td>

@@ -4,6 +4,8 @@ import { api, RequestError } from "./api"
 type Severity = "S1" | "S2" | "S3" | "S4"
 type QueueItem = {
   ticket_id: string
+  title: string
+  status: string
   severity: Severity | null
   queue_received_at: string
   queue_deadline: string | null
@@ -81,11 +83,12 @@ export function Safety() {
       </div>
       {visible.length ? <div className="table-scroll">
         <table aria-label="Safety reports">
-          <thead><tr><th>Safety report</th><th>Severity</th><th>Queue receipt</th><th>Assignment</th><th>Acknowledgement</th></tr></thead>
+          <thead><tr><th>Safety report</th><th>Severity</th><th>Status</th><th>Queue receipt</th><th>Assignment</th><th>Acknowledgement</th></tr></thead>
           <tbody>{visible.map(item => <tr key={item.ticket_id}
             className={item.ticket_id === current?.ticket_id ? "selected" : ""} onClick={() => setSelected(item.ticket_id)}>
             <td><button aria-pressed={item.ticket_id === current?.ticket_id}>{item.ticket_id}</button></td>
             <td><span className={item.severity === "S1" ? "badge critical" : "badge"}>{item.severity ?? "Review"}</span></td>
+            <td className="category">{item.status.replaceAll("_", " ")}</td>
             <td>{received(item.queue_received_at, "Unavailable")}</td>
             <td>{item.assigned_to_me ? "Me" : "Unassigned"}</td>
             <td>{item.human_acknowledged_at ? "Received" : "Pending"}</td>

@@ -88,7 +88,18 @@ def open_database(path: Path | None = None):
     with engine.begin() as connection:
         # Write-ahead logging lets readers keep working while a write is in progress.
         connection.exec_driver_sql("PRAGMA journal_mode=WAL")
+        connection.exec_driver_sql("BEGIN IMMEDIATE")
         Base.metadata.create_all(connection)
+        ticket_columns = {col.name for col in connection.exec_driver_sql("PRAGMA table_info(tickets)")}
+        if "status" not in ticket_columns:
+            connection.exec_driver_sql("""ALTER TABLE tickets ADD COLUMN status VARCHAR NOT NULL DEFAULT 'open'
+                CHECK(status IN ('open', 'in_review', 'resolved'))""")
+        if "created_at" not in ticket_columns:
+            connection.exec_driver_sql("ALTER TABLE tickets ADD COLUMN created_at VARCHAR")
+            # The intake audit is a server timestamp. The rider's report time is separate.
+            connection.exec_driver_sql("""UPDATE tickets SET created_at=(
+                SELECT MIN(occurred_at) FROM audit_events
+                WHERE ticket_id=tickets.id AND event='report_received')""")
         queue_columns = connection.exec_driver_sql("PRAGMA table_info(safety_queue)").all()
         if not any(column.name == "follow_up_ticket_id" for column in queue_columns):
             # Old queue rows keep their timestamps and initially have no follow-up link.

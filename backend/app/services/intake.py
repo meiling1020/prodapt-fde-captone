@@ -102,7 +102,8 @@ def record_report(
     )
     # A previous setup may already have the TKT-101 case but no intake details.
     db.execute(insert(Ticket).values(
-        id=ticket_id, assigned_to=owner_id, category=category, access_label=label
+        id=ticket_id, assigned_to=owner_id, category=category, access_label=label,
+        created_at=validated_at.isoformat()
     ).on_conflict_do_nothing(index_elements=["id"]))
     case = db.get(Ticket, ticket_id)
     original = db.get(ReportOriginal, ticket_id)
@@ -128,6 +129,8 @@ def record_report(
         raise IntakeUnavailable
 
     if original is None:
+        if case.created_at is None:
+            case.created_at = validated_at.isoformat()
         if owner is None:
             logging.getLogger(__name__).error("Safety queue needs reviewer coverage")
             db.add(AuditEvent(ticket_id=ticket_id, event="safety_assignment_pending",

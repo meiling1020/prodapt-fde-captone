@@ -34,7 +34,7 @@ Ticket routes use `/tickets` and return `ticket_id`. Startup upgrades older IDs,
 - Send `X-Copilot-Request: 1` on POST requests. Any Origin header must match the API origin.
 
 1. POST `/auth/login` with JSON fields `account_id` and `password`. The server sets a one-hour Secure, HttpOnly, SameSite=Strict cookie. The caller cannot supply roles or grants.
-2. GET `/auth/me` to see the effective permissions, then GET `/tickets/TKT-101` to check assignment. The response contains only the ticket ID and type.
+2. GET `/auth/me` to see the effective permissions, then GET `/tickets/TKT-101` to check assignment. The response contains the ticket ID, category, safe title, workflow status and server creation time.
 3. POST `/auth/logout` to invalidate the session. Another protected read returns 401.
 
 Passwords use Argon2id. The server stores session token digests and invalidates sessions when role, grants, active status or password hash changes.
@@ -206,7 +206,18 @@ The [standard seed](DEVELOPER_GUIDE.md#try-the-protected-case) includes the fare
 
 For the suspension, sign in as **ADM-01** and fetch the draft for TKT-302 with action type `deactivate_driver`. The proposal can be submitted. A separate authorised Admin is needed for the decision. The [isolated approval tests](../tests/test_actions.py) exercise both accounts and verify that ADM-01 cannot approve their own proposal.
 
-The API extends the assignment record with an array of evidence references, an evidence version and a proposal version. It derives the requester and approver from separate authenticated sessions and requires the relevant approval grant. The refund draft rechecks the reconciled settlement, route and effective policy. The synthetic `DEMO-SUSPENSION-v1 §3` requires a documented Safety investigation and limits the proposed effect to blocking new trips while preserving history. E-302 supplies that evidence independently of the licence example. The queue exposes controlled summaries and reason codes. Decisions stop at `approved` or `rejected`. Execution is planned in RHC-021 and the React review views in RHC-024.
+The API extends the assignment record with an array of evidence references, an evidence version and a proposal version. It derives the requester and approver from separate authenticated sessions and requires the relevant approval grant. The refund draft rechecks the reconciled settlement, route and effective policy. The synthetic `DEMO-SUSPENSION-v1 §3` requires a documented Safety investigation and limits the proposed effect to blocking new trips while preserving history. E-302 supplies that evidence independently of the licence example. The queue exposes controlled summaries and reason codes. The decision endpoint records `approved` or `rejected`. The simulator requires a separate request. The dedicated React review views remain scheduled under RHC-024.
+
+### Execute or reverse an approved action
+
+Use the authorised reviewer session, the same origin header and the approved proposal version. Send the following through the local API. Both operations are simulations.
+
+| Request | Expected result |
+| --- | --- |
+| `POST /actions/{action_id}/execute` with `{"version":"PROPOSAL_VERSION"}` | Returns `verified` after applying and checking the effect. Replaying the request reuses the effect. |
+| `POST /actions/{action_id}/reverse` with the same version | Returns `reversed`. Replaying the request preserves that outcome. |
+
+A refund records the verified settlement and approved amount locally. The Workbench fare analysis accounts for the credit on its next run. A suspension records the driver as ineligible for new trips in the simulator. The audit records execution, verification, simulated notices and reversal. This workflow requires a reviewer with the relevant grant and denies requester execution.
 
 ## Backend settings
 

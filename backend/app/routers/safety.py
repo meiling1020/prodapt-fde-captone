@@ -26,7 +26,7 @@ def safety_queue(account: Account = Depends(safety_admin), db: Session = Depends
     """Show urgent cases first. A read never acknowledges or changes a case."""
     # Select only the missing-trip flag from the original, never the complaint.
     rows = db.execute(
-        select(SafetyQueueItem, ReportOriginal.needs_trip_follow_up, Ticket.assigned_to, SafetyAdvisory.status)
+        select(SafetyQueueItem, ReportOriginal.needs_trip_follow_up, Ticket, SafetyAdvisory.status)
         .join(Ticket, SafetyQueueItem.ticket_id == Ticket.id)
         .join(ReportOriginal, ReportOriginal.ticket_id == Ticket.id)
         .outerjoin(SafetyAdvisory, SafetyAdvisory.ticket_id == Ticket.id)
@@ -35,11 +35,13 @@ def safety_queue(account: Account = Depends(safety_admin), db: Session = Depends
                   SafetyQueueItem.queue_deadline.asc().nulls_last(), SafetyQueueItem.validated_at)
     )
     items = []
-    for item, missing_trip, owner, advisory in rows:
+    for item, missing_trip, ticket, advisory in rows:
+        owner = ticket.assigned_to
         target = deadline_for(datetime.fromisoformat(item.validated_at), item.severity, review=True)
         related = db.get(Ticket, item.follow_up_ticket_id) if item.follow_up_ticket_id else None
         items.append({
             "ticket_id": item.ticket_id, "severity": item.severity,
+            "title": ticket.title, "status": ticket.status, "created_at": ticket.created_at,
             "reason": "needs_review" if item.reason == "advisory_review" and owner != account.id else item.reason,
             "validated_at": item.validated_at, "queue_received_at": item.queue_received_at,
             "queue_deadline": item.queue_deadline, "review_target": target.isoformat() if target else None,

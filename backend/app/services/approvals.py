@@ -164,6 +164,7 @@ def submit(db, actor, proposal):
                                 version=version, snapshot=current.model_dump(mode="json"),
                                 status="proposed", created_at=now())
         db.add(record)
+        db.get(Ticket, current.ticket_id).status = "in_review"
         db.flush()
         audit(db, "proposed", current.reason, actor=actor, action=record)
     return view(record)
@@ -188,7 +189,7 @@ def view(record):
     return {**ticket_snapshot(record), "action_id": record.id, "version": record.version,
             "status": record.status, "requested_by": record.requested_by,
             "decision_by": record.decision_by, "decision_reason": record.decision_reason,
-            "approved_by": record.decision_by if record.status == "approved" else None,
+            "approved_by": record.decision_by if record.status in ("approved", "verified", "reversed") else None,
             "created_at": record.created_at, "decided_at": record.decided_at}
 
 

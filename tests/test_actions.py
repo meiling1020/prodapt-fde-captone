@@ -245,3 +245,79 @@ async def test_refund_cannot_be_approved_after_case_promotion(action_access):
         case.assigned_to = "ADM-01"
     assert (await client.get("/actions")).json() == {"items": []}
     assert (await decide(proposed)).json() == {"detail": "stale_proposal"}
+
+
+@pytest.mark.parametrize("example", [REFUND, SUSPENSION])
+async def test_simulated_effect_requires_approval_and_can_reverse(action_access, request_headers, example):
+    from app.models import Refund, SuspensionEffect
+    from app.services.simulator import accepts_new_trips
+
+    client, engine, login, get_draft, submit, decide = action_access
+    fields = await get_draft(example)
+    proposed = (await submit(fields)).json()
+    route = f"/actions/{proposed['action_id']}"
+    payload = {"version": proposed["version"]}
+
+    await login(APPROVER)
+    assert (await client.post(route + "/execute", json=payload, headers=request_headers)).status_code == 409
+    assert (await decide(proposed)).status_code == 200
+    await login(example[2])
+    assert (await client.post(route + "/execute", json=payload, headers=request_headers)).status_code == 403
+    await login(APPROVER)
+    first, second = await asyncio.gather(*(
+        client.post(route + "/execute", json=payload, headers=request_headers) for _ in range(2)
+    ))
+    assert first.status_code == second.status_code == 200
+    assert first.json() == second.json() and first.json()["status"] == "verified"
+
+    table = Refund if example == REFUND else SuspensionEffect
+    with Session(engine) as db:
+        effect = db.scalars(select(table)).one()
+        assert effect.action_id == proposed["action_id"]
+        assert db.get(Ticket, example[0]).status == "resolved"
+        if example == REFUND:
+            settlement = db.get(SourceEvent, ("payments", "T-101-settled"))
+            assert effect.payment_id == settlement.payload["payment_id"]
+            assert effect.amount_cents == 10000 and effect.currency == "INR"
+            assert settlement.payload["amount"] == "640.00"
+        else:
+            assert not accepts_new_trips(db, "D-55120")
+
+    if example == REFUND:
+        await login("OP-01")
+        after = await client.post("/tickets/TKT-101/analysis", headers=request_headers)
+        assert after.json()["recommendation"] == "no_refund"
+        await login(APPROVER)
+
+    response = await client.post(route + "/reverse", json=payload, headers=request_headers)
+    assert response.status_code == 200 and response.json()["status"] == "reversed"
+    assert (await client.post(route + "/reverse", json=payload, headers=request_headers)).json() == response.json()
+    assert (await client.post(route + "/execute", json=payload, headers=request_headers)).status_code == 409
+    with Session(engine) as db:
+        assert db.scalars(select(table)).one().reversed_at
+        assert db.get(Ticket, example[0]).status == "in_review"
+        assert accepts_new_trips(db, "D-55120")
+        events = list(db.scalars(select(ActionAudit.event).where(ActionAudit.action_id == proposed["action_id"])))
+        assert all(events.count(event) == 1 for event in ("executed", "verified", "reversed"))
+        assert events.count("notification_simulated") == 2
+
+
+async def test_simulator_rolls_back_failed_verification(action_access, request_headers, monkeypatch):
+    from app.models import SuspensionEffect
+    from app.services import simulator
+
+    client, engine, login, get_draft, submit, decide = action_access
+    fields = await get_draft(SUSPENSION)
+    proposed = (await submit(fields)).json()
+    await login(APPROVER)
+    assert (await decide(proposed)).status_code == 200
+    # Model a simulator that fails to observe its just-applied eligibility change.
+    monkeypatch.setattr(simulator, "accepts_new_trips", lambda *_: True)
+    result = await client.post(f"/actions/{proposed['action_id']}/execute", headers=request_headers,
+                               json={"version": proposed["version"]})
+    assert result.status_code == 409
+    with Session(engine) as db:
+        assert db.get(SuspensionEffect, proposed["action_id"]) is None
+        assert db.get(ActionProposal, proposed["action_id"]).status == "approved"
+        audit = db.scalars(select(ActionAudit).where(ActionAudit.event == "execution_denied")).one()
+        assert audit.reason == "effect_verification_failed"

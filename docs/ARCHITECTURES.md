@@ -288,15 +288,17 @@ Document extensions in the release README. Use public NYC trips and Bitext suppo
 
 ### API surface
 
+The table describes target coverage. For the current authenticated walkthrough, see the [Developer Reference](DEVELOPER_REFERENCE.md#api-authentication).
+
 | Contract | Identity, validation and response |
 | --- | --- |
 | POST /reports | Demo fixture or signed-in operator, bounded form and text. Return a ticket receipt only. A missing trip link triggers follow-up without delaying safety routing. |
 | POST /events | Ingestion identity, versioned event batch. Return accepted, duplicate and rejected counts with safe codes. |
-| GET /incidents, /tickets, /safety, /approvals | Entitled queues only. Filter by city, dates and category. Return protected items and opaque next cursor. |
+| GET /incidents, /tickets, /safety, /actions | Entitled queues only. Filter by city, dates and category. Return protected items and opaque next cursor. |
 | GET /trips/{id}, /drivers/{id}/earnings | Ticket-bound operator or owner for trips, owner only for earnings. Protected projection. |
 | POST /tickets/{id}/analysis, /chat | Authorised task, question and version. Return typed findings, citations and degraded status. |
 | POST /actions | Authorised requester, complete proposal and idempotency key. Return action ID and state. |
-| POST /actions/{id}/decisions, /actions/{id}/reversals | Independent matching grant, version, decision, reason and retry key. Return audited state. Only the simulator service applies approved effects. |
+| POST /actions/{id}/decision, /actions/{id}/execute, /actions/{id}/reverse | Independent matching grant and proposal version. The decision takes a reason code. The simulator applies and verifies approved effects and returns existing effects on retry. |
 | POST /unmask | UI session, ticket, field, purpose and explicit grant. Return transient no-store display after audit. |
 | GET /audit | Audit grant. Filtered protected events only. |
 

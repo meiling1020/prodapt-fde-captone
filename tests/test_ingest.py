@@ -141,7 +141,9 @@ async def test_legacy_ticket_migration_preserves_children(tmp_path):
         """)
     engine = open_database(path)
     with Session(engine) as db:
-        assert db.get(Ticket, "TKT-old").assigned_to == "OP-01"
+        old = db.get(Ticket, "TKT-old")
+        assert old.assigned_to == "OP-01" and old.status == "open"
+        assert old.created_at == "2026-12-12T12:30:00Z"
         assert db.scalars(select(AuditEvent)).one().ticket_id == "TKT-old"
         db.add(Ticket(id="TKT-new", category="safety", access_label="safety"))
         db.commit()

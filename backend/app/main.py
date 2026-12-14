@@ -53,7 +53,7 @@ def create_app(database_path: Path | None = None) -> FastAPI:
     @api.exception_handler(RequestValidationError)
     async def invalid_input(request: Request, exc: RequestValidationError):
         """Keep submitted values such as passwords out of validation errors."""
-        if getattr(request.scope.get("route"), "name", "") in {"submit_proposal", "decide_proposal"}:
+        if getattr(request.scope.get("route"), "name", "") in {"submit_proposal", "decide_proposal", "execute_proposal", "reverse_proposal"}:
             await run_in_threadpool(actions.audit_invalid_body, request)
         return JSONResponse({"detail": "Invalid input"}, status_code=422)
 

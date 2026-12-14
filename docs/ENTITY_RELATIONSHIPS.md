@@ -126,5 +126,7 @@ erDiagram
 
 ## Implementation notes
 
-- The ticket row currently holds ID, category, access label and assignee. The restricted report holds the description and reported time. The intake audit records receipt, and the Safety review holds severity.
-- Ticket title, workflow status and refund execution are target capabilities. See the [task list](TASKS.md) for delivery status and the [architecture](ARCHITECTURES.md) for search, production extensions and trust boundaries.
+- The Ticket API returns a title derived from category, workflow status and server creation time. SQLite keeps description and trip link in the restricted report and severity in the restricted Safety review.
+- Tickets start open, enter review when an action is proposed and resolve after a verified simulated effect. Reversal returns a ticket to review.
+- The simulator links each refund row to the reconciled payment, trip and approved action. Active credits reduce the remaining fare recommendation. A suspension effect records local driver eligibility while preserving historical trips.
+- Approved reviewers can execute or reverse effects through the [local API walkthrough](DEVELOPER_REFERENCE.md#try-sensitive-action-approval). Driver, approval and licence screens and wider release checks remain in the [task list](TASKS.md).

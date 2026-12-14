@@ -2,7 +2,7 @@
 
 from enum import StrEnum
 
-from sqlalchemy import JSON, CheckConstraint, ForeignKey, UniqueConstraint
+from sqlalchemy import JSON, CheckConstraint, ForeignKey, Index, UniqueConstraint, text
 from sqlalchemy.ext.mutable import MutableList
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -46,6 +46,18 @@ class Ticket(Base):
     access_label: Mapped[str]
     assigned_to: Mapped[str | None] = mapped_column(ForeignKey("accounts.id"))
     category: Mapped[str]
+
+    status: Mapped[str] = mapped_column(
+        CheckConstraint("status IN ('open', 'in_review', 'resolved')"), server_default="open"
+    )
+    created_at: Mapped[str | None]
+
+    @property
+    def title(self) -> str:
+        # Use the trusted category instead of copying the rider's free text.
+        return {"fare_dispute": "Fare dispute", "route": "Route complaint",
+                "lost_item": "Lost item", "payment": "Payment issue",
+                "safety": "Safety report"}.get(self.category, "Support ticket")
 
 
 class RiderAlias(Base):
@@ -209,6 +221,32 @@ class ActionProposal(Base):
     decision_by: Mapped[str | None] = mapped_column(ForeignKey("accounts.id"))
     decision_reason: Mapped[str | None]
     decided_at: Mapped[str | None]
+
+
+class Refund(Base):
+    """One simulated credit linked to the exact settlement and approved action."""
+    __tablename__ = "refunds"
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    action_id: Mapped[str] = mapped_column(ForeignKey("action_proposals.id"), unique=True)
+    payment_id: Mapped[str]
+    trip_id: Mapped[str] = mapped_column(index=True)
+    amount_cents: Mapped[int] = mapped_column(CheckConstraint("amount_cents > 0"))
+    currency: Mapped[str]
+    occurred_at: Mapped[str]
+    reversed_at: Mapped[str | None]
+
+
+class SuspensionEffect(Base):
+    """Local dispatch eligibility change. Past trips and driver evidence stay intact."""
+    __tablename__ = "suspension_effects"
+    __table_args__ = (Index("one_active_driver_suspension", "driver_id", unique=True,
+                            sqlite_where=text("reversed_at IS NULL")),)
+
+    action_id: Mapped[str] = mapped_column(ForeignKey("action_proposals.id"), primary_key=True)
+    driver_id: Mapped[str]
+    occurred_at: Mapped[str]
+    reversed_at: Mapped[str | None]
 
 
 class ActionAudit(Base):

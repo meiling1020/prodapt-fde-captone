@@ -3,13 +3,14 @@
 import json
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
+from decimal import Decimal
 
 from anyio import to_thread
 from fastapi import HTTPException
 from mcp import types
 from mcp.server.lowlevel import Server
 from mcp.shared.memory import create_connected_server_and_client_session
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -18,7 +19,7 @@ from ..services.fares import balance, tariff
 from ..services.ingest import evidence
 from ..services.routes import reconstruct
 from ..services.search import fare_source, policy_search
-from ..models import Ticket, DriverReview, ReportOriginal, RiderAlias, Role, SafetyQueueItem, SourceEvent, ToolAudit
+from ..models import Ticket, DriverReview, Refund, ReportOriginal, RiderAlias, Role, SafetyQueueItem, SourceEvent, ToolAudit
 from ..security.access import digest, permissions, session_account
 from ..security.scopes import TASKS, ToolRead, ToolScope, permits_read
 
@@ -89,7 +90,11 @@ def binding(db, account, agent, task, ticket_id):
     fare = db.get(SourceEvent, ("fares", link.trip_id))
     policy = db.get(SourceEvent, ("policies", fare.payload["policy_id"])) if fare and fare.processed_at else None
     policy_hash = policy.fingerprint if policy and policy.processed_at else ""
-    version = digest(dispute.fingerprint + policy_hash + "".join(hashes))
+    effects = db.execute(select(Refund.id, Refund.reversed_at).where(
+        Refund.trip_id == link.trip_id).order_by(Refund.id)).all()
+    # A simulator credit or reversal changes the evidence available to Support.
+    effect_state = json.dumps([list(row) for row in effects]) if effects else ""
+    version = digest(dispute.fingerprint + policy_hash + "".join(hashes) + effect_state)
     return ToolScope(ticket_id=ticket_id, task=task, assigned_to=account.id, workspace="support",
                      trip_id=link.trip_id, evidence_version=version)
 
@@ -134,7 +139,16 @@ def project(db, scope, name, routes):
         _, events = evidence(db, "payments", scope.trip_id)
         if events:
             rows = [{k: row[k] for k in ("status", "amount", "currency")} for row in events]
-            return {"events": rows, **balance(events, trip["currency"])}
+            projection = balance(events, trip["currency"])
+            if projection:
+                settled = next(row for row in events if row["status"] == "settled")
+                cents = db.scalar(select(func.sum(Refund.amount_cents)).where(
+                    Refund.trip_id == scope.trip_id, Refund.payment_id == settled["payment_id"],
+                    Refund.currency == trip["currency"], Refund.reversed_at.is_(None))) or 0
+                credit = Decimal(cents) / 100
+                projection["previous_corrections"] = str(Decimal(projection["previous_corrections"]) + credit)
+                projection["remaining"] = str(max(Decimal(0), Decimal(projection["remaining"]) - credit))
+            return {"events": rows, **projection}
     else:
         raise PermissionError
     return {"status": "needs_review"}

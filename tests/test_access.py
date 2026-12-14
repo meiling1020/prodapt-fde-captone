@@ -17,7 +17,10 @@ async def test_case_visibility_and_role_boundaries(access, sign_in):
     assert (await client.get("/tickets/TKT-101")).status_code == 401
     await sign_in("OP-01")
     response = await client.get("/tickets/TKT-101")
-    assert response.json() == {"ticket_id": "TKT-101", "type": "fare_dispute"}
+    row = response.json()
+    assert row == {"ticket_id": "TKT-101", "type": "fare_dispute", "title": "Fare dispute",
+                   "status": "open", "created_at": row["created_at"]}
+    assert row["created_at"].endswith("+00:00")
     assert response.headers["cache-control"] == "no-store"
     with Session(engine) as db:
         db.get(Ticket, "TKT-101").access_label = "safety"
@@ -259,7 +262,9 @@ async def test_workbench_lists_only_assigned_support_metadata(access, sign_in):
     assert response.headers["cache-control"] == "no-store"
     rows = response.json()["items"]
     assert sorted(row["ticket_id"] for row in rows) == ["TKT-101", "TKT-102", "TKT-103", "TKT-104", "TKT-105"]
-    assert all(set(row) == {"ticket_id", "type", "reported_at", "has_trip"} for row in rows)
+    assert all(set(row) == {"ticket_id", "type", "title", "status", "created_at",
+                            "reported_at", "has_trip"} for row in rows)
+    assert all(row["status"] == "open" and row["created_at"] for row in rows)
     await sign_in("OP-02")
     assert (await client.get("/tickets")).json() == {"items": []}
     for key in ("D-100", "ADM-01"):

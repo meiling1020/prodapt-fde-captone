@@ -76,22 +76,26 @@ def assigned_cases(account: Account = Depends(current_account), db: Session = De
         raise HTTPException(403, "Access denied")
     # Scope before selecting metadata. Free text and trip identifiers stay restricted.
     rows = db.execute(
-        select(Ticket.id, Ticket.category, ReportOriginal.reported_at, ReportOriginal.trip_id.is_not(None))
+        select(Ticket, ReportOriginal.reported_at, ReportOriginal.trip_id.is_not(None))
         .outerjoin(ReportOriginal, ReportOriginal.ticket_id == Ticket.id)
         .where(Ticket.assigned_to == account.id, Ticket.access_label == "support")
         .order_by(ReportOriginal.reported_at.desc(), Ticket.id)
     )
-    return {"items": [{"ticket_id": ref, "type": category, "reported_at": date, "has_trip": linked}
-                      for ref, category, date, linked in rows]}
+    return {"items": [{**ticket_metadata(ticket), "reported_at": date, "has_trip": linked}
+                      for ticket, date, linked in rows]}
 
 
 # The summary is a session-protected read. Only POSTs need the origin guard.
 @router.get("/tickets/{ticket_id}")
 def case_summary(ticket_id: str, account: Account = Depends(current_account),
                  db: Session = Depends(get_db)):
-    """Return only the case reference and category after the access check."""
-    case = assigned_case(db, account, ticket_id)
-    return {"ticket_id": case.id, "type": case.category}
+    """Return safe workflow metadata after the access check."""
+    return ticket_metadata(assigned_case(db, account, ticket_id))
+
+
+def ticket_metadata(ticket):
+    return {"ticket_id": ticket.id, "type": ticket.category, "title": ticket.title,
+            "status": ticket.status, "created_at": ticket.created_at}
 
 
 @router.post("/tickets/{ticket_id}/analysis", dependencies=[Depends(require_same_origin)])
