@@ -54,7 +54,7 @@ async def review(engine, token, review_id):
 
     try:
         async with connect(engine, token, agent="driver_compliance", task="licence_review",
-                           case_id=review_id) as (tools, args):
+                           ticket_id=review_id) as (tools, args):
             profile = await tools.call_tool("driver_profile", args)
             if profile.isError or not profile.structuredContent:
                 raise PermissionError

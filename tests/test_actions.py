@@ -7,16 +7,16 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import Account, ActionAudit, ActionProposal, Case, Role, SourceEvent, SuspensionReview
+from app.models import Account, ActionAudit, ActionProposal, Ticket, Role, SourceEvent, SuspensionReview
 from app.security.access import PASSWORDS
 from app.seeds.demo import seed_suspension
 from app.services.approvals import APPROVAL_GRANTS
 
 pytestmark = pytest.mark.anyio
 
-REFUND = ("C-101", "refund", "OP-01")
+REFUND = ("TKT-101", "refund", "OP-01")
 APPROVER = "ADM-03"
-SUSPENSION = ("C-302", "deactivate_driver", "ADM-01")
+SUSPENSION = ("TKT-302", "deactivate_driver", "ADM-01")
 
 
 @pytest.fixture
@@ -42,9 +42,9 @@ async def action_access(access, sign_in, request_headers):
             await sign_in(who)
 
     async def get_draft(example):
-        case_id, action_type, who = example
+        ticket_id, action_type, who = example
         await login(who)
-        result = await client.get(f"/actions/draft/{case_id}", params={"action_type": action_type})
+        result = await client.get(f"/actions/draft/{ticket_id}", params={"action_type": action_type})
         assert result.status_code == 200
         return result.json()
 
@@ -77,13 +77,13 @@ async def test_authorised_approval_is_bound_and_durable(action_access, example, 
     proposed = (await submit(fields)).json()
     assert proposed["status"] == "proposed" and proposed["approved_by"] is None
     assert (await submit(fields)).json() == proposed
-    case_id = example[0]
+    ticket_id = example[0]
 
     await login(APPROVER)
     queue = await client.get("/actions")
     assert queue.json()["items"] == [proposed]
     if example == SUSPENSION:
-        assert (await client.get(f"/safety/{case_id}/guidance")).status_code == 403
+        assert (await client.get(f"/safety/{ticket_id}/guidance")).status_code == 403
         assert "completed ride" not in queue.text
     approved = await decide(proposed)
     assert approved.status_code == 200
@@ -92,20 +92,42 @@ async def test_authorised_approval_is_bound_and_durable(action_access, example, 
 
     with Session(engine) as db:
         stored = db.get(ActionProposal, proposed["action_id"])
-        assert stored.status == "approved" and stored.snapshot == fields and stored.case_id == case_id
+        assert stored.status == "approved" and stored.snapshot == fields and stored.ticket_id == ticket_id
         audits = db.scalars(select(ActionAudit).order_by(ActionAudit.id)).all()
         assert [(a.event, a.actor_id, a.action_id) for a in audits] == [
             ("proposed", example[2], stored.id), ("approved", APPROVER, stored.id)]
         # Approval only persists a decision. Both the trip and payment evidence stay intact.
         assert db.get(SourceEvent, ("payments", "T-101-settled")).payload["amount"] == "640.00"
-        assert db.get(Case, case_id).assigned_to == example[2]
+        assert db.get(Ticket, ticket_id).assigned_to == example[2]
+
+
+async def test_legacy_proposal_keeps_its_version_and_approval(action_access):
+    client, engine, login, get_draft, submit, decide = action_access
+    fields = await get_draft(REFUND)
+    proposed = (await submit(fields)).json()
+    with Session(engine) as db, db.begin():
+        stored = db.get(ActionProposal, proposed["action_id"])
+        snapshot = dict(stored.snapshot)
+        assert snapshot.pop("ticket_id") == "TKT-101"
+        snapshot["case_id"] = "C-101"
+        stored.snapshot = snapshot
+
+    # Old snapshots keep their version and still deduplicate retries.
+    assert (await submit(fields)).json() == proposed
+    await login(APPROVER)
+    assert (await client.get("/actions")).json()["items"] == [proposed]
+    approved = await decide(proposed)
+    assert approved.status_code == 200
+    assert approved.json()["ticket_id"] == "TKT-101"
+    assert approved.json()["version"] == proposed["version"]
+    assert approved.json()["approved_by"] == APPROVER
 
 
 @pytest.mark.parametrize("example", [REFUND, SUSPENSION])
 async def test_incomplete_or_changed_proposals_are_denied_and_audited(action_access, example, caplog):
     _, engine, _, get_draft, submit, _ = action_access
     fields = await get_draft(example)
-    required = ["case_id", "action_type", "target", "reason", "evidence", "impact", "policy",
+    required = ["ticket_id", "action_type", "target", "reason", "evidence", "impact", "policy",
                 "policy_version", "evidence_version"]
     for field in required:
         response = await submit({k: v for k, v in fields.items() if k != field})
@@ -173,7 +195,7 @@ async def test_live_evidence_and_approval_revocation(action_access, example):
         if example == REFUND:
             db.get(SourceEvent, ("policies", "DEMO-FARE-v1")).fingerprint = "4" * 64
         else:
-            db.get(SuspensionReview, "C-302").reviewed_at = "2026-12-12T14:00:00Z"
+            db.get(SuspensionReview, "TKT-302").reviewed_at = "2026-12-12T14:00:00Z"
     response = await decide(proposed)
     assert response.status_code == 409 and response.json()["detail"] == "stale_proposal"
     with Session(engine) as db, db.begin():
@@ -201,14 +223,14 @@ async def test_simultaneous_decisions_commit_one_outcome(action_access):
 async def test_suspension_requires_assigned_documented_safety_review(action_access, request_headers):
     client, engine, login, _, _, _ = action_access
     await login("ADM-01")
-    for case_id, expected in (("LC-55120", 404), ("C-101", 404), ("C-202", 409)):
-        if case_id == "C-202":
-            response = await client.post("/reports", headers=request_headers, json={"fixture": "C-202"})
+    for ticket_id, expected in (("LC-55120", 404), ("TKT-101", 404), ("TKT-202", 409)):
+        if ticket_id == "TKT-202":
+            response = await client.post("/reports", headers=request_headers, json={"fixture": "TKT-202"})
             assert response.status_code == 200
-        result = await client.get(f"/actions/draft/{case_id}", params={"action_type": "deactivate_driver"})
+        result = await client.get(f"/actions/draft/{ticket_id}", params={"action_type": "deactivate_driver"})
         assert result.status_code == expected
     await login("OP-02")
-    url = "/actions/draft/C-101?action_type=refund"
+    url = "/actions/draft/TKT-101?action_type=refund"
     assert (await client.get(url)).status_code == 404
     assert (await client.get("http://test/actions")).status_code == 403
 
@@ -218,7 +240,7 @@ async def test_refund_cannot_be_approved_after_case_promotion(action_access):
     proposed = (await submit(await get_draft(REFUND))).json()
     await login(APPROVER)
     with Session(engine) as db, db.begin():
-        case = db.get(Case, "C-101")
+        case = db.get(Ticket, "TKT-101")
         case.access_label = case.category = "safety"
         case.assigned_to = "ADM-01"
     assert (await client.get("/actions")).json() == {"items": []}

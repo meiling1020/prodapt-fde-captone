@@ -27,6 +27,6 @@ All 18 focused tests and 39 total tests passed. Smoke passed. The temporary brok
 
 ## Scope and limitations
 
-[Support calculation](../../../../backend/app/agents/support.py), [case and chat routes](../../../../backend/app/routers/cases.py), [API registration](../../../../backend/app/main.py) and [tests](../../../../tests/test_dispute.py) changed alongside the README, task checkpoint and evidence index. See the [manual walkthrough](../../../DEVELOPER_GUIDE.md#analyse-the-sample-fare-dispute).
+[Support calculation](../../../../backend/app/agents/support.py), [case and chat routes](../../../../backend/app/routers/tickets.py), [API registration](../../../../backend/app/main.py) and [tests](../../../../tests/test_dispute.py) changed alongside the README, task checkpoint and evidence index. See the [manual walkthrough](../../../DEVELOPER_GUIDE.md#analyse-the-sample-fare-dispute).
 
 The demo uses one preverified trip summary, justified fare and policy. Reconstruction, retrieval, Fraud handoff and model integration remain in RHC-014–017. General chat, approval and simulated execution are outside this increment. Hosted CI, live models and the 50-case agreement target remain untested.

@@ -5,12 +5,12 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import Account, Case, DriverReview, LoginSession, ToolAudit
+from app.models import Account, Ticket, DriverReview, LoginSession, ToolAudit
 from app.security.access import COOKIE, digest
 from app.tools.mcp_server import connect
 
 pytestmark = pytest.mark.anyio
-SUPPORT = dict(agent="support", task="fare_dispute", case_id="C-101")
+SUPPORT = dict(agent="support", task="fare_dispute", ticket_id="TKT-101")
 
 
 async def test_only_protected_reads(access, sign_in, caplog):
@@ -28,7 +28,7 @@ async def test_only_protected_reads(access, sign_in, caplog):
             result = await mcp.call_tool(tool.name, inputs)
             assert not result.isError and result.structuredContent
             assert "R-101" not in str(result) and "description" not in str(result)
-        for change in ({"trip_id": "T-999"}, {"case_id": "C-202"}, {"evidence_version": "old"},
+        for change in ({"trip_id": "T-999"}, {"ticket_id": "TKT-202"}, {"evidence_version": "old"},
                        {"agent": "fraud"}, {"field": "secret-marker"}):
             result = await mcp.call_tool("route_summary", dict(args, **change))
             assert result.isError and "secret-marker" not in str(result)
@@ -38,7 +38,7 @@ async def test_only_protected_reads(access, sign_in, caplog):
     with Session(engine) as db:
         flags = db.scalars(select(ToolAudit.allowed)).all()
         assert flags.count(True) == 5 and flags.count(False) == 13
-        assert db.get(Case, "C-101").assigned_to == "OP-01"
+        assert db.get(Ticket, "TKT-101").assigned_to == "OP-01"
 
 
 @pytest.mark.parametrize("change", ["reassign", "restrict", "revoke", "expire"])
@@ -50,9 +50,9 @@ async def test_each_read_rechecks_live_access(access, sign_in, change):
         assert not (await mcp.call_tool("trip_summary", args)).isError
         with Session(engine) as db, db.begin():
             if change == "reassign":
-                db.get(Case, "C-101").assigned_to = "OP-02"
+                db.get(Ticket, "TKT-101").assigned_to = "OP-02"
             elif change == "restrict":
-                db.get(Case, "C-101").access_label = "safety"
+                db.get(Ticket, "TKT-101").access_label = "safety"
             elif change == "expire":
                 db.get(LoginSession, digest(cookie)).expires_at = 0
             else:
@@ -62,13 +62,13 @@ async def test_each_read_rechecks_live_access(access, sign_in, change):
 
 async def test_denied_session_and_wrong_specialist(access, sign_in, request_headers):
     client, engine, _ = access
-    await client.post("/reports", headers=request_headers, json={"fixture": "C-202"})
+    await client.post("/reports", headers=request_headers, json={"fixture": "TKT-202"})
     with pytest.raises(HTTPException):
         async with connect(engine, "", **SUPPORT):
             pytest.fail("Missing session accepted")
     for user, options in [("OP-02", SUPPORT), ("D-100", SUPPORT), ("ADM-01", SUPPORT),
                           ("OP-01", dict(SUPPORT, agent="fraud")),
-                          ("OP-01", dict(SUPPORT, case_id="C-202"))]:
+                          ("OP-01", dict(SUPPORT, ticket_id="TKT-202"))]:
         await sign_in(user)
         with pytest.raises(PermissionError):
             async with connect(engine, client.cookies[COOKIE], **options):
@@ -81,7 +81,7 @@ async def test_fraud_delegation_is_route_only(access, sign_in):
     cookie = client.cookies[COOKIE]
     async with connect(engine, cookie, **SUPPORT) as (support, args):
         async with connect(engine, cookie, agent="fraud", task="gps_investigation",
-                           case_id="C-101") as (fraud, request):
+                           ticket_id="TKT-101") as (fraud, request):
             assert {t.name for t in (await fraud.list_tools()).tools} == {"route_summary", "gps_consistency"}
             assert (await fraud.call_tool("gps_consistency", request)).structuredContent == {"implausible_legs": 0}
             assert (await support.call_tool("gps_consistency", args)).isError
@@ -92,7 +92,7 @@ async def test_fraud_delegation_is_route_only(access, sign_in):
 
 async def test_compliance_assignment_and_version(access, sign_in):
     client, engine, _ = access
-    options = dict(agent="driver_compliance", task="licence_review", case_id="review-1")
+    options = dict(agent="driver_compliance", task="licence_review", ticket_id="review-1")
     with Session(engine) as db, db.begin():
         db.add(DriverReview(id="review-1", assigned_to="ADM-01", driver_id="D-55120",
                             evidence_version="v1", document_count=2))
@@ -124,11 +124,11 @@ async def test_late_published_payment_invalidates_read(access, sign_in):
     importer = Importer(engine, {"A": (12.95, 77.58), "B": (12.97, 77.59)})
     trip = next(bengaluru())
     importer.ingest("trips", [trip.model_dump(mode="json")])
-    case = dict(case_id="C-301", trip_id=trip.trip_id, type="fare_dispute", assigned_to="OP-01",
+    case = dict(ticket_id="TKT-301", trip_id=trip.trip_id, type="fare_dispute", assigned_to="OP-01",
                 description="Please review my fare.", access_label="support", evidence_version="v1")
     assert importer.ingest("disputes", [case])["accepted"] == 1
     drain(engine)
-    options = dict(SUPPORT, case_id="C-301")
+    options = dict(SUPPORT, ticket_id="TKT-301")
     async with connect(engine, client.cookies[COOKIE], **options) as (mcp, args):
         result = await mcp.call_tool("payment_status", args)
         assert result.structuredContent == {"status": "needs_review"}

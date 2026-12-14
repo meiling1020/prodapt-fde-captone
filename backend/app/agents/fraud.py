@@ -6,7 +6,7 @@ from ..contracts import Contract, Text
 
 
 class GPSRequest(Contract):
-    case_id: Text
+    ticket_id: Text
     trip_id: Text
     evidence_version: Text
     reason: Literal["gps_jump"] = "gps_jump"

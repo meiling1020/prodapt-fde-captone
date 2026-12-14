@@ -33,7 +33,7 @@ def main():
                        lat=13.25 if i == 5 else 12.95 + i * .002,
                        occurred_at=(trip.pickup_time + timedelta(seconds=i * 60)).isoformat())
                   for i in range(11)]
-        case = dict(case_id="C-301", trip_id=trip.trip_id, type="fare_dispute", assigned_to="OP-01",
+        case = dict(ticket_id="TKT-301", trip_id=trip.trip_id, type="fare_dispute", assigned_to="OP-01",
                     description="Review this fare", access_label="support", evidence_version="v1")
         alerts = [dict(event_id="fixture-alert", city="Bengaluru", service="payments", zone="A",
                        occurred_at=START.isoformat(), error_family="timeout_retry")]

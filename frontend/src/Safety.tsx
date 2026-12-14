@@ -3,12 +3,12 @@ import { api, RequestError } from "./api"
 
 type Severity = "S1" | "S2" | "S3" | "S4"
 type QueueItem = {
-  case_id: string
+  ticket_id: string
   severity: Severity | null
   queue_received_at: string
   queue_deadline: string | null
   review_target: string | null
-  follow_up_case_id: string | null
+  follow_up_ticket_id: string | null
   advisory: "flagged" | "unavailable" | null
   assigned_to_me: boolean
   human_acknowledged_at: string | null
@@ -70,7 +70,7 @@ export function Safety() {
   if (!items) return <p role="status">Loading safety queue…</p>
 
   const visible = items.filter(item => filter === "All" || (item.severity ?? "Review") === filter)
-  const current = visible.find(item => item.case_id === selected) ?? visible[0]
+  const current = visible.find(item => item.ticket_id === selected) ?? visible[0]
 
   return <div className="safety-view">
     <section className="panel case-list">
@@ -81,10 +81,10 @@ export function Safety() {
       </div>
       {visible.length ? <div className="table-scroll">
         <table aria-label="Safety reports">
-          <thead><tr><th>Case</th><th>Severity</th><th>Queue receipt</th><th>Assignment</th><th>Acknowledgement</th></tr></thead>
-          <tbody>{visible.map(item => <tr key={item.case_id}
-            className={item.case_id === current?.case_id ? "selected" : ""} onClick={() => setSelected(item.case_id)}>
-            <td><button aria-pressed={item.case_id === current?.case_id}>{item.case_id}</button></td>
+          <thead><tr><th>Safety report</th><th>Severity</th><th>Queue receipt</th><th>Assignment</th><th>Acknowledgement</th></tr></thead>
+          <tbody>{visible.map(item => <tr key={item.ticket_id}
+            className={item.ticket_id === current?.ticket_id ? "selected" : ""} onClick={() => setSelected(item.ticket_id)}>
+            <td><button aria-pressed={item.ticket_id === current?.ticket_id}>{item.ticket_id}</button></td>
             <td><span className={item.severity === "S1" ? "badge critical" : "badge"}>{item.severity ?? "Review"}</span></td>
             <td>{received(item.queue_received_at, "Unavailable")}</td>
             <td>{item.assigned_to_me ? "Me" : "Unassigned"}</td>
@@ -94,7 +94,7 @@ export function Safety() {
       </div> : <p role="status">No reports for this selection.</p>}
     </section>
     {current && <section className="panel">
-      <h2>{current.case_id} · {current.severity === "S1" ? "Immediate danger" : "Safety review"}</h2>
+      <h2>{current.ticket_id} · {current.severity === "S1" ? "Immediate danger" : "Safety review"}</h2>
       <div className="badges"><span className="badge">Read-only</span>
         {current.needs_trip_follow_up && <span className="badge">Trip link unavailable</span>}</div>
       {/* Receiving a case and a person acknowledging it are distinct events. */}
@@ -102,7 +102,7 @@ export function Safety() {
         <dt>Queue receipt</dt><dd>{received(current.queue_received_at, "Unavailable")}</dd>
         <dt>Routing deadline</dt><dd>{received(current.queue_deadline, "Unavailable")}</dd>
         {current.review_target && <><dt>Human review target</dt><dd>{received(current.review_target, "Unavailable")}</dd></>}
-        {current.follow_up_case_id && <><dt>Linked safety case</dt><dd>{current.follow_up_case_id}</dd></>}
+        {current.follow_up_ticket_id && <><dt>Linked safety case</dt><dd>{current.follow_up_ticket_id}</dd></>}
         <dt>Human acknowledgement</dt><dd>{received(current.human_acknowledged_at, "Pending")}</dd>
         <dt>Policy</dt><dd>{current.policy}</dd>
       </dl>
@@ -110,7 +110,7 @@ export function Safety() {
       {current.advisory === "unavailable" && <p>Advisory screening unavailable. Follow the local checklist.</p>}
       <h3>Next 15 minutes</h3>
       <ol>{current.next_15_minutes.map(action => <li key={action}>{action}</li>)}</ol>
-      {current.assigned_to_me && <SafetyGuidance key={current.case_id} caseId={current.case_id} />}
+      {current.assigned_to_me && <SafetyGuidance key={current.ticket_id} caseId={current.ticket_id} />}
     </section>}
   </div>
 }

@@ -25,7 +25,7 @@ logger = logging.getLogger(__name__)
 class SampleChoice(BaseModel):
     """Only named demo samples can be loaded. No client file paths are accepted."""
     model_config = ConfigDict(extra="forbid")
-    fixture: Literal["C-101", "C-202"]
+    fixture: Literal["TKT-101", "TKT-202"]
 
 
 @router.post("/reports", dependencies=[Depends(require_same_origin)])
@@ -49,7 +49,7 @@ def submit_report(
                     raise HTTPException(403, "Access denied")
                 if idempotency_key:
                     replay_key = f"{operator.id}/{idempotency_key}"
-            case_id, message, deadline = record_report(
+            ticket_id, message, deadline = record_report(
                 db, report, validated_at=validated_at, replay_key=replay_key
             )
     except ReplayConflict:
@@ -67,4 +67,4 @@ def submit_report(
                    (started - request.state.ingress) * 1000, elapsed * 1000, late)
 
     # Never return internal routing, the original complaint or a login credential.
-    return {"case_id": case_id, "message": message}
+    return {"ticket_id": ticket_id, "message": message}

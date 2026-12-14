@@ -8,7 +8,7 @@ import pytest
 from sqlalchemy.orm import Session
 from pydantic import ValidationError
 
-from app.contracts import Action, CaseRecord, DenialEvent, Trip, validate_links
+from app.contracts import Action, TicketRecord, DenialEvent, Trip, validate_links
 from app.models import Account, Role
 from app.security.scopes import ToolRead, ToolScope, permits_read
 
@@ -19,9 +19,9 @@ TRIP = dict(
     estimated_fare="380.00", final_fare="640.10", currency="INR", trip_miles=2.5,
     trip_time=600, provenance="synthetic", evidence_version="v1",
 )
-CASE = dict(case_id="C-1", trip_id="T-1", type="fare_dispute", description="Example",
+CASE = dict(ticket_id="TKT-1", trip_id="T-1", type="fare_dispute", description="Example",
             access_label="support", assigned_to="OP-01", evidence_version="v1")
-ACTION = dict(action_id=UUID(int=1), case_id="C-1", action_type="refund", target="PAY-1",
+ACTION = dict(action_id=UUID(int=1), ticket_id="TKT-1", action_type="refund", target="PAY-1",
               requested_by="OP-01", reason="Overcharge", evidence="E-1", impact="Return excess",
               policy="Fare §2", policy_version="v1", status="proposed", amount="100.00", currency="INR")
 DENIAL = dict(occurred_at=TRIP["request_time"], action="read", resource_type="queue",
@@ -35,7 +35,7 @@ def test_utc_exact_money_and_restricted_exports():
     assert trip.final_fare == Decimal("640.10")
     assert trip.model_dump(mode="json")["final_fare"] == "640.10"
     assert (trip.currency, trip.provenance) == ("INR", "synthetic")
-    for record, hidden in [(trip, "latlon"), (CaseRecord(**CASE), "description")]:
+    for record, hidden in [(trip, "latlon"), (TicketRecord(**CASE), "description")]:
         assert hidden not in record.model_dump_json() and hidden not in repr(record)
 
 
@@ -58,7 +58,7 @@ def test_invalid_trip(changes):
 ])
 def test_invalid_routing(changes):
     with pytest.raises(ValidationError):
-        CaseRecord(**(CASE | changes))
+        TicketRecord(**(CASE | changes))
 
 
 @pytest.mark.parametrize("changes", [
@@ -81,7 +81,7 @@ def test_valid_approval_and_non_financial_actions():
 
 
 def test_unique_ids_and_bound_links():
-    trip, case, action = Trip(**TRIP), CaseRecord(**CASE), Action(**ACTION)
+    trip, case, action = Trip(**TRIP), TicketRecord(**CASE), Action(**ACTION)
     validate_links([trip], [case], [action])
     for records in [([trip, trip], [], []), ([trip], [case, case], []),
                     ([trip], [case], [action, action]), ([], [case], []), ([], [], [action])]:
@@ -100,7 +100,7 @@ def test_case_free_denial_uses_codes_only():
         assert "private test input" not in str(error.value)
 
 
-@pytest.mark.parametrize("model,record", [(Trip, TRIP), (CaseRecord, CASE), (Action, ACTION),
+@pytest.mark.parametrize("model,record", [(Trip, TRIP), (TicketRecord, CASE), (Action, ACTION),
                                          (DenialEvent, DENIAL)])
 def test_evaluation_labels_rejected(model, record):
     with pytest.raises(ValidationError):
@@ -108,11 +108,11 @@ def test_evaluation_labels_rejected(model, record):
 
 
 def test_pending_safety_is_restricted_even_with_matching_grant():
-    pending = CaseRecord(**(CASE | dict(type="safety", access_label="safety", severity="S1",
+    pending = TicketRecord(**(CASE | dict(type="safety", access_label="safety", severity="S1",
                                         trip_id=None, assigned_to=None)))
     validate_links([], [pending], [])
     scope = ToolScope.from_case(pending, "safety_review")
-    read = ToolRead(tool="get_safety_case_status", case_id="C-1", evidence_version="v1")
+    read = ToolRead(tool="get_safety_case_status", ticket_id="TKT-1", evidence_version="v1")
     admin = Account(id="ADM-01", active=True, role=Role.ADMIN, grants=["safety_team"])
     assert not permits_read(admin, "safety", scope, read)
 
@@ -128,7 +128,7 @@ def test_pending_safety_is_restricted_even_with_matching_grant():
 ])
 def test_each_tool_requires_user_agent_and_matching_resource(agent, task, workspace, grant, tools):
     user = Account(id="ADM-01", active=True, role=Role.ADMIN, grants=[grant])
-    binding = dict(case_id="C-1", evidence_version="v1")
+    binding = dict(ticket_id="TKT-1", evidence_version="v1")
     scope = ToolScope(**binding, task=task, workspace=workspace, assigned_to=user.id,
                       trip_id="T-1", driver_id="D-1", document_ids=("DOC-1", "DOC-2"))
     for tool in tools:
@@ -141,7 +141,7 @@ def test_each_tool_requires_user_agent_and_matching_resource(agent, task, worksp
                 target["document_id"] = "DOC-2"
         read = ToolRead(**binding, tool=tool, **target)
         assert permits_read(user, agent, scope, read)
-        for field in ("case_id", "evidence_version", "trip_id", "driver_id", "document_id"):
+        for field in ("ticket_id", "evidence_version", "trip_id", "driver_id", "document_id"):
             assert not permits_read(user, agent, scope, read.model_copy(update={field: "other"}))
         for other in ("support", "fraud", "safety", "driver_compliance"):
             if other != agent:
@@ -162,10 +162,10 @@ def test_each_tool_requires_user_agent_and_matching_resource(agent, task, worksp
 @pytest.mark.anyio
 async def test_current_principal_and_matching_support_case(access):
     _, engine, _ = access
-    case = CaseRecord(**CASE)
+    case = TicketRecord(**CASE)
     scope = ToolScope.from_case(case, "fare_dispute")
     assert "description" not in scope.model_dump()
-    read = ToolRead(tool="trip_summary", case_id="C-1", evidence_version="v1", trip_id="T-1")
+    read = ToolRead(tool="trip_summary", ticket_id="TKT-1", evidence_version="v1", trip_id="T-1")
     with Session(engine) as db:
         operator = db.get(Account, "OP-01")
         assert permits_read(operator, "support", scope, read)
@@ -179,5 +179,5 @@ async def test_current_principal_and_matching_support_case(access):
 
 def test_no_evaluation_selector_or_extra_fields_on_tool_calls():
     with pytest.raises(ValidationError):
-        ToolRead(tool="trip_summary", case_id="C-1", evidence_version="v1", trip_id="T-1",
+        ToolRead(tool="trip_summary", ticket_id="TKT-1", evidence_version="v1", trip_id="T-1",
                  fields=["gt_decision"])

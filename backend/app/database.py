@@ -52,14 +52,48 @@ def open_database(path: Path | None = None):
                 connection.exec_driver_sql("PRAGMA foreign_keys=ON")
 
     with engine.begin() as connection:
+        # Rename existing tables and columns in place. SQLite updates dependent FKs.
+        connection.exec_driver_sql("BEGIN IMMEDIATE")
+        tables = set(connection.exec_driver_sql(
+            "SELECT name FROM sqlite_master WHERE type = 'table'"
+        ).scalars())
+        if "cases" in tables:
+            connection.exec_driver_sql("ALTER TABLE cases RENAME TO tickets")
+        for table in ("restricted_reports", "audit_events", "safety_queue",
+                      "safety_advisories", "gps_reviews", "restricted_suspension_reviews",
+                      "action_proposals"):
+            columns = {column.name for column in connection.exec_driver_sql(f"PRAGMA table_info({table})")}
+            for old, new in (("case_id", "ticket_id"), ("follow_up_case_id", "follow_up_ticket_id")):
+                if old in columns:
+                    connection.exec_driver_sql(f"ALTER TABLE {table} RENAME COLUMN {old} TO {new}")
+        if "cases" in tables or "tickets" in tables:
+            # Rewrite primary and foreign keys as one transaction. No ID suffix changes.
+            connection.exec_driver_sql("PRAGMA defer_foreign_keys=ON")
+            connection.exec_driver_sql("UPDATE tickets SET id='TKT-' || substr(id, 3) WHERE id GLOB 'C-*'")
+            for table in ("restricted_reports", "audit_events", "safety_queue",
+                          "safety_advisories", "gps_reviews", "restricted_suspension_reviews",
+                          "action_proposals"):
+                columns = {col.name for col in connection.exec_driver_sql(f"PRAGMA table_info({table})")}
+                for column in ("ticket_id", "follow_up_ticket_id"):
+                    if column in columns:
+                        connection.exec_driver_sql(f"""UPDATE {table}
+                            SET {column}='TKT-' || substr({column}, 3) WHERE {column} GLOB 'C-*'""")
+            if "restricted_source_events" in tables:
+                connection.exec_driver_sql("""UPDATE restricted_source_events
+                    SET reference='TKT-' || substr(reference, 3)
+                    WHERE source IN ('disputes', 'safety') AND reference GLOB 'C-*'""")
+        if connection.exec_driver_sql("PRAGMA foreign_key_check").first():
+            raise RuntimeError("Ticket migration failed integrity checks")
+
+    with engine.begin() as connection:
         # Write-ahead logging lets readers keep working while a write is in progress.
         connection.exec_driver_sql("PRAGMA journal_mode=WAL")
         Base.metadata.create_all(connection)
         queue_columns = connection.exec_driver_sql("PRAGMA table_info(safety_queue)").all()
-        if not any(column.name == "follow_up_case_id" for column in queue_columns):
+        if not any(column.name == "follow_up_ticket_id" for column in queue_columns):
             # Old queue rows keep their timestamps and initially have no follow-up link.
             connection.exec_driver_sql(
-                "ALTER TABLE safety_queue ADD COLUMN follow_up_case_id VARCHAR REFERENCES cases(id)"
+                "ALTER TABLE safety_queue ADD COLUMN follow_up_ticket_id VARCHAR REFERENCES tickets(id)"
             )
         # Revoke every open session in the same transaction as the access change.
         connection.exec_driver_sql("""

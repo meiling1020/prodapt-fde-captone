@@ -11,9 +11,10 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.orm import Session
 
 from ..database import open_database
-from ..models import Account, Case, ReportOriginal, Role, SourceEvent, SuspensionReview
+from ..models import Account, Ticket, ReportOriginal, Role, SourceEvent, SuspensionReview
 from ..security.access import ADMIN_GRANTS, PASSWORDS
 from ..services.ingest import Importer
+from ..ticket_ids import canonical_ticket_id
 from ..services.intake import RiderReport, SAMPLE_DIR, SAMPLES, record_report
 from .licences import seed_licences
 
@@ -67,7 +68,7 @@ def seed_accounts(db: Session, *, interactive: bool = False) -> None:
 
 def seed_evidence(db: Session, sample: dict, report: RiderReport) -> None:
     """Stage validated observations and the protected report in one transaction."""
-    case_id = sample["case_id"]
+    ticket_id = sample["case_id"]
     ref = report.trip_id
     trip = sample["trip"]
     policy = sample["policy"]
@@ -84,7 +85,7 @@ def seed_evidence(db: Session, sample: dict, report: RiderReport) -> None:
         "payments": [dict(event_id=f"{ref}-{payment['status']}", payment_id=f"P-{ref}",
                           obligation=f"O-{ref}", trip_id=ref, currency=trip["currency"], **payment)
                      for payment in sample["payments"]],
-        "disputes": [dict(case_id=case_id, trip_id=ref, type=report.type, description=report.description,
+        "disputes": [dict(case_id=ticket_id, trip_id=ref, type=report.type, description=report.description,
                           access_label="support", assigned_to="OP-01", evidence_version=trip["evidence_version"])],
     }
     for source, rows in records.items():
@@ -100,11 +101,11 @@ def seed_evidence(db: Session, sample: dict, report: RiderReport) -> None:
 def seed_base(db: Session, *, interactive: bool = False) -> None:
     """Stage the two logins and restore the bundled fare case if needed."""
     sample = json.loads((SAMPLE_DIR / "fare.json").read_text(encoding="utf-8"))
-    case_id = sample["case_id"]
-    report = SAMPLES[case_id]
-    case = db.get(Case, case_id)
-    original = db.get(ReportOriginal, case_id)
-    evidence = db.get(SourceEvent, ("disputes", case_id))
+    ticket_id = canonical_ticket_id(sample["case_id"])
+    report = SAMPLES[ticket_id]
+    case = db.get(Ticket, ticket_id)
+    original = db.get(ReportOriginal, ticket_id)
+    evidence = db.get(SourceEvent, ("disputes", ticket_id))
     if case and (case.access_label != "support" or case.category != "fare_dispute"
                  or case.assigned_to not in (None, "OP-01")
                  or not original or original.trip_id != report.trip_id):
@@ -118,35 +119,36 @@ def seed_base(db: Session, *, interactive: bool = False) -> None:
     elif not case or not evidence.processed_at or evidence.trip_id != report.trip_id:
         raise SystemExit("The existing fare evidence does not match the demo.")
 
-    safety = db.get(Case, "C-202")
+    safety = db.get(Ticket, "TKT-202")
     if safety and safety.access_label == "safety" and safety.assigned_to is None:
         safety.assigned_to = "ADM-01"
 
 
 def seed_suspension(db: Session) -> None:
     sample = json.loads((SAMPLE_DIR / "suspension.json").read_text(encoding="utf-8"))
-    case_id = sample["case_id"]
-    if db.get(SuspensionReview, case_id) is not None:
+    ticket_id = canonical_ticket_id(sample["case_id"])
+    if db.get(SuspensionReview, ticket_id) is not None:
         return
-    case = db.get(Case, case_id)
+    case = db.get(Ticket, ticket_id)
     reviewer = sample["review"]["reviewed_by"]
     if case and (case.access_label != "safety" or case.category != "safety"
-                 or case.assigned_to not in (None, reviewer) or not db.get(ReportOriginal, case_id)):
+                 or case.assigned_to not in (None, reviewer) or not db.get(ReportOriginal, ticket_id)):
         raise SystemExit("The existing suspension case does not match the demo.")
     # The safety review is independent of the licence/OCR example.
     # Replaying verifies the original report before restoring its bundled review.
-    record_report(db, RiderReport.model_validate(sample["report"]), source_case_id=case_id)
+    record_report(db, RiderReport.model_validate(sample["report"]), source_ticket_id=ticket_id)
     if case and case.assigned_to is None:
         case.assigned_to = reviewer
-    db.add(SuspensionReview(case_id=case_id, **sample["review"]))
+    db.add(SuspensionReview(ticket_id=ticket_id, **sample["review"]))
 
 
 def seed_workbench(db: Session) -> None:
     # Use regular intake so the same triage and assignment rules apply to the examples.
     examples = json.loads((SAMPLE_DIR / "workbench.json").read_text(encoding="utf-8"))
-    for case_id, fields in examples.items():
-        if db.get(Case, case_id) is None:
-            record_report(db, RiderReport.model_validate(fields), source_case_id=case_id)
+    for ticket_id, fields in examples.items():
+        ticket_id = canonical_ticket_id(ticket_id)
+        if db.get(Ticket, ticket_id) is None:
+            record_report(db, RiderReport.model_validate(fields), source_ticket_id=ticket_id)
 
 
 def seed(db: Session, *, interactive: bool = False) -> None:

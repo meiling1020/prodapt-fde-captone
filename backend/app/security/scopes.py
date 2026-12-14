@@ -2,7 +2,7 @@
 
 from typing import Literal
 
-from ..contracts import CaseRecord, Contract, Text
+from ..contracts import TicketRecord, Contract, Text
 from ..models import Account
 from .access import permissions
 
@@ -32,7 +32,7 @@ class ToolScope(Contract):
     """Trusted task binding from the server, never from chat or a tool argument."""
     task: CaseTask | Literal["licence_review"]
     assigned_to: Text | None
-    case_id: Text
+    ticket_id: Text
     evidence_version: Text
     workspace: Literal["support", "safety", "legal", "compliance"]
     trip_id: Text | None = None
@@ -40,17 +40,17 @@ class ToolScope(Contract):
     document_ids: tuple[Text, ...] = ()
 
     @classmethod
-    def from_case(cls, case: CaseRecord, task: CaseTask) -> "ToolScope":
+    def from_case(cls, case: TicketRecord, task: CaseTask) -> "ToolScope":
         # Copy only the binding. Never carry complaint text into an agent task.
         return cls(task=task, assigned_to=case.assigned_to, workspace=case.access_label,
-                   case_id=case.case_id, evidence_version=case.evidence_version,
+                   ticket_id=case.ticket_id, evidence_version=case.evidence_version,
                    trip_id=case.trip_id if case.access_label == "support" else None)
 
 
 class ToolRead(Contract):
     """The resource requested by a specialist. No generic field selector is allowed."""
     tool: Text
-    case_id: Text
+    ticket_id: Text
     evidence_version: Text
     trip_id: Text | None = None
     driver_id: Text | None = None
@@ -65,7 +65,7 @@ def permits_read(account: Account, agent: str, scope: ToolScope, request: ToolRe
     # A pending assignment never acts as a wildcard, even for a Safety Admin.
     if not scope.assigned_to or scope.assigned_to != account.id:
         return False
-    if request.case_id != scope.case_id or request.evidence_version != scope.evidence_version:
+    if request.ticket_id != scope.ticket_id or request.evidence_version != scope.evidence_version:
         return False
 
     # Never let a specialist add another kind of resource to an allowed lookup.

@@ -18,7 +18,7 @@ from ..services.fares import balance, tariff
 from ..services.ingest import evidence
 from ..services.routes import reconstruct
 from ..services.search import fare_source, policy_search
-from ..models import Case, DriverReview, ReportOriginal, RiderAlias, Role, SafetyQueueItem, SourceEvent, ToolAudit
+from ..models import Ticket, DriverReview, ReportOriginal, RiderAlias, Role, SafetyQueueItem, SourceEvent, ToolAudit
 from ..security.access import digest, permissions, session_account
 from ..security.scopes import TASKS, ToolRead, ToolScope, permits_read
 
@@ -38,7 +38,7 @@ TOOLS = {
 DENIED = "Tool read unavailable"
 
 
-def binding(db, account, agent, task, case_id):
+def binding(db, account, agent, task, ticket_id):
     """Rebuild the authorised scope from current records, never from tool arguments."""
     if task not in TASKS:
         raise PermissionError
@@ -46,24 +46,24 @@ def binding(db, account, agent, task, case_id):
     if agent != specialist or grant not in permissions(account):
         raise PermissionError
     if task == "licence_review":
-        review = db.get(DriverReview, case_id)
+        review = db.get(DriverReview, ticket_id)
         if account.role != Role.ADMIN or not review or review.assigned_to != account.id:
             raise PermissionError
-        records = [tuple(row) for row in documents.evidence_records(db, case_id)]
+        records = [tuple(row) for row in documents.evidence_records(db, ticket_id)]
         version = digest(json.dumps([review.driver_id, review.evidence_version, review.document_count, records]))
-        return ToolScope(case_id=case_id, task=task, assigned_to=account.id, workspace="compliance",
+        return ToolScope(ticket_id=ticket_id, task=task, assigned_to=account.id, workspace="compliance",
                          driver_id=review.driver_id, evidence_version=version,
                          document_ids=tuple(ref for ref, _, _ in records))
 
-    case = db.get(Case, case_id)
+    case = db.get(Ticket, ticket_id)
     if task == "safety_review":
         if (account.role != Role.ADMIN or not case or case.access_label != "safety"
                 or case.assigned_to != account.id):
             raise PermissionError
-        queued, original = db.get(SafetyQueueItem, case_id), db.get(ReportOriginal, case_id)
+        queued, original = db.get(SafetyQueueItem, ticket_id), db.get(ReportOriginal, ticket_id)
         if not queued or not original:
             raise PermissionError
-        return ToolScope(case_id=case_id, task=task, assigned_to=account.id, workspace="safety",
+        return ToolScope(ticket_id=ticket_id, task=task, assigned_to=account.id, workspace="safety",
                          evidence_version=safety.evidence_version(queued, original))
     if (task not in ("fare_dispute", "gps_investigation") or not case
             or case.assigned_to != account.id or case.access_label != "support"
@@ -71,11 +71,11 @@ def binding(db, account, agent, task, case_id):
         raise PermissionError
     link = db.execute(select(ReportOriginal.trip_id, RiderAlias.reference)
                       .join(RiderAlias, RiderAlias.alias == ReportOriginal.rider_alias)
-                      .where(ReportOriginal.case_id == case_id)).one_or_none()
+                      .where(ReportOriginal.ticket_id == ticket_id)).one_or_none()
     if not link or not link.trip_id:
         raise PermissionError
     # A typed trip number on a report is not proof of an evidence link.
-    dispute = db.get(SourceEvent, ("disputes", case_id))
+    dispute = db.get(SourceEvent, ("disputes", ticket_id))
     trip = db.get(SourceEvent, ("trips", link.trip_id))
     if (not dispute or not trip or not dispute.processed_at or not trip.processed_at
             or dispute.trip_id != link.trip_id or trip.payload["rider_id"] != link.reference
@@ -90,24 +90,24 @@ def binding(db, account, agent, task, case_id):
     policy = db.get(SourceEvent, ("policies", fare.payload["policy_id"])) if fare and fare.processed_at else None
     policy_hash = policy.fingerprint if policy and policy.processed_at else ""
     version = digest(dispute.fingerprint + policy_hash + "".join(hashes))
-    return ToolScope(case_id=case_id, task=task, assigned_to=account.id, workspace="support",
+    return ToolScope(ticket_id=ticket_id, task=task, assigned_to=account.id, workspace="support",
                      trip_id=link.trip_id, evidence_version=version)
 
 
 def project(db, scope, name, routes):
     """Select approved fields only. Missing evidence never falls back to another case."""
     # Reuse only measured aggregates after the latest access and version checks.
-    key = (scope.assigned_to, scope.case_id, scope.trip_id, scope.evidence_version)
+    key = (scope.assigned_to, scope.ticket_id, scope.trip_id, scope.evidence_version)
     route = routes.get(key)
     if name == "policy_search":
         return policy_search(db, scope, route)
     if scope.task == "safety_review":
-        return safety.projection(db, scope.case_id, name)
+        return safety.projection(db, scope.ticket_id, name)
     if name == "driver_profile":
-        result = {"document_count": db.get(DriverReview, scope.case_id).document_count}
+        result = {"document_count": db.get(DriverReview, scope.ticket_id).document_count}
         if scope.document_ids:
             result["documents"] = [{"document_id": ref, "slot": slot}
-                                   for ref, slot, _ in documents.evidence_records(db, scope.case_id)]
+                                   for ref, slot, _ in documents.evidence_records(db, scope.ticket_id)]
         return result
     trip = db.get(SourceEvent, ("trips", scope.trip_id)).payload
     if name == "trip_summary":
@@ -141,15 +141,15 @@ def project(db, scope, name, routes):
 
 
 @asynccontextmanager
-async def connect(engine, session_token, *, agent, task, case_id, routes=None):
+async def connect(engine, session_token, *, agent, task, ticket_id, routes=None):
     """Trusted backend entry point. Only the MCP client and safe arguments reach the task."""
     if routes is None:
         routes = {}
     token_hash = digest(session_token)
     with Session(engine) as db:
         account = session_account(db, token_hash)
-        scope = binding(db, account, agent, task, case_id)
-    args = {"case_id": case_id, "evidence_version": scope.evidence_version}
+        scope = binding(db, account, agent, task, ticket_id)
+    args = {"ticket_id": ticket_id, "evidence_version": scope.evidence_version}
     if scope.trip_id:
         args["trip_id"] = scope.trip_id
     # Session-local handlers isolate simultaneous specialists without a network port.
@@ -178,7 +178,7 @@ async def connect(engine, session_token, *, agent, task, case_id, routes=None):
             try:
                 user = session_account(db, token_hash)
                 actor = user.id
-                current = binding(db, user, agent, task, case_id)
+                current = binding(db, user, agent, task, ticket_id)
                 expected = inputs(name)
                 if name == "licence_ocr" and isinstance(arguments, dict):
                     expected["document_id"] = arguments.get("document_id")
@@ -188,21 +188,21 @@ async def connect(engine, session_token, *, agent, task, case_id, routes=None):
                 if not permits_read(user, agent, current, request):
                     raise PermissionError
                 if name == "licence_ocr":
-                    original = documents.load_document(db, current.case_id, request.document_id)
+                    original = documents.load_document(db, current.ticket_id, request.document_id)
                     # Close the read transaction before the local OCR process runs.
                     db.rollback()
                     candidate = documents.evaluate(original)
                     live = session_account(db, token_hash)
-                    if binding(db, live, agent, task, case_id) != scope:
+                    if binding(db, live, agent, task, ticket_id) != scope:
                         raise PermissionError
-                    documents.load_document(db, current.case_id, request.document_id)
+                    documents.load_document(db, current.ticket_id, request.document_id)
                 else:
                     candidate = project(db, current, name, routes)
                 if name == "policy_search" and "policy" in candidate:
                     # Recheck the live session and source after potentially slow ranking.
                     with Session(engine) as fresh:
                         live = session_account(fresh, token_hash)
-                        if binding(fresh, live, agent, task, case_id) != scope:
+                        if binding(fresh, live, agent, task, ticket_id) != scope:
                             raise PermissionError
                         source = fare_source(fresh, scope)
                         if (not source or source[0] != candidate["policy"]

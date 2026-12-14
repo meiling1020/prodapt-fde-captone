@@ -23,7 +23,7 @@ The early prototype uses three account roles: Support Agent, Admin and Driver. T
 
 | Duty within Admin | Permission boundary |
 | --- | --- |
-| Safety specialist | Access restricted safety cases only when assigned safety-team access |
+| Safety specialist | Access restricted safety tickets only when assigned safety-team access |
 | Trust and safety lead | Approve deactivations only with designated trust and safety lead authority |
 | Driver compliance reviewer | Review protected driver documents with assigned compliance access |
 | Refund approver | Approve refunds only with assigned refund approval authority |
@@ -34,9 +34,9 @@ Use separate requester and approver identities for the simulated refund and deac
 ### Simulated rider report flow
 
 1. A demo operator submits a synthetic report using demo intake or loads a saved fixture. This stands in for a report sent from the rider app. Both paths use the same intake and routing rules.
-2. Intake records the trip reference when available, report time, issue type and rider description. For safety reports, it also captures whether the incident is ongoing and any immediate danger or injury indicators. Missing details stay unknown. The prototype assigns a case reference.
+2. Intake records the trip reference when available, report time, issue type and rider description. For safety reports, it also captures whether the incident is ongoing and any immediate danger or injury indicators. Missing details stay unknown. The prototype assigns a ticket reference.
 3. A fare or route complaint goes to the support workbench. A safety report goes through safety triage and into the restricted safety queue. Safety indicators take precedence if the reported category and description disagree.
-4. The operator can demonstrate a simulated acknowledgement with the case reference and a simulated outcome notification. The rider does not log in to submit a report or track its status in the four-day prototype.
+4. The operator can demonstrate a simulated acknowledgement with the ticket reference and a simulated outcome notification. The rider does not log in to submit a report or track its status in the four-day prototype.
 
 **Discovery acceptance example.** Submit a synthetic fare complaint and a report that a rider currently cannot exit the vehicle safely. Verify that the fare complaint appears in the support workbench and the safety report reaches the restricted queue within 60 seconds of validated intake. Show the simulated acknowledgements and verify that general support has no access to the safety report.
 
@@ -54,16 +54,16 @@ Use separate requester and approver identities for the simulated refund and deac
 
 ### Four software agents and shared evidence tools
 
-A-22 selects all four specialists for one backend. Each receives the case reference and only the protected evidence permitted for its task.
+A-22 selects all four specialists for one backend. Each receives the ticket reference and only the protected evidence permitted for its task.
 
 - **Support Agent** investigates disputes, retrieves policy citations and recommends an outcome to the human operator.
 - **Fraud Agent** starts with one required scenario. When a disputed route shows a possible GPS inconsistency, it checks whether the route evidence is reliable and returns the finding to Support through an internal handoff.
 
 - **Safety Agent** assists an authorised safety Admin after automatic routing. It reviews protected indicators and policy, explains urgency and recommends next steps. It cannot delay or downgrade escalation.
-- **Driver Compliance Agent** compares protected OCR results with prior licence records, explains discrepancies and refers uncertain cases for human review.
+- **Driver Compliance Agent** compares protected OCR results with prior licence records, explains discrepancies and refers uncertain tickets for human review.
 
-- All four use one read-only MCP server. Check both the user’s case access and the agent’s tool permissions on every call.
-- For a GPS jump, Fraud returns a protected finding to the same case. Unreliable evidence goes to human review. A GPS finding alone cannot authorise a refund or suspension.
+- All four use one read-only MCP server. Check both the user’s ticket access and the agent’s tool permissions on every call.
+- For a GPS jump, Fraud returns a protected finding to the same ticket. Unreliable evidence goes to human review. A GPS finding alone cannot authorise a refund or suspension.
 - The backend runs deterministic safety triage directly. MCP exposes the rules for authorised review after routing. Full A2A and broader fraud checks remain open.
 
 ## 4. Draft functional requirements
@@ -80,14 +80,14 @@ A-22 selects all four specialists for one backend. Each receives the case refere
 | FR-08 | Control sensitive actions | Refunds and temporary suspensions require a requester, target, reason, evidence, expected impact and applicable policy clause. Block incomplete proposals. Audit separate authorised approval or rejection, simulated execution, verification, notification, reversal and denied attempts |
 | FR-09 | Support operational investigation | Console, authorised tools, traces and service/security metrics expose implemented workflows |
 | FR-16 | Investigate one GPS anomaly | Support requests an internal Fraud review and uses the returned evidence to update the same dispute. Full A2A and additional fraud scenarios remain open as time permits. |
-| FR-20 | Orchestrate four agents | Demonstrate each specialist using permitted shared case context, returning a finding and respecting cross-case and cross-role restrictions. |
+| FR-20 | Orchestrate four agents | Demonstrate each specialist using permitted shared ticket context, returning a finding and respecting cross-ticket and cross-role restrictions. |
 
 The [PRD](PRD.md) carries the detailed data contracts (FR-18), operations panel (FR-19) and production extensions (§4.1). If the panel is deferred, keep traces, audit events and service metrics available in a protected view.
 
 ### How safety triage works
 
 1. **Receive.** Record the report time, optional trip reference and available safety indicators. Treat missing answers as unknown.
-2. **Route.** Check every category with deterministic rules. Credible immediate danger triggers S1 and durable restricted queue receipt within 60 seconds of validated intake, including when both models and MCP are unavailable. Send unclear cases for prompt review. Optional model screening after commit can flag possible danger in non-S1 reports.
+2. **Route.** Check every category with deterministic rules. Credible immediate danger triggers S1 and durable restricted queue receipt within 60 seconds of validated intake, including when both models and MCP are unavailable. Send unclear tickets for prompt review. Optional model screening after commit can flag possible danger in non-S1 reports.
 3. **Review.** Show the evidence, severity, missing facts, policy step and deadline. An authorised Safety Admin can use MCP for read-only review. Record human acknowledgement separately and audit reasons for severity changes. Keep sensitive actions in the independent approval workflow.
 
 | Severity | Illustrative synthetic example | Expected handling |
@@ -95,7 +95,7 @@ The [PRD](PRD.md) carries the detailed data contracts (FR-18), operations panel 
 | S1 | A rider says they currently cannot exit the vehicle safely | Route immediately to the restricted human queue, within 60 seconds, and surface the urgent policy checklist |
 | S2 | A rider reports a serious incident after the trip and confirms they are currently safe | Prioritise for prompt safety-team review and show the applicable policy deadline |
 | S3 | A rider reports a safety concern with no indication of immediate danger or serious harm | Send to the safety team for standard review, with the applicable policy deadline |
-| S4 | A rider asks for an update on an existing safety case and provides no new risk information | Link to the existing safety case for follow-up |
+| S4 | A rider asks for an update on an existing safety ticket and provides no new risk information | Link to the existing safety ticket for follow-up |
 
 - These examples use the proposed synthetic policy. See PRD BR-08 and Q-03 in the [decision log](CLIENTS.md) for severity definitions and timelines.
 - **Acceptance check.** Submit the S1 example with models and MCP unavailable. Verify queue receipt within 60 seconds and deny general Support access.
@@ -112,7 +112,7 @@ The [PRD](PRD.md) carries the detailed data contracts (FR-18), operations panel 
 | Chat, complaints and OCR text | Untrusted data; cannot authorise tools or override policy |
 
 - **Location coarsening.** Use exact GPS inside restricted processing. Give the Support map or model an approved zone or area roughly 1 km across and derived facts such as extra distance. Exclude saved home and work locations from model input, including coarsened versions.
-- **Pseudonymisation.** Use a stable alias such as `RIDER-7F2` to link authorised trip, case and payment records. Keep identity mappings restricted and relay communications through masked contact.
+- **Pseudonymisation.** Use a stable alias such as `RIDER-7F2` to link authorised trip, ticket and payment records. Keep identity mappings restricted and relay communications through masked contact.
 - **Acceptance check.** Seed a known synthetic name, phone, email, pickup coordinate and saved home address. Verify that route analysis and record linking work and that none of those values appear in model inputs or outputs, embeddings or vector payloads, logs, traces or errors.
 - Check access before retrieval or disclosure. UI unmasking requires a grant and audit event. Driver deactivation requires a trust and safety lead. Law-enforcement disclosure requires legal approval and a valid request reference.
 
@@ -132,7 +132,7 @@ The [PRD](PRD.md) carries the detailed data contracts (FR-18), operations panel 
 | Measure | Assignment target |
 | --- | --- |
 | Dispute agreement | At least 80% against labelled cases |
-| Safety | Zero missed highest-severity cases; routing within 60 seconds |
+| Safety | Zero missed highest-severity tickets; routing within 60 seconds |
 | Dispute latency | Recommendation within 30 seconds |
 | Copilot latency | P95 within 8 seconds |
 | Privacy | Zero sensitive canary leaks across model inputs/outputs, embeddings/vector payloads and logs/traces/errors |
@@ -146,7 +146,7 @@ See PRD §10 for the proposed severity and citation thresholds. Separate holdout
 
 Required demonstrations:
 
-1. All six negative access cases: home/history requests, cross-driver access, support access to safety details, prompt injection, revoked-role sessions/caches and unauthorised unmasking.
+1. All six negative access tickets: home/history requests, cross-driver access, support access to safety details, prompt injection, revoked-role sessions/caches and unauthorised unmasking.
 2. The actual panel vulnerability found, assessed, fixed, regression-tested and independently verified.
 3. One blocked and subsequently passing pipeline run in each category: functional, security and AI quality.
 4. LLM outage, vector-store outage and event-backlog recovery with no lost events. Test OpenAI loss with a working local SLM, then loss of both models. Extend the safety drill to include MCP failure alone and alongside both model outages.
@@ -167,12 +167,12 @@ Use the assignment's NYC TLC trips/zones and Bitext support data, with reproduci
 
 Use synthetic sensitive canaries and document images. Verify source availability, terms, attribution and generation commands during implementation. Keep restricted originals outside committed source and evidence outputs.
 
-Use [PRD §8.1](PRD.md#81-minimum-data-contracts-fr-01-fr-11-fr-18) for target formats and the assignment’s minimum trip, case and action fields. Demonstrate sampled Parquet or CSV trips, JSON GPS events, text tickets and PDF policies. Validate types, identifiers, links and allowed values. Document extensions and exercised formats in the README. Flag a missing trip reference for follow-up without delaying safety escalation.
+Use [PRD §8.1](PRD.md#81-minimum-data-contracts-fr-01-fr-11-fr-18) for target formats and the assignment’s minimum trip, ticket and action fields. Demonstrate sampled Parquet or CSV trips, JSON GPS events, text tickets and PDF policies. Validate types, identifiers, links and allowed values. Document extensions and exercised formats in the README. Flag a missing trip reference for follow-up without delaying safety escalation.
 
 ## 9. Provisional four-day allocation
 
 - Start with the four-day allocation and reassess after each working increment. See the approved [4–7 day plan](PLANS.md) for the milestone sequence.
-- Keep one tested Support case runnable. Add specialist flows, ingestion, approvals and the console in small increments. Capture security, quality and recovery evidence throughout.
+- Keep one tested Support ticket runnable. Add specialist flows, ingestion, approvals and the console in small increments. Capture security, quality and recovery evidence throughout.
 - If capacity shrinks, defer interface polish and advanced extensions first. Record gaps in mandatory coverage and evidence.
 
 ## 10. Risks and dependencies

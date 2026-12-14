@@ -14,7 +14,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
-from ..models import Account, AuditEvent, Case, ReportOriginal, Role, SafetyAdvisory, SafetyQueueItem
+from ..models import Account, AuditEvent, Ticket, ReportOriginal, Role, SafetyAdvisory, SafetyQueueItem
 from ..security.access import permissions
 from ..services import generation
 from ..services.triage import enqueue
@@ -36,10 +36,10 @@ def facts_for(original: ReportOriginal) -> generation.SafetyFacts:
     )
 
 
-def snapshot(db, case_id):
-    case = db.get(Case, case_id)
-    original = db.get(ReportOriginal, case_id)
-    queue = db.get(SafetyQueueItem, case_id)
+def snapshot(db, ticket_id):
+    case = db.get(Ticket, ticket_id)
+    original = db.get(ReportOriginal, ticket_id)
+    queue = db.get(SafetyQueueItem, ticket_id)
     if (not case or not original or case.access_label not in ("support", "safety")
             or (queue and queue.severity == "S1")):
         return None
@@ -49,14 +49,14 @@ def snapshot(db, case_id):
               original.reported_at, original.needs_trip_follow_up]
     if queue:
         values.extend([queue.severity, queue.reason, queue.queue_received_at, queue.validated_at,
-                       queue.queue_deadline, queue.human_acknowledged_at, queue.follow_up_case_id])
+                       queue.queue_deadline, queue.human_acknowledged_at, queue.follow_up_ticket_id])
     return hashlib.sha256(json.dumps(values, sort_keys=True).encode()).hexdigest(), case, original, queue
 
 
-def load_pending(engine, case_id):
+def load_pending(engine, ticket_id):
     with Session(engine) as db:
-        marker = db.get(SafetyAdvisory, case_id)
-        current = snapshot(db, case_id)
+        marker = db.get(SafetyAdvisory, ticket_id)
+        current = snapshot(db, ticket_id)
         if not marker or marker.status != "pending" or not current:
             return None
         try:
@@ -66,13 +66,13 @@ def load_pending(engine, case_id):
         return current[0], facts
 
 
-def store_result(engine, case_id, version, result):
+def store_result(engine, ticket_id, version, result):
     with Session(engine) as db, db.begin():
         db.connection().exec_driver_sql("BEGIN IMMEDIATE")
-        marker = db.get(SafetyAdvisory, case_id)
+        marker = db.get(SafetyAdvisory, ticket_id)
         if not marker or marker.status != "pending":
             return
-        current = snapshot(db, case_id)
+        current = snapshot(db, ticket_id)
         now = datetime.now(timezone.utc)
         marker.evidence_version, marker.screened_at = version, now.isoformat()
         if not current or current[0] != version:
@@ -91,7 +91,7 @@ def store_result(engine, case_id, version, result):
         _, case, _, queue = current
         if case.access_label == "support" and not queue:
             first_seen = db.scalar(select(AuditEvent.occurred_at).where(
-                AuditEvent.case_id == case_id, AuditEvent.event == "report_received"
+                AuditEvent.ticket_id == ticket_id, AuditEvent.event == "report_received"
             ).order_by(AuditEvent.id).limit(1))
             if not first_seen:
                 marker.status = "discarded"
@@ -100,30 +100,30 @@ def store_result(engine, case_id, version, result):
             assigned = reviewer and reviewer.role == Role.ADMIN and "safety_team" in permissions(reviewer)
             case.access_label, case.category = "safety", "safety"
             case.assigned_to = reviewer.id if assigned else None
-            enqueue(db, case_id, "advisory_review", datetime.fromisoformat(first_seen))
+            enqueue(db, ticket_id, "advisory_review", datetime.fromisoformat(first_seen))
             if not assigned:
-                db.add(AuditEvent(case_id=case_id, event="safety_assignment_pending",
+                db.add(AuditEvent(ticket_id=ticket_id, event="safety_assignment_pending",
                                   occurred_at=now.isoformat()))
-        db.add(AuditEvent(case_id=case_id, event="safety_advisory_flagged", occurred_at=now.isoformat()))
+        db.add(AuditEvent(ticket_id=ticket_id, event="safety_advisory_flagged", occurred_at=now.isoformat()))
 
 
-async def screen_case(engine, case_id):
-    pending = await run_in_threadpool(load_pending, engine, case_id)
+async def screen_case(engine, ticket_id):
+    pending = await run_in_threadpool(load_pending, engine, ticket_id)
     if pending is None:
         return
     version, facts = pending
     result = (await generation.generator.safety(facts, monotonic() + 4)
               if facts is not None else generation.Guidance())
-    await run_in_threadpool(store_result, engine, case_id, version, result)
+    await run_in_threadpool(store_result, engine, ticket_id, version, result)
 
 
 def pending_ids(engine):
     with Session(engine) as db:
-        return list(db.scalars(select(SafetyAdvisory.case_id)
-            .outerjoin(SafetyQueueItem, SafetyQueueItem.case_id == SafetyAdvisory.case_id)
+        return list(db.scalars(select(SafetyAdvisory.ticket_id)
+            .outerjoin(SafetyQueueItem, SafetyQueueItem.ticket_id == SafetyAdvisory.ticket_id)
             .where(SafetyAdvisory.status == "pending",
                    or_(SafetyQueueItem.severity.is_(None), SafetyQueueItem.severity != "S1"))
-            .order_by(SafetyAdvisory.case_id).limit(8)))
+            .order_by(SafetyAdvisory.ticket_id).limit(8)))
 
 
 async def worker(engine):
@@ -131,18 +131,18 @@ async def worker(engine):
     while True:
         await asyncio.sleep(0.5)
         try:
-            for case_id in await run_in_threadpool(pending_ids, engine):
-                await screen_case(engine, case_id)
+            for ticket_id in await run_in_threadpool(pending_ids, engine):
+                await screen_case(engine, ticket_id)
         except SQLAlchemyError:
             LOG.warning("Safety advisory worker could not access storage. Pending checks can retry.")
 
 
-async def review(engine, token, case_id):
+async def review(engine, token, ticket_id):
     # Optional MCP guidance is requested separately from queue delivery.
     from ..tools.mcp_server import connect
 
     try:
-        async with connect(engine, token, agent="safety", task="safety_review", case_id=case_id) as (tools, args):
+        async with connect(engine, token, agent="safety", task="safety_review", ticket_id=ticket_id) as (tools, args):
             guidance = {}
             for name in REVIEW_TOOLS:
                 result = await tools.call_tool(name, args)

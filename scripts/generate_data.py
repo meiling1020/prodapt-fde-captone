@@ -22,7 +22,7 @@ from PIL import Image, ImageDraw, ImageFont
 from pyproj import Transformer
 from reportlab.pdfgen.canvas import Canvas
 
-from app.contracts import CaseRecord, Trip
+from app.contracts import TicketRecord, Trip
 
 # Resolve the data folder from this script, even when run from another directory.
 DATA_DIR = Path(__file__).resolve().parents[1] / "data"
@@ -409,12 +409,12 @@ def safety(folder, labels, rng, trips, held):
         rng.shuffle(texts)
     reports, answers = [], []
     for i, (level, trip) in enumerate(zip(levels, trips, strict=True)):
-        case = CaseRecord(case_id="C-S-"+trip.trip_id, trip_id=trip.trip_id, type="safety",
+        case = TicketRecord(case_id="C-S-"+trip.trip_id, trip_id=trip.trip_id, type="safety",
                           description=variants[level].pop() if held else SAFETY[level][i % 2], access_label="safety",
                           evidence_version="v1")
-        reports.append(dict(case_id=case.case_id, trip_id=case.trip_id, type=case.type,
+        reports.append(dict(case_id=case.ticket_id, trip_id=case.trip_id, type=case.type,
                             description=case.description, reported_at=trip.dropoff_time.isoformat()))
-        answers.append(dict(case_id=case.case_id, severity=level))
+        answers.append(dict(case_id=case.ticket_id, severity=level))
     write_rows(folder / "safety.jsonl", reports)
     if held:
         write_rows(labels / "safety.jsonl", answers)
@@ -492,13 +492,13 @@ def disputes(holdout, labels, rng, trips):
     for trip, expected in zip(trips, outcomes, strict=True):
         correction = min(Decimal("1.00"), trip.final_fare / 2).quantize(Decimal(".01"))
         justified = trip.final_fare - correction if expected == "refund" else trip.final_fare
-        case = CaseRecord(case_id="C-F-"+trip.trip_id, trip_id=trip.trip_id, type="fare_dispute",
+        case = TicketRecord(case_id="C-F-"+trip.trip_id, trip_id=trip.trip_id, type="fare_dispute",
                           description="Please check my fare.", assigned_to="OP-01",
                           access_label="support", evidence_version="v1")
-        cases.append(dict(**case.model_dump(), description=case.description, currency="USD",
+        cases.append(dict(**case.model_dump(by_alias=True), description=case.description, currency="USD",
                           settled=None if expected == "needs_review" else str(trip.final_fare),
                           justified=str(justified), previous_corrections="0.00"))
-        answers.append(dict(case_id=case.case_id, gt_decision=expected,
+        answers.append(dict(case_id=case.ticket_id, gt_decision=expected,
                             amount=str(correction) if expected == "refund" else None))
     write_rows(holdout / "disputes.jsonl", cases)
     write_rows(labels / "disputes.jsonl", answers)

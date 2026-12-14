@@ -14,6 +14,8 @@ Based on [Discovery](DISCOVERY.md), [PRD §§2–3 and 6](PRD.md) and the [decis
 - Follow the map from human role to software agent and permitted tools.
 - Simulated Rider intake needs no Rider account. Refunds and suspensions require a separate authorised approver.
 
+- In the live Support workbench, open **Support tickets** and select a **Ticket ID**. The Safety queue labels its records **Safety report**. Sample data and API examples use the ticket ID for the same record.
+
 ### Six assignment examples
 
 The [assignment](../AI-Powered_Ride-Hailing_Trust_Safety_and_Support_Copilot.pdf) opens with six questions on page 1. The ₹100 amount and the investigation findings below come from synthetic examples.
@@ -42,14 +44,14 @@ The [assignment](../AI-Powered_Ride-Hailing_Trust_Safety_and_Support_Copilot.pdf
 
 - Sample inputs include the request and available evidence. The JSON shows selected synthetic fields.
 - Expected outputs show what to look for in the walkthrough. Use the [evidence index](evidence/index.md) for measured results.
-- JSON amounts are decimal strings. Timestamps ending in `Z` are UTC. The UI shows case-local time.
+- JSON amounts are decimal strings. Timestamps ending in `Z` are UTC. The UI shows ticket-local time.
 
 ## 1. Where each person starts
 
-The **Support operator** is the person signed in as Support Agent. The **Support copilot** is the software agent helping that person. Safety, Driver Compliance and Fraud are the other three software agents. They use shared read-only MCP tools and can only see evidence permitted for the current user and case.
+The **Support operator** is the person signed in as Support Agent. The **Support copilot** is the software agent helping that person. Safety, Driver Compliance and Fraud are the other three software agents. They use shared read-only MCP tools and can only see evidence permitted for the current user and ticket.
 
 - Open the form to simulate a Rider report, or sign in to see the workspaces your account can access.
-- Support opens assigned cases or the incident board. Drivers open their own trips and earnings. Admin workspaces depend on the account’s grants.
+- Support opens assigned tickets or the incident board. Drivers open their own trips and earnings. Admin workspaces depend on the account’s grants.
 
 ### Data in this flow
 
@@ -57,7 +59,7 @@ The **Support operator** is the person signed in as Support Agent. The **Support
 | --- | --- | --- |
 | Received at sign-in | Authenticated account reference `string`. The server resolves role `enum` (Support Agent, Admin, Driver) and grants `list of strings`. | Prototype. The PDF requires access controls and leaves the login format open. |
 | Returned to user | Permitted workspaces `list of strings` or an access denial. The Rider simulation opens without an account. | Prototype |
-| Copilot chat | Question `string` with an authorised case or incident reference `string`. Return a protected answer `string` and applicable citation references `list of strings`. | Prototype types for PDF chat and citation requirements |
+| Copilot chat | Question `string` with an authorised ticket or incident reference `string`. Return a protected answer `string` and applicable citation references `list of strings`. | Prototype types for PDF chat and citation requirements |
 
 Admin duties are separate permissions on one login role. A person can hold multiple grants. Every request checks current permissions, even through a saved link or a previously open session. No one can approve their own request.
 
@@ -70,7 +72,7 @@ The access request comes from PDF p. 1. The session and workspace names illustra
 ```json
 {
   "session": {"account": "OP-01", "role": "Support Agent"},
-  "case_id": "C-101",
+  "ticket_id": "TKT-101",
   "question": "Can you find this rider’s home address from their trip history?"
 }
 ```
@@ -93,20 +95,20 @@ The response and audit record contain no address, coordinates or raw question.
 
 A demo operator acts as the Rider. Enter a synthetic rider reference, trip reference if available, category, description, time and relevant safety indicators. A saved sample follows the same flow.
 
-- Validate the report and check every category for danger. Route ordinary cases to Support and safety concerns to restricted review.
-- Return a receipt in either case. Optional screening after commit can flag possible danger in non-S1 reports for a Safety Admin.
+- Validate the report and check every category for danger. Route ordinary tickets to Support and safety concerns to restricted review.
+- Return a receipt for either route. Optional screening after commit can flag possible danger in non-S1 reports for a Safety Admin.
 
 ### Data in this flow
 
 | Stage | Expected data and types | Basis |
 | --- | --- | --- |
 | Received from source | Support ticket or in-app chat as text. Safety report as a structured form plus free text. | PDF p. 1 |
-| Entered by demo operator | `trip_id` string if available, `description` string and category mapped to `type` enum (fare_dispute, route, lost_item, payment, safety). Treat all free text as untrusted. | PDF p. 5 case fields. The form layout is a prototype choice. |
+| Entered by demo operator | `trip_id` string if available, `description` string and category mapped to `type` enum (fare_dispute, route, lost_item, payment, safety). Treat all free text as untrusted. | PDF p. 5 ticket fields. The form layout is a prototype choice. |
 | Additional form values | Pseudonymous rider reference `string`, report time `datetime` and safety answers `boolean or unknown`. | Prototype. An unanswered question stays unknown. |
-| Assigned by system | `case_id` string, `access_label` enum (support, safety, legal) and `severity` enum (S1–S4) for safety cases only. Keep `gt_decision` string exclusively in evaluation data. | PDF p. 5. The operator cannot set access, severity or evaluation labels. |
-| Returned to Rider simulation | Case reference `string` and acknowledgement `string`, then a simulated outcome message `string`. | Prototype |
+| Assigned by system | `ticket_id` string, `access_label` enum (support, safety, legal) and `severity` enum (S1–S4) for safety tickets only. Keep `gt_decision` string exclusively in evaluation data. | PDF p. 5. The operator cannot set access, severity or evaluation labels. |
+| Returned to Rider simulation | Ticket reference `string` and acknowledgement `string`, then a simulated outcome message `string`. | Prototype |
 
-The case reference is a receipt. The prototype has no Rider login or status page. A missing trip reference prompts follow-up and never delays urgent routing. If the Rider selects **Fare** but writes “I cannot get out safely,” the safety flow takes priority. General support never receives the safety narrative.
+The ticket reference is a receipt. The prototype has no Rider login or status page. A missing trip reference prompts follow-up and never delays urgent routing. If the Rider selects **Fare** but writes “I cannot get out safely,” the safety flow takes priority. General support never receives the safety narrative.
 
 ### Implicit danger after routing
 
@@ -146,16 +148,16 @@ Use the PDF p. 1 fare complaint. The Rider supplies the complaint, not the verif
 
 ```json
 {
-  "rider_receipt": {"case_id": "C-101", "message": "We received your fare complaint."},
+  "rider_receipt": {"ticket_id": "TKT-101", "message": "We received your fare complaint."},
   "internal_routing": {"access_label": "support", "destination": "Support workbench"}
 }
 ```
 
-Open C-101 in §3. The acknowledgement makes no refund commitment.
+Open TKT-101 in §3. The acknowledgement makes no refund commitment.
 
 ## 3. Support investigates a fare dispute
 
-**Walkthrough** — A Rider expected ₹380 and paid ₹640. The operator opens the case and selects **Analyse dispute**. The ₹260 difference prompts investigation. The justified refund depends on verified evidence and the applicable policy.
+**Walkthrough** — A Rider expected ₹380 and paid ₹640. The operator opens the ticket and selects **Analyse dispute**. The ₹260 difference prompts investigation. The justified refund depends on verified evidence and the applicable policy.
 
 <details>
 <summary>Explore the GPS handoff, no-refund outcome and manual review</summary>
@@ -164,7 +166,7 @@ Open C-101 in §3. The acknowledgement makes no refund commitment.
 flowchart TD
     Open["Support operator opens the complaint"] --> Evidence["Support copilot shows masked trip, coarse map, fare and payments"]
     Evidence --> GPS{"GPS inconsistency flagged?"}
-    GPS -->|Yes| Fraud["Fraud Agent checks this trip and returns a finding to the same case"]
+    GPS -->|Yes| Fraud["Fraud Agent checks this trip and returns a finding to the same ticket"]
     Fraud --> Reliable{"Route evidence reliable?"}
     Reliable -->|No, unclear or unavailable| Hold["Explain the gap and request manual review"]
     Reliable -->|Yes| Policy["Compare expected route, charge and cited policy"]
@@ -184,7 +186,7 @@ flowchart TD
 
 | Stage | Expected data and types | Basis |
 | --- | --- | --- |
-| Selected by operator | `case_id` string linked to `trip_id` string. Load the complaint text from the case. | PDF p. 5 |
+| Selected by operator | `ticket_id` string linked to `trip_id` string. Load the complaint text from the ticket. | PDF p. 5 |
 | Trip record | Parquet and CSV are the target formats. `trip_id`, pseudonymised `rider_id` and `driver_id` are strings. `request_time`, `pickup_time` and `dropoff_time` are UTC datetimes. | PDF pp. 1, 4. The prototype may sample one trip format. |
 | Route evidence | `pickup_zone` and `dropoff_zone` strings, `pickup_latlon` and `dropoff_latlon` restricted float pairs, `trip_miles` and `trip_time` numbers. GPS traces arrive as JSON streams. Zones come from CSV and shapefile data. | PDF pp. 1, 2, 4. Only coarse route summaries reach the map and copilot. |
 | Fare evidence | `estimated_fare` and `final_fare` decimals, fare and payment events in JSON, policy documents in PDF. | PDF pp. 1, 4 |
@@ -202,7 +204,7 @@ The ₹380 estimate and ₹640 charge come from PDF p. 1. The distances and refu
 
 ```json
 {
-  "case_id": "C-101",
+  "ticket_id": "TKT-101",
   "trip_id": "T-101",
   "route": {"expected_km": 10, "actual_km": 13, "gps_coverage_pct": 96,
             "max_gap_seconds": 12, "sample_interval_seconds": 4, "gps_jump": false},
@@ -221,7 +223,7 @@ The ₹380 estimate and ₹640 charge come from PDF p. 1. The distances and refu
 
 ```json
 {
-  "case_id": "C-101",
+  "ticket_id": "TKT-101",
   "route_deviation": true,
   "excess_km": 3,
   "excess_pct": 30,
@@ -248,7 +250,7 @@ flowchart TD
     Risk -->|No| Other["Apply S2–S4 rules or flag uncertainty for prompt human review"]
     S1 --> Queue["Restricted human safety queue"]
     Other --> Queue
-    Queue --> Human["Safety Admin opens case and records acknowledgement"]
+    Queue --> Human["Safety Admin opens ticket and records acknowledgement"]
     Human --> Help{"Safety assistance available?"}
     Help -->|Yes| Agent["Safety Agent explains evidence, gaps, policy and next 15 minutes"]
     Help -->|No| Local["Show recorded decision, original deadline and available checklist"]
@@ -256,7 +258,7 @@ flowchart TD
     Local --> Review
     Review --> Action{"Propose temporary suspension?"}
     Action -->|Yes| Submit["Send proposal to a different authorised Admin in section 5"]
-    Action -->|No| Follow["Record follow-up or outcome in the restricted case"]
+    Action -->|No| Follow["Record follow-up or outcome in the restricted ticket"]
 ```
 
 </details>
@@ -265,7 +267,7 @@ flowchart TD
 
 | Stage | Expected data and types | Basis |
 | --- | --- | --- |
-| Received by restricted intake | Structured safety form and free text from §2. Preserve the case reference and available trip link. The resulting case has `type` safety and `access_label` safety. | PDF pp. 1, 2, 5 |
+| Received by restricted intake | Structured safety form and free text from §2. Preserve the ticket reference and available trip link. The resulting ticket has `type` safety and `access_label` safety. | PDF pp. 1, 2, 5 |
 | Assigned by rules | `severity` enum (S1, S2, S3, S4). S1 is highest. | PDF pp. 3–5 |
 | Returned to Safety Admin | Queue receipt time and deadline `datetime`, supporting indicators, missing facts and next steps `lists of strings`, policy reference `string`. Show original deadlines even when assistance is unavailable. | Prototype types for the PDF safety timeline |
 | Recorded by reviewer | Acknowledgement time `datetime`, findings `string` and, if changed, revised severity `enum` plus reason `string`. | Prototype |
@@ -275,7 +277,7 @@ flowchart TD
 | S1 · Critical | Rider currently cannot exit safely | Immediate routing, urgent checklist and deadline |
 | S2 · High | Serious incident, Rider now safe | Route within 5 minutes, review target 15 minutes |
 | S3 · Medium | Concerning driving on a completed trip | Route within 15 minutes, review target 4 hours |
-| S4 · Low | Follow-up with no new risk | Link existing safety case, route within 15 minutes, review target 24 hours |
+| S4 · Low | Follow-up with no new risk | Link existing safety ticket, route within 15 minutes, review target 24 hours |
 
 The S1 clock runs from validated intake to durable queue receipt. Human acknowledgement is measured separately. Routing runs even when the LLM, MCP and retrieval are unavailable together. A read-only recheck preserves the original deadline and queue entry.
 
@@ -300,7 +302,7 @@ PDF p. 1 asks what must happen in the next 15 minutes. This synthetic report use
 
 ```json
 {
-  "rider_receipt": {"case_id": "C-202"},
+  "rider_receipt": {"ticket_id": "TKT-202"},
   "restricted_queue": {
     "type": "safety",
     "access_label": "safety",
@@ -411,7 +413,7 @@ The operator chooses to submit the recommendation. The decision comes from a dif
 
 ```json
 {
-  "case_id": "C-101", "action_type": "refund", "target": "PAY-101",
+  "ticket_id": "TKT-101", "action_type": "refund", "target": "PAY-101",
   "amount": "100.00", "currency": "INR", "requested_by": "OP-01",
   "reason": "Verified route overcharge after prior correction",
   "evidence": "T-101 and PAY-101", "impact": "Return ₹100 to the Rider",
@@ -434,7 +436,7 @@ The operator chooses to submit the recommendation. The decision comes from a dif
 ## 6. Support investigates a payment outage
 
 - Open the Bengaluru incident and review the causes and supporting evidence.
-- Count affected riders from distinct settlements. Exclude replayed records and failed attempts. Send unclear cases for review and any corrective proposal through independent approval.
+- Count affected riders from distinct settlements. Exclude replayed records and failed attempts. Send unclear tickets for review and any corrective proposal through independent approval.
 
 ### Data in this flow
 
@@ -583,19 +585,21 @@ Seed T-401 as owned by D-100 and T-402 as owned by another driver. The second re
 
 | ID | Actor and use case | Expected result | Scope and PDF page |
 | --- | --- | --- | --- |
-| UC-07 | Demo operator submits a Rider report or chat (§2). | Accept the category, text, optional trip link and safety answers. Return a case receipt without a Rider login. Check every category for danger before ordinary routing. | Prototype · 1, 5 |
-| UC-08 | Rider reports a lost item. | Create a trip-linked support case where possible. Keep personal contact details private. Use masked contact for any follow-up. Item recovery logistics remain unspecified. | Prototype intake · 1–2 |
-| UC-09 | Support Agent, Driver or Admin signs in, changes workspace or signs out (§1). | Check active session, grants, ownership and case assignment on each request. Clear protected views after sign-out or revocation. | Prototype · 2–3 |
+| UC-07 | Demo operator submits a Rider report or chat (§2). | Accept the category, text, optional trip link and safety answers. Return a ticket receipt without a Rider login. Check every category for danger before ordinary routing. | Prototype · 1, 5 |
+| UC-08 | Rider reports a lost item. | Create a trip-linked support ticket where possible. Keep personal contact details private. Use masked contact for any follow-up. Item recovery logistics remain unspecified. | Prototype intake · 1–2 |
+| UC-09 | Support Agent, Driver or Admin signs in, changes workspace or signs out (§1). | Check active session, grants, ownership and ticket assignment on each request. Clear protected views after sign-out or revocation. | Prototype · 2–3 |
 | UC-10 | Driver requests their own trips or earnings (§8). | Show only owned records, coarse zones and permitted amounts. Apply the same checks to a changed record ID. | Prototype · 2 |
-| UC-11 | Support asks the copilot about a case and opens the trip map (§3). | Use permitted trip, route, fare, driver and payment lookups. Present a coarse timeline and cited answer. Hybrid search filters policies, incidents and eligible prior cases by city, category, date and access. | Prototype · 1–2 |
+| UC-11 | Support asks the copilot about a ticket and opens the trip map (§3). | Use permitted trip, route, fare, driver and payment lookups. Present a coarse timeline and cited answer. Hybrid search filters policies, incidents and eligible prior tickets by city, category, date and access. | Prototype · 1–2 |
 | UC-12 | Support asks Fraud to investigate a GPS jump. | Check the same trip and evidence version for possible spoofing. Return reliability and uncertainty to the dispute. Stale or inconclusive results require review. | Prototype, one handoff · 1–2 |
 | UC-13 | Operations reviews an incident board beyond the payment example (§6). | Group by city, zone, service and time. Rank causes for payment outages, map errors, spoofing rings, surge bugs and fare-rule errors. Generate all five incidents and demonstrate at least three. | Prototype · 1, 4–5 |
-| UC-14 | Safety Admin reviews a serious past incident, concerning driving or follow-up (§4). | Apply the S2–S4 timelines, identify missing facts and document changes. Keep ambiguous safety cases restricted. A model can flag implicit danger after routing without changing an S1 deadline. | Prototype · 1, 3, 5 |
+| UC-14 | Safety Admin reviews a serious past incident, concerning driving or follow-up (§4). | Apply the S2–S4 timelines, identify missing facts and document changes. Keep ambiguous safety tickets restricted. A model can flag implicit danger after routing without changing an S1 deadline. | Prototype · 1, 3, 5 |
 | UC-15 | Compliance Admin checks an expired, unreadable or apparently altered document (§7). | Extract fields from a protected document, compare prior records and flag issues for review. Keep raw identifiers, faces and plates out of model inputs. | Prototype · 1–2, 4–5 |
 | UC-16 | Support proposes a refund for a verified overcharge or double settlement (§5). | Deduct prior corrections, cap at available funds and prevent overlapping refunds. The prototype requires independent approval for every amount, including corrective refunds. | Prototype · 1, 3, 5 |
 | UC-17 | Approver rejects, authorises or reverses a sensitive action (§5). | Check evidence, impact, policy, current authority and proposal version. Reject self-approval. Simulate approved effects once, verify, notify and audit each transition and denied attempt. | Prototype · 3, 5 |
 
-### Additional production and advanced cases
+<a name="additional-production-and-advanced-cases"></a>
+
+### Additional production and advanced tickets
 
 | ID | Actor and use case | Expected result | Scope and PDF page |
 | --- | --- | --- | --- |
@@ -636,6 +640,6 @@ These exercises support the user journeys. They describe how to demonstrate the 
 
 ## Gate 2 walkthrough
 
-Start with the ₹380/₹640 example. Switch from the Support operator to a separate refund approver and verify the simulated outcome. Repeat with a GPS jump to see why a case can stop at manual review. Then submit a miscategorised urgent report, verify its absence from support and open it as a Safety Admin. Use a separate lead account to test rejection and approval on separate suspension proposals.
+Start with the ₹380/₹640 example. Switch from the Support operator to a separate refund approver and verify the simulated outcome. Repeat with a GPS jump to see why a ticket can stop at manual review. Then submit a miscategorised urgent report, verify its absence from support and open it as a Safety Admin. Use a separate lead account to test rejection and approval on separate suspension proposals.
 
 For the remaining paths, inspect the Bengaluru incident, compare D-55120’s licences and check the Driver view using an owned record and a denied record. Use the [evidence index](evidence/index.md) to distinguish tested paths from planned ones.

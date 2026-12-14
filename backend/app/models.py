@@ -38,9 +38,9 @@ class LoginSession(Base):
     expires_at: Mapped[int]
 
 
-class Case(Base):
+class Ticket(Base):
     """The access label limits the audience and assigned_to identifies the case owner."""
-    __tablename__ = "cases"
+    __tablename__ = "tickets"
 
     id: Mapped[str] = mapped_column(primary_key=True)
     access_label: Mapped[str]
@@ -60,7 +60,7 @@ class ReportOriginal(Base):
     """Keep the untrusted narrative separate from case summaries and audit data."""
     __tablename__ = "restricted_reports"
 
-    case_id: Mapped[str] = mapped_column(ForeignKey("cases.id"), primary_key=True)
+    ticket_id: Mapped[str] = mapped_column(ForeignKey("tickets.id"), primary_key=True)
     rider_alias: Mapped[str] = mapped_column(ForeignKey("restricted_rider_aliases.alias"))
     trip_id: Mapped[str | None]
     submitted_type: Mapped[str]
@@ -75,7 +75,7 @@ class AuditEvent(Base):
     __tablename__ = "audit_events"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    case_id: Mapped[str] = mapped_column(ForeignKey("cases.id"))
+    ticket_id: Mapped[str] = mapped_column(ForeignKey("tickets.id"))
     event: Mapped[str]
     occurred_at: Mapped[str]
 
@@ -84,7 +84,7 @@ class SafetyQueueItem(Base):
     """One durable queue entry per case, with the original routing deadline."""
     __tablename__ = "safety_queue"
 
-    case_id: Mapped[str] = mapped_column(ForeignKey("cases.id"), primary_key=True)
+    ticket_id: Mapped[str] = mapped_column(ForeignKey("tickets.id"), primary_key=True)
     severity: Mapped[str | None]
     reason: Mapped[str]
     validated_at: Mapped[str]
@@ -92,14 +92,14 @@ class SafetyQueueItem(Base):
     queue_deadline: Mapped[str | None]
     # Opening the queue does not mean a person has acknowledged the case.
     human_acknowledged_at: Mapped[str | None]
-    follow_up_case_id: Mapped[str | None] = mapped_column(ForeignKey("cases.id"))
+    follow_up_ticket_id: Mapped[str | None] = mapped_column(ForeignKey("tickets.id"))
 
 
 class SafetyAdvisory(Base):
     """One protected screening result per case. Store no provider payload."""
     __tablename__ = "safety_advisories"
 
-    case_id: Mapped[str] = mapped_column(ForeignKey("cases.id"), primary_key=True)
+    ticket_id: Mapped[str] = mapped_column(ForeignKey("tickets.id"), primary_key=True)
     evidence_version: Mapped[str]
     mode: Mapped[str]
     status: Mapped[str]
@@ -171,7 +171,7 @@ class GPSReview(Base):
     __tablename__ = "gps_reviews"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    case_id: Mapped[str] = mapped_column(ForeignKey("cases.id"))
+    ticket_id: Mapped[str] = mapped_column(ForeignKey("tickets.id"))
     actor_id: Mapped[str] = mapped_column(ForeignKey("accounts.id"))
     occurred_at: Mapped[str]
     request: Mapped[dict] = mapped_column(JSON)
@@ -183,7 +183,7 @@ class SuspensionReview(Base):
     """A documented Safety review binds the driver to the restricted case."""
     __tablename__ = "restricted_suspension_reviews"
 
-    case_id: Mapped[str] = mapped_column(ForeignKey("cases.id"), primary_key=True)
+    ticket_id: Mapped[str] = mapped_column(ForeignKey("tickets.id"), primary_key=True)
     reference: Mapped[str] = mapped_column(unique=True)
     driver_id: Mapped[str]
     reviewed_by: Mapped[str] = mapped_column(ForeignKey("accounts.id"))
@@ -199,7 +199,7 @@ class ActionProposal(Base):
     )
 
     id: Mapped[str] = mapped_column(primary_key=True)
-    case_id: Mapped[str] = mapped_column(ForeignKey("cases.id"))
+    ticket_id: Mapped[str] = mapped_column(ForeignKey("tickets.id"))
     action_type: Mapped[str]
     requested_by: Mapped[str] = mapped_column(ForeignKey("accounts.id"))
     version: Mapped[str]

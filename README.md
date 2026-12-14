@@ -30,9 +30,9 @@ Open [RideDesk](https://127.0.0.1:5173/). If your browser warns about HTTPS, [ve
 ## Try the demo
 
 1. Submit the **Fare dispute** sample and sign in as **OP-01**.
-2. Open **Workbench → Support cases**, select **C-101** and choose **Analyse dispute**. Expect a ₹100 recommendation with trip and policy citations.
-3. In the same case, ask **“Why was the fare higher?”** in Copilot chat. The sample works offline with rules and keyword search.
-4. Submit the **Safety concern** sample and sign in as **ADM-01**. Open **Workbench → Safety queue**, filter by **S1** and select **C-202**.
+2. Open **Workbench → Support tickets**, select **TKT-101** under **Ticket ID** and choose **Analyse dispute**. Expect a ₹100 recommendation with trip and policy citations.
+3. In the same ticket, ask **“Why was the fare higher?”** in Copilot chat. The sample works offline with rules and keyword search.
+4. Submit the **Safety concern** sample and sign in as **ADM-01**. Open **Workbench → Safety queue**, filter by **S1** and select **TKT-202**.
 
 For incident review, licence checks, simulated approvals and optional model or hybrid search setup, see the [developer guide](docs/DEVELOPER_GUIDE.md).
 
@@ -58,10 +58,14 @@ backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/verify_datase
 | Record | Extensions to the assignment |
 | --- | --- |
 | Trip | Add `currency`, `provenance` and `evidence_version`. Keep precise coordinates in the restricted processor. |
-| Case | Add optional `assigned_to` and `policy_version`, plus `evidence_version`. A missing trip can still enter Safety review. The intake keeps the submitted type in the restricted report and exposes the effective category as `type`. Safety queue records carry the reason, validation, receipt, deadline, acknowledgement and optional follow-up case reference. Keep `gt_decision` in offline evaluation. |
-| Sensitive action | Add `case_id`, `impact`, `policy` and `policy_version`. Refunds add `amount` and `currency`. The proposal API binds evidence references to an evidence version and uses a proposal version for decisions. |
+| Ticket | Add optional `assigned_to` and `policy_version`, plus `evidence_version`. A missing trip can still enter Safety review. The intake keeps the submitted type in the restricted report and exposes the effective category as `type`. Safety queue records carry the reason, validation, receipt, deadline, acknowledgement and optional follow-up ticket reference. Keep `gt_decision` in offline evaluation. API responses use `ticket_id` and `/tickets`. Frozen import files retain `case_id`. |
+| Sensitive action | Add `ticket_id`, `impact`, `policy` and `policy_version`. Refunds add `amount` and `currency`. The proposal API binds evidence references to an evidence version and uses a proposal version for decisions. |
 
 See the [validation contracts](backend/app/contracts.py), [action API walkthrough](docs/DEVELOPER_REFERENCE.md#try-sensitive-action-approval) and [design contracts](docs/ARCHITECTURES.md#4-contracts-and-access).
+
+### Upgrade an existing demo
+
+Restart the API after updating. Startup renames the SQLite `cases` table and its reference columns to Ticket names. Existing IDs change prefix on startup, for example `C-101` becomes `TKT-101`. Linked records, Safety follow-ups and approval versions are preserved. Clients that call the API directly should switch from `/cases` to `/tickets` and from `case_id` to `ticket_id`. The generated dataset keeps its original format.
 
 ## Design diagrams
 
@@ -90,7 +94,7 @@ See the [target entity relationships](docs/ENTITY_RELATIONSHIPS.md) for the inte
 | Folder | Where to start |
 | --- | --- |
 | [Backend](backend/app) | `main.py` starts FastAPI. `routers/` handles HTTP, `services/` holds business rules, `agents/` and `tools/` run scoped tasks. |
-| [Frontend](frontend/src) | `App.tsx` handles sign-in and navigation. `Workbench.tsx` and `Safety.tsx` contain the two case queues. |
+| [Frontend](frontend/src) | `App.tsx` handles sign-in and navigation. `Workbench.tsx` and `Safety.tsx` contain the two ticket queues. |
 | [Data](data) and [scripts](scripts) | `data/samples/` supplies demo fixtures. `scripts/generate_data.py` and `scripts/ingest_data.py` prepare and load development data. |
 | [Tests](tests) and [CI](ci) | `frontend/tests/` holds browser checks. `ci/smoke.py` runs the backend smoke suite. |
 | [Documentation](docs) | Product, design and delivery references. Verification records live in `docs/evidence/`. |

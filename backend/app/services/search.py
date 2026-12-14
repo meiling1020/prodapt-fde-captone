@@ -15,7 +15,7 @@ from rank_bm25 import BM25Plus
 from sqlalchemy import select
 from sqlalchemy.orm import Session, aliased
 
-from ..models import Account, Case, Role, SourceEvent
+from ..models import Account, Ticket, Role, SourceEvent
 from ..security.access import permissions
 from ..settings import settings
 from .fares import tariff
@@ -176,20 +176,20 @@ def related_sources(db, actor_id, city, category, start, end):
         fare = aliased(SourceEvent)
         trace = aliased(SourceEvent)
         change = trace.payload["verified_change"]["source"].as_string()
-        rows = db.execute(select(Case.id, SourceEvent.fingerprint, change).join_from(
-            Case, SourceEvent, Case.id == SourceEvent.reference
+        rows = db.execute(select(Ticket.id, SourceEvent.fingerprint, change).join_from(
+            Ticket, SourceEvent, Ticket.id == SourceEvent.reference
         ).join(fare, fare.trip_id == SourceEvent.trip_id).outerjoin(trace,
             (trace.trip_id == SourceEvent.trip_id) & (trace.source == "traces")
             & trace.processed_at.is_not(None)
         ).where(
-            Case.access_label == "support", Case.category == "fare_dispute",
-            Case.assigned_to == actor_id, SourceEvent.source == "disputes",
+            Ticket.access_label == "support", Ticket.category == "fare_dispute",
+            Ticket.assigned_to == actor_id, SourceEvent.source == "disputes",
             SourceEvent.payload["access_label"].as_string() == "support",
             SourceEvent.processed_at.is_not(None), fare.source == "fares",
             fare.processed_at.is_not(None), fare.payload["city"].as_string() == city,
             SourceEvent.event_time >= start.isoformat(), SourceEvent.event_time < end.isoformat()))
         for ref, version, change in rows:
-            if re.fullmatch(r"C-[a-zA-Z0-9_-]{1,48}", ref):
+            if re.fullmatch(r"TKT-[a-zA-Z0-9_-]{1,48}", ref):
                 # Use approved facts only. Never embed a rider's report.
                 summary = {"rider": "fare dispute rider change", "dispatch": "fare dispute dispatch alternative"}
                 text = summary.get(change, "fare dispute trip route review")

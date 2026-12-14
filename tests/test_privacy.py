@@ -93,7 +93,7 @@ def test_tokens_are_consistent_but_separate_by_kind_and_key():
 async def test_trip_projection_and_existing_rider_alias(access, private_record):
     _, engine, _ = access
     markers, _ = private_record
-    when = SAMPLES["C-101"].reported_at
+    when = SAMPLES["TKT-101"].reported_at
     trip = Trip(trip_id="T-101", rider_id="R-101", driver_id="D-"+markers[0],
                 pickup_zone="10", dropoff_zone="12", pickup_latlon=(40.714123, -73.910456),
                 dropoff_latlon=(40.7, -73.8), request_time=when, pickup_time=when, dropoff_time=when,

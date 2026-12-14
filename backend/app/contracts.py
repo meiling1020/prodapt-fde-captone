@@ -6,7 +6,7 @@ from typing import Annotated, Literal, Self
 from uuid import UUID
 
 from pydantic import (
-    AfterValidator, AwareDatetime, BaseModel, BeforeValidator, ConfigDict, Field,
+    AliasChoices, AfterValidator, AwareDatetime, BaseModel, BeforeValidator, ConfigDict, Field,
     model_validator,
 )
 
@@ -74,8 +74,10 @@ class Trip(Contract):
         return self
 
 
-class CaseRecord(Contract):
-    case_id: Text
+class TicketRecord(Contract):
+    # The frozen import format still uses case_id.
+    ticket_id: Text = Field(validation_alias=AliasChoices("ticket_id", "case_id"),
+                            serialization_alias="case_id")
     trip_id: Text | None = None
     type: CaseType
     severity: Literal["S1", "S2", "S3", "S4"] | None = None
@@ -98,7 +100,7 @@ class CaseRecord(Contract):
 
 class Action(Contract):
     action_id: UUID
-    case_id: Text
+    ticket_id: Text
     action_type: Literal["refund", "deactivate_driver", "legal_disclosure"]
     target: Text
     requested_by: Text
@@ -141,14 +143,14 @@ class DenialEvent(Contract):
                          "unsupported_question", "wrong_scope", "invalid_credentials"]
 
 
-def validate_links(trips: list[Trip], cases: list[CaseRecord], actions: list[Action]) -> None:
+def validate_links(trips: list[Trip], cases: list[TicketRecord], actions: list[Action]) -> None:
     """Check a complete set of records before import. Missing trip links can await follow-up."""
     trip_ids = {trip.trip_id for trip in trips}
-    case_ids = {case.case_id for case in cases}
+    case_ids = {case.ticket_id for case in cases}
     if (len(trip_ids) != len(trips) or len(case_ids) != len(cases)
             or len({action.action_id for action in actions}) != len(actions)):
         raise ValueError("duplicate record ID")
     if any(case.trip_id is not None and case.trip_id not in trip_ids for case in cases):
         raise ValueError("unknown trip")
-    if any(action.case_id not in case_ids for action in actions):
+    if any(action.ticket_id not in case_ids for action in actions):
         raise ValueError("unknown case")

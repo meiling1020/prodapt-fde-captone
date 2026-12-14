@@ -11,9 +11,10 @@ from pydantic import Field, model_validator
 from sqlalchemy import select
 
 from ..agents.support import analyse_dispute
+from ..ticket_ids import TICKET_ID_PATTERN, canonical_ticket_id, legacy_ticket_id
 from ..contracts import Contract, Currency, Money
 from ..models import (
-    Account, ActionAudit, ActionProposal, Case, ReportOriginal, Role,
+    Account, ActionAudit, ActionProposal, Ticket, ReportOriginal, Role,
     SafetyQueueItem, SourceEvent, SuspensionReview,
 )
 from ..security.access import digest, permissions, session_account
@@ -32,7 +33,7 @@ VERSION_PATTERN = r"^[0-9a-f]{64}$"
 
 
 class Proposal(Contract):
-    case_id: str = Field(pattern=r"^C-[A-Za-z0-9_-]{1,48}$")
+    ticket_id: str = Field(pattern=TICKET_ID_PATTERN)
     action_type: ActionType
     target: str = Field(min_length=1, max_length=96)
     reason: Literal["verified_route_overcharge", "safety_investigation_pending"]
@@ -91,10 +92,10 @@ def record_attempt(db, token, event):
         raise denial
 
 
-def refund_draft(db, actor, case_id):
+def refund_draft(db, actor, ticket_id):
     if "support" not in permissions(actor):
         raise HTTPException(403, "request_grant_required")
-    scope = binding(db, actor, "support", "fare_dispute", case_id)
+    scope = binding(db, actor, "support", "fare_dispute", ticket_id)
     routes = {}
     # Reuse Support's deterministic reads and calculation. No model or index can set the amount.
     route = Route.from_summary(project(db, scope, "route_summary", routes))
@@ -104,14 +105,14 @@ def refund_draft(db, actor, case_id):
     fare = calculate(scope.trip_id, project(db, scope, "trip_summary", routes), route,
                      project(db, scope, "fare_breakdown", routes),
                      project(db, scope, "payment_status", routes))
-    result = analyse_dispute(case_id, fare, trip_id=scope.trip_id, policy=source[0])
+    result = analyse_dispute(ticket_id, fare, trip_id=scope.trip_id, policy=source[0])
     if result["recommendation"] != "refund":
         raise ValueError
     meter = db.get(SourceEvent, ("fares", scope.trip_id)).payload
     policy = db.get(SourceEvent, ("policies", meter["policy_id"])).payload
     # The public payment reference is scoped to the trip's reconciled settlement.
     target = "PAY-" + scope.trip_id.removeprefix("T-")
-    return Proposal(case_id=case_id, action_type="refund", target=target,
+    return Proposal(ticket_id=ticket_id, action_type="refund", target=target,
                     reason="verified_route_overcharge", evidence=(scope.trip_id, target),
                     evidence_version=scope.evidence_version,
                     impact=f"Return {result['amount']} {result['currency']} to the rider",
@@ -119,30 +120,30 @@ def refund_draft(db, actor, case_id):
                     amount=result["amount"], currency=result["currency"])
 
 
-def suspension_draft(db, actor, case_id):
+def suspension_draft(db, actor, ticket_id):
     if actor.role != Role.ADMIN or "safety_team" not in permissions(actor):
         raise HTTPException(403, "request_grant_required")
-    case = db.get(Case, case_id)
+    case = db.get(Ticket, ticket_id)
     if not case or case.access_label != "safety" or case.assigned_to != actor.id:
         raise PermissionError
-    review = db.get(SuspensionReview, case_id)
-    original = db.get(ReportOriginal, case_id)
-    queued = db.get(SafetyQueueItem, case_id)
+    review = db.get(SuspensionReview, ticket_id)
+    original = db.get(ReportOriginal, ticket_id)
+    queued = db.get(SafetyQueueItem, ticket_id)
     # A Rider report, a licence mismatch or a Fraud flag alone cannot justify this proposal.
     if not review or not original or not queued:
         raise ValueError
     version = digest(json.dumps([review.reference, review.driver_id, review.reviewed_by,
                                  review.reviewed_at, evidence_version(queued, original)]))
-    return Proposal(case_id=case_id, action_type="deactivate_driver", target=review.driver_id,
+    return Proposal(ticket_id=ticket_id, action_type="deactivate_driver", target=review.driver_id,
                     reason="safety_investigation_pending", evidence=(review.reference,),
                     evidence_version=version, impact=SUSPENSION_IMPACT,
                     policy=SUSPENSION_POLICY, policy_version="1")
 
 
-def draft(db, actor, case_id, action_type):
+def draft(db, actor, ticket_id, action_type):
     try:
         prepare = refund_draft if action_type == "refund" else suspension_draft
-        return prepare(db, actor, case_id)
+        return prepare(db, actor, ticket_id)
     except PermissionError:
         raise HTTPException(404, "record_unavailable") from None
     except (ValueError, KeyError, TypeError, ArithmeticError):
@@ -150,7 +151,7 @@ def draft(db, actor, case_id, action_type):
 
 
 def submit(db, actor, proposal):
-    current = draft(db, actor, proposal.case_id, proposal.action_type)
+    current = draft(db, actor, proposal.ticket_id, proposal.action_type)
     if proposal != current:
         raise HTTPException(409, "proposal_changed")
     version = snapshot_version(current)
@@ -158,7 +159,7 @@ def submit(db, actor, proposal):
     record = db.scalar(select(ActionProposal).where(
         ActionProposal.requested_by == actor.id, ActionProposal.version == version))
     if record is None:
-        record = ActionProposal(id=str(uuid4()), case_id=current.case_id,
+        record = ActionProposal(id=str(uuid4()), ticket_id=current.ticket_id,
                                 action_type=current.action_type, requested_by=actor.id,
                                 version=version, snapshot=current.model_dump(mode="json"),
                                 status="proposed", created_at=now())
@@ -169,11 +170,22 @@ def submit(db, actor, proposal):
 
 
 def snapshot_version(proposal):
-    return digest(json.dumps(proposal.model_dump(mode="json"), sort_keys=True))
+    snapshot = proposal.model_dump(mode="json")
+    # Keep the original digest format so existing approvals and retries keep their versions.
+    snapshot["case_id"] = legacy_ticket_id(snapshot.pop("ticket_id"))
+    return digest(json.dumps(snapshot, sort_keys=True))
+
+
+def ticket_snapshot(record):
+    snapshot = dict(record.snapshot)
+    if "case_id" in snapshot:
+        snapshot["ticket_id"] = snapshot.pop("case_id")
+    snapshot["ticket_id"] = canonical_ticket_id(snapshot["ticket_id"])
+    return snapshot
 
 
 def view(record):
-    return {**record.snapshot, "action_id": record.id, "version": record.version,
+    return {**ticket_snapshot(record), "action_id": record.id, "version": record.version,
             "status": record.status, "requested_by": record.requested_by,
             "decision_by": record.decision_by, "decision_reason": record.decision_reason,
             "approved_by": record.decision_by if record.status == "approved" else None,
@@ -204,10 +216,10 @@ def decide(db, actor, record, decision):
 
     requester = db.get(Account, record.requested_by)
     try:
-        current = draft(db, requester, record.case_id, record.action_type)
+        current = draft(db, requester, record.ticket_id, record.action_type)
     except HTTPException:
         deny(409, "stale_proposal")
-    if record.version != snapshot_version(current) or record.snapshot != current.model_dump(mode="json"):
+    if record.version != snapshot_version(current) or ticket_snapshot(record) != current.model_dump(mode="json"):
         deny(409, "stale_proposal")
 
     final_status = "approved" if approved else "rejected"

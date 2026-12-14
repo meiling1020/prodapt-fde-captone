@@ -3,7 +3,7 @@
 12 December 2026 · Passed locally · FR-01, FR-02, FR-05, FR-13 and EV-03
 
 - [Intake and safety](../../../../tests/test_intake.py) retains all 14 original test functions. [Shared fixtures](../../../../tests/conftest.py) handle seeding, login and request headers for these tests, [access](../../../../tests/test_access.py) and [disputes](../../../../tests/test_dispute.py).
-- The case summary moved from [authentication](../../../../backend/app/routers/auth.py) to [cases](../../../../backend/app/routers/cases.py). GET still checks the session and assignment. Analysis and chat POSTs retain the origin guard.
+- The case summary moved from [authentication](../../../../backend/app/routers/auth.py) to [cases](../../../../backend/app/routers/tickets.py). GET still checks the session and assignment. Analysis and chat POSTs retain the origin guard.
 - [Pipeline verification](../../../../tests/verify_pipeline.py) preserves both test functions and shares the first v4 development import. [Dataset verification](../../../../tests/verify_dataset.py) remains independent. The [loader](../../../../scripts/ingest_data.py) streams JSONL directly. A [separate CSV check](../../../../tests/test_ingest.py) covers quotes, decimal text and a malformed number.
 - The [smoke check](../../../../ci/smoke.py) supplies the same file list to the [failure drill](../../../../ci/verify_smoke.py).
 

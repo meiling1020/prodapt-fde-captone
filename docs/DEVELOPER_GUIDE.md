@@ -19,16 +19,18 @@ curl --cacert ../.runtime/local.crt --silent --show-error --fail --max-time 5 ht
 
 If the certificate expired, stop both servers, move `local.crt` and `local.key` to a private location, and restart both servers to generate a fresh pair. Keep the private key local.
 
-## Try the protected case
+<a name="try-the-protected-case"></a>
 
-Run `npm run seed` from `frontend/` with the API stopped. Set two distinct **8–256 character** passwords. One command sets up the fare case, licence reviews and the suspension review.
+## Try the protected ticket
+
+Run `npm run seed` from `frontend/` with the API stopped. Set two distinct **8–256 character** passwords. One command sets up the fare ticket, licence reviews and the suspension review.
 
 | Account | Demo access | Password variable for unattended setup |
 | --- | --- | --- |
-| OP-01 | Support, including the assigned C-101 fare dispute | `COPILOT_SUPPORT_PASSWORD` |
+| OP-01 | Support, including the assigned TKT-101 fare dispute | `COPILOT_SUPPORT_PASSWORD` |
 | ADM-01 | All Admin grants, including Safety, Compliance and approvals | `COPILOT_ADMIN_PASSWORD` |
 
-Rerunning the seed preserves existing credentials and synthetic evidence. It retires the older extra demo accounts and keeps their historical records. Case assignment and independent approval checks still apply. For normal restarts, skip seeding.
+Rerunning the seed preserves existing credentials and synthetic evidence. It retires the older extra demo accounts and keeps their historical records. Ticket assignment and independent approval checks still apply. For normal restarts, skip seeding.
 
 For unattended setup, set both password variables in your private capstone `.env`. If needed, copy [`.env.example`](../.env.example) first. Exported variables take precedence. Blank values allow the interactive prompt. The seed uses these passwords only for missing accounts.
 
@@ -38,22 +40,22 @@ SQLite defaults to `.runtime/copilot.sqlite3`. To use a separate database, set t
 
 ## Submit a Rider report
 
-While signed out, open **Rider report**. Choose **Fare dispute** for C-101 or **Safety concern** for C-202, then select **Submit report**. The Rider sees a receipt and case reference. OP-01 can also use **Custom** to submit synthetic reports. See the [report API and retry rules](DEVELOPER_REFERENCE.md#simulate-a-rider-report).
+While signed out, open **Rider report**. Choose **Fare dispute** for TKT-101 or **Safety concern** for TKT-202, then select **Submit report**. The Rider sees a receipt and ticket reference. OP-01 can also use **Custom** to submit synthetic reports. See the [report API and retry rules](DEVELOPER_REFERENCE.md#simulate-a-rider-report).
 
 <a name="analyse-the-sample-fare-dispute"></a>
 
 ## Try the Support views
 
-If an older demo is missing cases, stop the API and rerun the seed to load the [sample rows](../data/samples/workbench.json).
+If an older demo is missing tickets, stop the API and rerun the seed to load the [sample rows](../data/samples/workbench.json).
 
-1. Select **C-101** under **Workbench → Support cases**. Check the ₹100 recommendation, T-101, policy citations and coarse trip map. Expect **Rules only** without a model. [Fare walkthrough](DEVELOPER_REFERENCE.md#analyse-the-sample-fare-dispute)
+1. Open **Workbench → Support tickets** and select **TKT-101** under **Ticket ID**. Check the ₹100 recommendation, T-101, policy citations and coarse trip map. Expect **Rules only** without a model. [Fare walkthrough](DEVELOPER_REFERENCE.md#analyse-the-sample-fare-dispute)
 2. Ask a fare question in Copilot chat, then ask for the rider's home address and check that it is refused.
-3. Try **C-102** for a payment requiring manual review or **C-104** for a fare dispute without a trip reference.
+3. Try **TKT-102** for a payment requiring manual review or **TKT-104** for a fare dispute without a trip reference.
 4. After [importing v4 development data](DATA_GUIDE.md#import-v4-development-data), open **Incidents** and select **Bengaluru**. To check affected riders, [configure the payment token key](DEVELOPER_REFERENCE.md#check-affected-riders).
 
 ## Try the Admin Safety view
 
-- Submit the **Safety concern** sample. Sign in as **ADM-01** and select **C-202** under **Workbench → Safety queue → S1**.
+- Submit the **Safety concern** sample. Sign in as **ADM-01** and select **TKT-202** under **Workbench → Safety queue → S1**.
 - Check receipt, routing deadline and the next-15-minutes checklist. Run **Verify Safety Agent guidance**. Human acknowledgement stays **Pending** in the read-only queue. [Safety walkthrough](DEVELOPER_REFERENCE.md#try-immediate-safety-escalation)
 
 ## API-only demos

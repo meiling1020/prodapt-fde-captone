@@ -54,7 +54,7 @@ def test_frozen_files_and_record_budget(version):
     for folder in (dev, held):
         for file in folder.glob("*.jsonl"):
             for record in rows(folder, file.stem):
-                # Support records carry an empty severity field from CaseRecord.
+                # Support records carry an empty severity field from TicketRecord.
                 unexpected = {"gt_decision", "cause", "issue", "answerable"} & record.keys()
                 if version == "v4":
                     unexpected |= {"scenario", "justified", "anomaly", "gt_amount"} & record.keys()
@@ -265,11 +265,11 @@ def reconstruct(trip, plan, samples, fare, events):
 
 @pytest.mark.parametrize("split", MONTHS)
 def test_v4_evidence(split):
-    from app.contracts import CaseRecord
+    from app.contracts import TicketRecord
 
     base = ROOT / "v4"
     folder = base / split
-    cases = [CaseRecord.model_validate(r) for r in rows(folder, "disputes")]
+    cases = [TicketRecord.model_validate(r) for r in rows(folder, "disputes")]
     ids = {c.trip_id for c in cases}
     assert len(ids) == len(cases) == (10 if split == "development" else 50)
     assert ids.isdisjoint(s["trip_id"] for s in rows(folder, "safety"))
@@ -294,7 +294,7 @@ def test_v4_evidence(split):
         assert [p["policy_id"] for p in policies if p["city"] == fare["city"] == "NYC"
                 and p["category"] == "fare" and p["effective_from"] <= trip["pickup_time"]
                 < p["effective_to"]] == [fare["policy_id"]]
-        predictions[case.case_id] = reconstruct(trip, plan, linked["points"][ref],
+        predictions[case.ticket_id] = reconstruct(trip, plan, linked["points"][ref],
                                                fare, linked["payments"][ref])
     # Open the answer key only after every prediction is fixed.
     key = "disputes" if split == "holdout" else "development_disputes"

@@ -12,19 +12,19 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import Account, AuditEvent, Case, ReportOriginal, RiderAlias, SafetyQueueItem
+from app.models import Account, AuditEvent, Ticket, ReportOriginal, RiderAlias, SafetyQueueItem
 from app.routers import reports
 from app.services.intake import SAMPLES
 
 pytestmark = pytest.mark.anyio
-FIXTURE = {"fixture": "C-202"}
+FIXTURE = {"fixture": "TKT-202"}
 
 
 # Rider reports and receipt handling
 
 def form(**changes):
     """Start with an ordinary report distinct from the fixed demo cases."""
-    return {**SAMPLES["C-101"].model_dump(mode="json"), "rider_id": "R-test", **changes}
+    return {**SAMPLES["TKT-101"].model_dump(mode="json"), "rider_id": "R-test", **changes}
 
 
 async def test_custom_form_requires_an_operator(access, sign_in, request_headers):
@@ -38,18 +38,18 @@ async def test_sample_replay_and_legacy_case(access, request_headers):
     client, engine, _ = access
     # Reproduce a database seeded before intake details were introduced.
     with Session(engine) as db:
-        db.delete(db.get(ReportOriginal, "C-101"))
+        db.delete(db.get(ReportOriginal, "TKT-101"))
         db.delete(db.scalar(select(AuditEvent)))
         db.commit()
-    for body in ({"fixture": "C-101"}, form(rider_id="R-101")):
+    for body in ({"fixture": "TKT-101"}, form(rider_id="R-101")):
         response = await client.post("/reports", json=body, headers=request_headers)
         assert response.status_code == 200
-        assert response.json() == {"case_id": "C-101", "message": "We received your fare complaint."}
+        assert response.json() == {"ticket_id": "TKT-101", "message": "We received your fare complaint."}
         assert "set-cookie" not in response.headers
         assert response.headers["cache-control"] == "no-store"
-    assert (await client.get("/cases/C-101")).status_code == 401
+    assert (await client.get("/tickets/TKT-101")).status_code == 401
     with Session(engine) as db:
-        assert db.get(ReportOriginal, "C-101").trip_id == "T-101"
+        assert db.get(ReportOriginal, "TKT-101").trip_id == "T-101"
         assert db.scalars(select(AuditEvent.event)).all() == ["report_received"]
 
 
@@ -64,23 +64,23 @@ async def test_private_fields_stay_out_of_receipts_logs_and_case_views(access, c
         second = await client.post("/reports", json=body, headers=request_headers)
         invalid = await client.post("/reports", json={**body, "severity": "S1"}, headers=request_headers)
         assert invalid.status_code == 422
-        case_id = first.json()["case_id"]
-        other_id = second.json()["case_id"]
-        assert case_id != other_id
-        view = await client.get(f"/cases/{case_id}")
+        ticket_id = first.json()["ticket_id"]
+        other_id = second.json()["ticket_id"]
+        assert ticket_id != other_id
+        view = await client.get(f"/tickets/{ticket_id}")
         assert view.status_code == 200
     with Session(engine) as db:
         alias = db.get(RiderAlias, body["rider_id"]).alias
         assert alias.startswith("RIDER-")
-        for key in (case_id, other_id):
+        for key in (ticket_id, other_id):
             original = db.get(ReportOriginal, key)
             assert original.rider_alias == alias
             assert original.indicators["injury"] is None
-        audit = db.scalars(select(AuditEvent).where(AuditEvent.case_id == case_id)).one()
+        audit = db.scalars(select(AuditEvent).where(AuditEvent.ticket_id == ticket_id)).one()
         assert audit.event == "report_received"
         # Report a generic failure so the assertion itself never prints the marker.
         outputs = [caplog.text, first.text, second.text, invalid.text, view.text, alias,
-                   str(vars(audit)), str(vars(db.get(Case, case_id)))]
+                   str(vars(audit)), str(vars(db.get(Ticket, ticket_id)))]
         if any(marker in output for output in outputs):
             pytest.fail("Private field appeared outside restricted storage")
 
@@ -88,23 +88,23 @@ async def test_private_fields_stay_out_of_receipts_logs_and_case_views(access, c
 async def test_safety_overrides_fare_without_trip(access, sign_in, request_headers):
     client, engine, _ = access
     await sign_in()
-    for body in ({"fixture": "C-202"}, SAMPLES["C-202"].model_dump(mode="json"),
+    for body in ({"fixture": "TKT-202"}, SAMPLES["TKT-202"].model_dump(mode="json"),
                  form(type="safety"), form(safety_indicators={"injury": True}),
                  form(description="I cannot get out safely.", safety_indicators={"ongoing": False})):
         if body.get("rider_id") == "R-test":
             body.pop("trip_id")
         response = await client.post("/reports", headers=request_headers, json=body)
-        key = response.json()["case_id"]
-        assert response.json() == {"case_id": key, "message": "We received your report."}
-        assert (await client.get(f"/cases/{key}")).status_code == 404
+        key = response.json()["ticket_id"]
+        assert response.json() == {"ticket_id": key, "message": "We received your report."}
+        assert (await client.get(f"/tickets/{key}")).status_code == 404
         with Session(engine) as db:
-            case = db.get(Case, key)
+            case = db.get(Ticket, key)
             assert (case.access_label, case.category, case.assigned_to) == ("safety", "safety", "ADM-01")
             original = db.get(ReportOriginal, key)
             assert original.trip_id is None and original.needs_trip_follow_up
     with Session(engine) as db:
         assert db.scalars(select(AuditEvent).where(
-            AuditEvent.case_id == "C-202", AuditEvent.event == "report_received"
+            AuditEvent.ticket_id == "TKT-202", AuditEvent.event == "report_received"
         )).one()
 
 
@@ -112,7 +112,7 @@ async def test_guarded_and_bounded_input(access, request_headers):
     client, engine, _ = access
     assert (await client.post("/reports", json=form())).status_code == 403
     assert (await client.post("http://test/reports", headers=request_headers, json=form())).status_code == 403
-    for body in ({"fixture": "unknown"}, {"fixture": "C-101", "type": "payment"},
+    for body in ({"fixture": "unknown"}, {"fixture": "TKT-101", "type": "payment"},
                  form(description=" "), form(description="x" * 2001), form(type="other"),
                  form(reported_at="2026-12-12T10:00:00"), form(safety_indicators={"injury": 1}),
                  form(gt_decision="approve"), form(access_label="support"), form(assigned_to="OP-02")):
@@ -120,7 +120,7 @@ async def test_guarded_and_bounded_input(access, request_headers):
         assert response.status_code == 422
         assert response.json() == {"detail": "Invalid input"}
     with Session(engine) as db:
-        assert db.scalars(select(Case.id)).all() == ["C-101"]
+        assert db.scalars(select(Ticket.id)).all() == ["TKT-101"]
 
 
 @pytest.mark.parametrize("state", ["absent", "inactive", "revoked"])
@@ -135,11 +135,11 @@ async def test_pending_safety_assignment(access, state, caplog, sign_in, request
         else:
             admin.grants = []
         db.commit()
-    response = await client.post("/reports", json={"fixture": "C-202"}, headers=request_headers)
+    response = await client.post("/reports", json={"fixture": "TKT-202"}, headers=request_headers)
     assert response.status_code == 200
     assert "needs reviewer coverage" in caplog.text
     with Session(engine) as db:
-        case = db.get(Case, "C-202")
+        case = db.get(Ticket, "TKT-202")
         assert case.access_label == "safety" and case.assigned_to is None
         item = db.get(SafetyQueueItem, case.id)
         assert item.severity == "S1" and item.human_acknowledged_at is None
@@ -150,15 +150,15 @@ async def test_pending_safety_assignment(access, state, caplog, sign_in, request
             admin.active, admin.grants = True, ["safety_team"]
             db.commit()
     await sign_in()
-    assert (await client.get("/cases/C-202")).status_code == 404
+    assert (await client.get("/tickets/TKT-202")).status_code == 404
     assert (await client.get("/safety")).status_code == 403
-    assert (await client.post("/reports", json={"fixture": "C-202"}, headers=request_headers)).status_code == 200
+    assert (await client.post("/reports", json={"fixture": "TKT-202"}, headers=request_headers)).status_code == 200
     with Session(engine) as db:
         assert db.scalars(select(SafetyQueueItem)).one().queue_deadline == deadline
-        assert len(db.scalars(select(AuditEvent).where(AuditEvent.case_id == "C-202")).all()) == 3
+        assert len(db.scalars(select(AuditEvent).where(AuditEvent.ticket_id == "TKT-202")).all()) == 3
     if state != "absent":
         await sign_in("ADM-01")
-        assert (await client.get("/safety")).json()["items"][0]["case_id"] == "C-202"
+        assert (await client.get("/safety")).json()["items"][0]["ticket_id"] == "TKT-202"
 
 
 async def test_no_partial_case_on_storage_failure(access, sign_in, request_headers):
@@ -174,8 +174,8 @@ async def test_no_partial_case_on_storage_failure(access, sign_in, request_heade
     assert response.status_code == 503
     assert response.json() == {"detail": "Report intake unavailable"}
     with Session(engine) as db:
-        assert db.scalars(select(Case.id)).all() == ["C-101"]
-        assert db.scalars(select(ReportOriginal.case_id)).all() == ["C-101"]
+        assert db.scalars(select(Ticket.id)).all() == ["TKT-101"]
+        assert db.scalars(select(ReportOriginal.ticket_id)).all() == ["TKT-101"]
         assert db.scalars(select(RiderAlias.reference)).all() == ["R-101"]
 
 
@@ -193,12 +193,12 @@ async def test_s1_offline_once_with_durable_deadline(access, monkeypatch, caplog
     before = datetime.now(timezone.utc)
     started = monotonic()
     response = await client.post("/reports", headers=request_headers, json=FIXTURE)
-    assert response.json() == {"case_id": "C-202", "message": "We received your report."}
+    assert response.json() == {"ticket_id": "TKT-202", "message": "We received your report."}
 
     # A separate connection must see the committed entry before any reviewer logs in.
     engine.dispose()
     with Session(engine) as db:
-        row = db.get(SafetyQueueItem, "C-202")
+        row = db.get(SafetyQueueItem, "TKT-202")
         validated = datetime.fromisoformat(row.validated_at)
         received = datetime.fromisoformat(row.queue_received_at)
         deadline = datetime.fromisoformat(row.queue_deadline)
@@ -206,21 +206,21 @@ async def test_s1_offline_once_with_durable_deadline(access, monkeypatch, caplog
         assert deadline - validated == timedelta(seconds=60)
         assert monotonic() - started <= 60
         assert row.severity == "S1" and row.human_acknowledged_at is None
-        assert db.get(ReportOriginal, "C-202").submitted_type == "fare_dispute"
-        assert db.get(Case, "C-202").access_label == "safety"
+        assert db.get(ReportOriginal, "TKT-202").submitted_type == "fare_dispute"
+        assert db.get(Ticket, "TKT-202").access_label == "safety"
 
-    replay = SAMPLES["C-202"].model_dump(mode="json")
+    replay = SAMPLES["TKT-202"].model_dump(mode="json")
     assert (await client.post("/reports", headers=request_headers, json=replay)).json() == response.json()
     assert caplog.text.count("deadline_missed=False") == 1
     with Session(engine) as db:
-        events = db.scalars(select(AuditEvent.event).where(AuditEvent.case_id == "C-202"))
+        events = db.scalars(select(AuditEvent.event).where(AuditEvent.ticket_id == "TKT-202"))
         assert sorted(events) == ["report_received", "s1_queued"]
 
     await sign_in("ADM-01")
     queue = await client.get("/safety")
     assert queue.headers["cache-control"] == "no-store"
     item, = queue.json()["items"]
-    assert item["case_id"] == "C-202" and item["severity"] == "S1"
+    assert item["ticket_id"] == "TKT-202" and item["severity"] == "S1"
     assert item["queue_received_at"] == received.isoformat()
     assert item["queue_deadline"] == deadline.isoformat()
     assert item["human_acknowledged_at"] is None and item["needs_trip_follow_up"]
@@ -239,10 +239,10 @@ async def test_queue_access_and_revocation(access, sign_in, request_headers):
     for key in ("OP-01", "OP-02", "D-100"):
         await sign_in(key)
         assert (await client.get("/safety")).status_code == 403
-        assert (await client.get("/cases/C-202")).status_code in (403, 404)
+        assert (await client.get("/tickets/TKT-202")).status_code in (403, 404)
     await sign_in("ADM-01")
     with Session(engine) as db:
-        db.get(Case, "C-202").assigned_to = "OP-01"
+        db.get(Ticket, "TKT-202").assigned_to = "OP-01"
         db.commit()
     assert (await client.get("/safety")).json() == {"items": []}
     with Session(engine) as db:
@@ -256,7 +256,7 @@ async def test_queue_access_and_revocation(access, sign_in, request_headers):
 async def test_urgent_signals_override_category_and_unknowns_wait_for_review(access, sign_in, request_headers):
     client, _, _ = access
     await sign_in("OP-01")
-    base = SAMPLES["C-101"].model_dump(mode="json")
+    base = SAMPLES["TKT-101"].model_dump(mode="json")
     for description, flags in [
         ("Safety concern", {}),
         ("I can’t get out safely", {"immediate_danger": False}),
@@ -277,12 +277,12 @@ async def test_concurrent_custom_retries_and_conflict(access, sign_in, request_h
     client, engine, _ = access
     await sign_in("OP-01")
     headers = {**request_headers, "Idempotency-Key": str(uuid4())}
-    body = {**SAMPLES["C-202"].model_dump(mode="json"), "description": "I am trapped"}
+    body = {**SAMPLES["TKT-202"].model_dump(mode="json"), "description": "I am trapped"}
     responses = await asyncio.gather(*(
         client.post("/reports", headers=headers, json=body) for _ in range(3)
     ))
     assert all(response.status_code == 200 for response in responses)
-    assert len({response.json()["case_id"] for response in responses}) == 1
+    assert len({response.json()["ticket_id"] for response in responses}) == 1
     body["description"] = "Different report"
     assert (await client.post("/reports", headers=headers, json=body)).status_code == 409
     with Session(engine) as db:
@@ -302,9 +302,9 @@ async def test_failed_queue_write_rolls_back_and_retry_succeeds(access, caplog, 
     assert response.json() == {"detail": "Report intake unavailable"}
     assert "Report intake failed" in caplog.text
     with Session(engine) as db:
-        for model in (Case, ReportOriginal, RiderAlias, SafetyQueueItem):
-            assert db.get(model, "C-202") is None
-        assert db.scalar(select(AuditEvent).where(AuditEvent.case_id == "C-202")) is None
+        for model in (Ticket, ReportOriginal, RiderAlias, SafetyQueueItem):
+            assert db.get(model, "TKT-202") is None
+        assert db.scalar(select(AuditEvent).where(AuditEvent.ticket_id == "TKT-202")) is None
     with engine.begin() as connection:
         connection.exec_driver_sql("DROP TRIGGER reject_queue")
     assert (await client.post("/reports", headers=request_headers, json=FIXTURE)).status_code == 200
@@ -320,7 +320,7 @@ async def test_delayed_commit_alert_keeps_urgent_case(access, monkeypatch, caplo
     assert (await client.post("/reports", headers=request_headers, json=FIXTURE)).status_code == 200
     assert "deadline_missed=True" in caplog.text
     with Session(engine) as db:
-        assert db.get(SafetyQueueItem, "C-202").severity == "S1"
+        assert db.get(SafetyQueueItem, "TKT-202").severity == "S1"
 
 
 @pytest.mark.parametrize("description,severity", [
@@ -332,12 +332,12 @@ async def test_delayed_commit_alert_keeps_urgent_case(access, monkeypatch, caplo
 async def test_mislabelled_regressions(access, description, severity, sign_in, request_headers):
     client, engine, _ = access
     await sign_in("OP-01")
-    body = SAMPLES["C-101"].model_dump(mode="json")
+    body = SAMPLES["TKT-101"].model_dump(mode="json")
     body.update(description=description, safety_indicators={"immediate_danger": False})
     response = await client.post("/reports", headers=request_headers, json=body)
     assert response.status_code == 200
-    ref = response.json()["case_id"]
-    assert (await client.get("/cases/"+ref)).status_code == 404
+    ref = response.json()["ticket_id"]
+    assert (await client.get("/tickets/"+ref)).status_code == 404
     with Session(engine) as db:
         item = db.get(SafetyQueueItem, ref)
         assert item.severity == severity and item.human_acknowledged_at is None

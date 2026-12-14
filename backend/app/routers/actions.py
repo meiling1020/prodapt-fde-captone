@@ -7,7 +7,7 @@ from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from ..database import get_db
-from ..models import Account, ActionProposal, Case
+from ..models import Account, ActionProposal, Ticket
 from ..security.access import COOKIE, current_account, digest, permissions, session_account
 from ..services import approvals
 from .auth import require_same_origin
@@ -41,10 +41,10 @@ def audit_invalid_body(request):
         approvals.audit(db, attempt_event(request), "invalid_input", actor=actor)
 
 
-@router.get("/draft/{case_id}")
-def action_draft(case_id: str, action_type: approvals.ActionType,
+@router.get("/draft/{ticket_id}")
+def action_draft(ticket_id: str, action_type: approvals.ActionType,
                  actor: Account = Depends(current_account), db: Session = Depends(get_db)):
-    return approvals.draft(db, actor, case_id, action_type)
+    return approvals.draft(db, actor, ticket_id, action_type)
 
 
 @router.get("")
@@ -59,13 +59,13 @@ def action_queue(actor: Account = Depends(current_account), db: Session = Depend
         if approvals.may_decide(actor, action_type):
             eligible.append(ActionProposal.requested_by != actor.id)
         if request_grant in grants:
-            eligible.append(and_(ActionProposal.requested_by == actor.id, Case.assigned_to == actor.id))
+            eligible.append(and_(ActionProposal.requested_by == actor.id, Ticket.assigned_to == actor.id))
         if eligible:
             allowed.append(and_(ActionProposal.action_type == action_type,
-                                Case.access_label == label, or_(*eligible)))
+                                Ticket.access_label == label, or_(*eligible)))
     if not allowed:
         raise HTTPException(403, "action_access_required")
-    actions = db.scalars(select(ActionProposal).join(Case, Case.id == ActionProposal.case_id)
+    actions = db.scalars(select(ActionProposal).join(Ticket, Ticket.id == ActionProposal.ticket_id)
                          .where(or_(*allowed)).order_by(ActionProposal.created_at.desc(), ActionProposal.id)
                          .limit(100))
     return {"items": [approvals.view(item) for item in actions]}

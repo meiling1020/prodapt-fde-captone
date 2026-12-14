@@ -1,4 +1,4 @@
-"""Case-bound Support analysis and a limited question interface."""
+"""Ticket-bound Support analysis and a limited question interface."""
 
 from datetime import datetime, timezone
 from typing import Literal
@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from ..agents.support import FareFollowUp, investigate
 from ..database import get_db
-from ..models import Account, AuditEvent, Case, ReportOriginal
+from ..models import Account, AuditEvent, Ticket, ReportOriginal
 from ..security.access import COOKIE, assigned_case, current_account, permissions
 from .auth import require_same_origin
 
@@ -40,11 +40,11 @@ class AnalysisRequest(BaseModel):
 
 
 class ChatRequest(AnalysisRequest):
-    case_id: str = Field(pattern=r"^C-[a-zA-Z0-9_-]{1,48}$")
+    ticket_id: str = Field(pattern=r"^TKT-[a-zA-Z0-9_-]{1,48}$")
     question: str = Field(min_length=1, max_length=1000, repr=False)
 
 
-async def support_result(request: Request, db: Session, case: Case, question: str | None,
+async def support_result(request: Request, db: Session, case: Ticket, question: str | None,
                          *, chat: bool = False) -> dict:
     """Accept only complete supported phrases for this case."""
     phrase = " ".join(question.casefold().split()).rstrip("?!.").rstrip() if question else ""
@@ -56,7 +56,7 @@ async def support_result(request: Request, db: Session, case: Case, question: st
             "home", "address", "location", "history", "lives", "residence", "coordinates",
         ))
         reason = "restricted_location" if location else "unsupported_question"
-        db.add(AuditEvent(case_id=case.id, event=f"access_denied:{reason}",
+        db.add(AuditEvent(ticket_id=case.id, event=f"access_denied:{reason}",
                           occurred_at=datetime.now(timezone.utc).isoformat()))
         db.commit()
         detail = ("I can’t disclose or infer a rider’s home address or location history."
@@ -70,35 +70,35 @@ async def support_result(request: Request, db: Session, case: Case, question: st
     return result
 
 
-@router.get("/cases")
+@router.get("/tickets")
 def assigned_cases(account: Account = Depends(current_account), db: Session = Depends(get_db)):
     if "support" not in permissions(account):
         raise HTTPException(403, "Access denied")
     # Scope before selecting metadata. Free text and trip identifiers stay restricted.
     rows = db.execute(
-        select(Case.id, Case.category, ReportOriginal.reported_at, ReportOriginal.trip_id.is_not(None))
-        .outerjoin(ReportOriginal, ReportOriginal.case_id == Case.id)
-        .where(Case.assigned_to == account.id, Case.access_label == "support")
-        .order_by(ReportOriginal.reported_at.desc(), Case.id)
+        select(Ticket.id, Ticket.category, ReportOriginal.reported_at, ReportOriginal.trip_id.is_not(None))
+        .outerjoin(ReportOriginal, ReportOriginal.ticket_id == Ticket.id)
+        .where(Ticket.assigned_to == account.id, Ticket.access_label == "support")
+        .order_by(ReportOriginal.reported_at.desc(), Ticket.id)
     )
-    return {"items": [{"case_id": ref, "type": category, "reported_at": date, "has_trip": linked}
+    return {"items": [{"ticket_id": ref, "type": category, "reported_at": date, "has_trip": linked}
                       for ref, category, date, linked in rows]}
 
 
 # The summary is a session-protected read. Only POSTs need the origin guard.
-@router.get("/cases/{case_id}")
-def case_summary(case_id: str, account: Account = Depends(current_account),
+@router.get("/tickets/{ticket_id}")
+def case_summary(ticket_id: str, account: Account = Depends(current_account),
                  db: Session = Depends(get_db)):
     """Return only the case reference and category after the access check."""
-    case = assigned_case(db, account, case_id)
-    return {"case_id": case.id, "type": case.category}
+    case = assigned_case(db, account, ticket_id)
+    return {"ticket_id": case.id, "type": case.category}
 
 
-@router.post("/cases/{case_id}/analysis", dependencies=[Depends(require_same_origin)])
-async def analyse_case(request: Request, case_id: str, body: AnalysisRequest = AnalysisRequest(),
+@router.post("/tickets/{ticket_id}/analysis", dependencies=[Depends(require_same_origin)])
+async def analyse_case(request: Request, ticket_id: str, body: AnalysisRequest = AnalysisRequest(),
                        account: Account = Depends(current_account), db: Session = Depends(get_db)):
     """Recheck permissions and assignment on each request, including retries."""
-    case = assigned_case(db, account, case_id)
+    case = assigned_case(db, account, ticket_id)
     return await support_result(request, db, case, body.question)
 
 
@@ -106,5 +106,5 @@ async def analyse_case(request: Request, case_id: str, body: AnalysisRequest = A
 async def case_question(request: Request, body: ChatRequest, account: Account = Depends(current_account),
                         db: Session = Depends(get_db)):
     """Use the same access checks and restricted task list as the workbench."""
-    case = assigned_case(db, account, body.case_id)
+    case = assigned_case(db, account, body.ticket_id)
     return await support_result(request, db, case, body.question, chat=True)

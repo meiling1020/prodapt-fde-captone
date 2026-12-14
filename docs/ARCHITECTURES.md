@@ -41,9 +41,9 @@ flowchart TD
     API -->|Every report| Rules{"Direct safety triage"}
     Rules -->|Safety| Queue["Restricted human queue"]
     Queue --> DB[("One SQLite database")]
-    Rules -->|Ordinary| Cases["Support cases"]
-    Cases --> DB
-    API -->|Authorised case task| Router["Select permitted specialist"]
+    Rules -->|Ordinary| Tickets["Support tickets"]
+    Tickets --> DB
+    API -->|Authorised ticket task| Router["Select permitted specialist"]
     Router --> Support["Support"]
     Router --> Compliance["Driver Compliance"]
     Router -->|After routing and safety grant| Safety["Safety"]
@@ -82,7 +82,7 @@ flowchart TD
         Queue -->|After routing| SafetyCheck["Mask indicators and verify safety grant"]
     end
     subgraph Protected["Protected application data"]
-        Clean --> Scope["Check permissions, case scope and allowed fields"]
+        Clean --> Scope["Check permissions, ticket scope and allowed fields"]
         Scope -->|Eligible documents only| IndexCheck["Check embedding text and metadata"]
         IndexCheck --> Search["ChromaDB and BM25"]
         Search -->|Scoped RRF results| Prompt["Check prompt, evidence and tool results"]
@@ -111,7 +111,7 @@ flowchart TD
 </details>
 
 - **Safety.** Route urgent reports directly to the restricted human queue. Exclude Safety reports from general search and all similar-case lists. Give the Safety Agent only scoped, sanitised indicators and policy context.
-- **Protected storage.** Keep originals, precise GPS and OCR inputs in restricted processing. Secure the SQLite files and keep originals outside the web root. Check role, grants and case access on each operation.
+- **Protected storage.** Keep originals, precise GPS and OCR inputs in restricted processing. Secure the SQLite files and keep originals outside the web root. Check role, grants and ticket access on each operation.
 - **Protected outputs.** Send approved projections to agents, indexes, models and logs. Show coarse routes in Support. A UI reveal needs an explicit grant, recorded reason and audit event.
 - **Leakage checks.** Block unsafe inputs and outputs. Test seeded sensitive values in prompts and responses, embeddings and vector payloads, logs, traces and errors. Use safe codes in denial records.
 - **Console.** Provide incident, dispute, Safety, approval and chat workflows. Restrict drivers to their own records. Enable simulated Rider intake only in the demo.
@@ -152,10 +152,10 @@ flowchart LR
   subgraph Protected["Protected regional services"]
     Workers --> Projection["Protected events"]
     Projection --> Corr["Zone correlation and city roll-up"]
-    Corr --> Cases["PostgreSQL cases and outbox"]
-    Cases -->|Protected documents| Index["Regional ChromaDB and BM25 indexes"]
+    Corr --> Tickets["PostgreSQL tickets and outbox"]
+    Tickets -->|Protected documents| Index["Regional ChromaDB and BM25 indexes"]
     UI["Console API and identity checks"] --> Orchestrator["Specialists and MCP"]
-    Orchestrator --> Cases
+    Orchestrator --> Tickets
     Orchestrator -->|Scoped query| Index
     Index --> Fusion["RRF and citation validation"]
     Fusion --> Orchestrator
@@ -184,12 +184,12 @@ sequenceDiagram
   participant S as Support
   participant T as Shared MCP
   participant F as Fraud
-  U->>S: Analyse authorised case and evidence version
+  U->>S: Analyse authorised ticket and evidence version
   S->>T: Fetch protected trip, fare, route and payments
   T->>T: Search eligible policy clauses with ChromaDB and BM25, then fuse with RRF
   T-->>S: Facts, quality and evidence references
   alt GPS inconsistency
-    S->>F: Case, trip, version and reason
+    S->>F: Ticket, trip, version and reason
     F->>T: Recheck access and read consistency result
     F-->>S: Reliability, uncertainty and references
     S->>S: Reject stale or mismatched result
@@ -219,9 +219,9 @@ sequenceDiagram
   end
 ```
 
-**RHC-018 · Advisory screening after commit.** The backend schedules a separate Safety Agent check for non-S1 cases, including cases initially routed to Support. Pass only sanitised language and approved indicators through RHC-017. The screening operation has no MCP tools or direct write permissions. Never include a raw complaint, identifiers, precise locations or other cases. If safe input or both models are unavailable, retain the direct decision and record the check as unavailable.
+**RHC-018 · Advisory screening after commit.** The backend schedules a separate Safety Agent check for non-S1 tickets, including tickets initially routed to Support. Pass only sanitised language and approved indicators through RHC-017. The screening operation has no MCP tools or direct write permissions. Never include a raw complaint, identifiers, precise locations or other tickets. If safe input or both models are unavailable, retain the direct decision and record the check as unavailable.
 
-The backend accepts only a valid advisory result for the current case and version. On a positive flag, restrict further general access and surface one prompt review request to the assigned safety reviewer. Keep this separate from a durable S1 receipt. A reviewer records any escalation and reason. Discard stale results, including those arriving after S1 escalation. Preserve original timing and human acknowledgement. The read-only MCP review remains a separate step.
+The backend accepts only a valid advisory result for the current ticket and version. On a positive flag, restrict further general access and surface one prompt review request to the assigned safety reviewer. Keep this separate from a durable S1 receipt. A reviewer records any escalation and reason. Discard stale results, including those arriving after S1 escalation. Preserve original timing and human acknowledgement. The read-only MCP review remains a separate step.
 
 Immediate danger overrides ordinary category. Apply BR-08 to S1–S4. Route ambiguous reports for human review. No safety report waits for generation. Use a unique report reference for replay. On storage failure alert operations, signal unavailability and retry from a durable source without claiming receipt. Track validation delay separately and measure validated acceptance to queue receipt within 60s under A-13. Human acknowledgement is separate.
 
@@ -258,18 +258,18 @@ Refunds require refund authority even for corrective payments. Suspending D-5512
 
 ## 3. Four agents and shared tools
 
-The backend selects tasks and supplies a short-lived context containing actor, grant version, case, trip, evidence version, task and expiry. The server derives identity from the session. Each tool checks current grants, resource ownership, task allowlist and case binding before reading. Recheck before returning findings. Use separate context projections, never a shared transcript.
+The backend selects tasks and supplies a short-lived context containing actor, grant version, ticket, trip, evidence version, task and expiry. The server derives identity from the session. Each tool checks current grants, resource ownership, task allowlist and ticket binding before reading. Recheck before returning findings. Use separate context projections, never a shared transcript.
 
 | Agent and instruction | Permitted scope and MCP inputs | Structured result |
 | --- | --- | --- |
-| Support · explain the dispute, cite policy and abstain on gaps | Assigned support case. Trip summary, route summary, fare breakdown, payment status, policy search | disposition, amount, currency, clause, references, missing facts |
-| Fraud · assess GPS reliability only | Delegated support case and trip. Route summary and GPS consistency | reliability, uncertainty, references, next step |
-| Safety · detect implicit danger after routing and explain the next 15 minutes | Case-scoped sanitised input for screening. Safety grant for recorded triage, read-only rule evaluation and policy review | Advisory flag, recorded severity, deadlines, checklist, references, missing information |
+| Support · explain the dispute, cite policy and abstain on gaps | Assigned support ticket. Trip summary, route summary, fare breakdown, payment status, policy search | disposition, amount, currency, clause, references, missing facts |
+| Fraud · assess GPS reliability only | Delegated support ticket and trip. Route summary and GPS consistency | reliability, uncertainty, references, next step |
+| Safety · detect implicit danger after routing and explain the next 15 minutes | Ticket-scoped sanitised input for screening. Safety grant for recorded triage, read-only rule evaluation and policy review | Advisory flag, recorded severity, deadlines, checklist, references, missing information |
 | Driver Compliance · compare synthetic licences | Compliance grant. Driver profile and protected current/prior OCR findings | expiry, mismatches, confidence, review reason |
 
-All tools take the case reference and evidence version. Trip tools require the bound trip, document tools the bound driver and document references, policy search the permitted city, category and effective time. Return typed facts with source IDs, uncertainty and scope. Rule evaluation accepts protected structured indicators and cannot write queue entries. No tool can approve, execute or unmask. Local OCR compares tokenised fields, validity dates and prior evidence. Escalate discrepancies or unreadable images for human review.
+All tools take the ticket reference and evidence version. Trip tools require the bound trip, document tools the bound driver and document references, policy search the permitted city, category and effective time. Return typed facts with source IDs, uncertainty and scope. Rule evaluation accepts protected structured indicators and cannot write queue entries. No tool can approve, execute or unmask. Local OCR compares tokenised fields, validity dates and prior evidence. Escalate discrepancies or unreadable images for human review.
 
-**FR-16 example** · Support sends `{case:C1, trip:T1, version:3, reason:gps_jump}`. Fraud returns `{case:C1, trip:T1, version:3, reliability:uncertain, evidence:[E7], next:needs_review}`. Store the protected finding against C1 only. Reject wrong-case, stale and revoked results. If unavailable, retain the unresolved reason.
+**FR-16 example** · Support sends `{ticket:C1, trip:T1, version:3, reason:gps_jump}`. Fraud returns `{ticket:C1, trip:T1, version:3, reliability:uncertain, evidence:[E7], next:needs_review}`. Store the protected finding against C1 only. Reject wrong-ticket, stale and revoked results. If unavailable, retain the unresolved reason.
 
 ## 4. Contracts and access
 
@@ -280,7 +280,7 @@ Use PRD §8.1 as the field contract. All times use UTC. Validate money as decima
 | Event | event_id, source, source_id, schema_version, kind, occurred_at, received_at, city, zone, service, trip_id, access_label, payload_ref. Unique source and source_id. |
 | Document | document_id, version, kind, media_type, hash, restricted_ref, protected_ref, access_label, OCR status, effective_from, effective_to, city, clause IDs |
 | Trip | trip_id, rider_id, driver_id, request_time, pickup_time, dropoff_time, pickup_zone, dropoff_zone, restricted pickup_latlon and dropoff_latlon pairs, estimated_fare, final_fare, trip_miles, trip_time. Add currency, provenance and evidence_version. |
-| Case | case_id, trip_id, type, severity, description, access_label, gt_decision for evaluation only. Add assignment, evidence_version, policy_version and queue timestamps. Types follow PRD §8.1. Labels are support, safety or legal. Restrict compliance findings separately. |
+| Ticket | ticket_id, trip_id, type, severity, description, access_label, gt_decision for evaluation only. Add assignment, evidence_version, policy_version and queue timestamps. Types follow PRD §8.1. Labels are support, safety or legal. Restrict compliance findings separately. |
 | Action | action_id, action_type, target, requested_by, approved_by, legal_reference, status, reason, evidence. Add amount, currency, impact, policy_version, approval digest, key, effect reference and verification time. |
 | Audit | event_id, trace_id, pseudonymous actor, grant version, operation, opaque resource, decision, reason code, UTC timestamp |
 
@@ -290,17 +290,17 @@ Document extensions in the release README. Use public NYC trips and Bitext suppo
 
 | Contract | Identity, validation and response |
 | --- | --- |
-| POST /reports | Demo fixture or signed-in operator, bounded form and text. Return a case receipt only. A missing trip link triggers follow-up without delaying safety routing. |
+| POST /reports | Demo fixture or signed-in operator, bounded form and text. Return a ticket receipt only. A missing trip link triggers follow-up without delaying safety routing. |
 | POST /events | Ingestion identity, versioned event batch. Return accepted, duplicate and rejected counts with safe codes. |
-| GET /incidents, /cases, /safety, /approvals | Entitled queues only. Filter by city, dates and category. Return protected items and opaque next cursor. |
-| GET /trips/{id}, /drivers/{id}/earnings | Case-bound operator or owner for trips, owner only for earnings. Protected projection. |
-| POST /cases/{id}/analysis, /chat | Authorised task, question and version. Return typed findings, citations and degraded status. |
+| GET /incidents, /tickets, /safety, /approvals | Entitled queues only. Filter by city, dates and category. Return protected items and opaque next cursor. |
+| GET /trips/{id}, /drivers/{id}/earnings | Ticket-bound operator or owner for trips, owner only for earnings. Protected projection. |
+| POST /tickets/{id}/analysis, /chat | Authorised task, question and version. Return typed findings, citations and degraded status. |
 | POST /actions | Authorised requester, complete proposal and idempotency key. Return action ID and state. |
 | POST /actions/{id}/decisions, /actions/{id}/reversals | Independent matching grant, version, decision, reason and retry key. Return audited state. Only the simulator service applies approved effects. |
-| POST /unmask | UI session, case, field, purpose and explicit grant. Return transient no-store display after audit. |
+| POST /unmask | UI session, ticket, field, purpose and explicit grant. Return transient no-store display after audit. |
 | GET /audit | Audit grant. Filtered protected events only. |
 
-The [local Support board](DEVELOPER_GUIDE.md#try-the-support-views) reads up to 50 recent published incidents and can filter by city. Map labels come from the same case binding as fare analysis. Scoped chat reuses the fare-analysis permissions. It matches a limited set of fare questions and renders deterministic answers from the verified result. The submitted question stays out of retrieval and model inputs.
+The [local Support board](DEVELOPER_GUIDE.md#try-the-support-views) reads up to 50 recent published incidents and can filter by city. Map labels come from the same ticket binding as fare analysis. Scoped chat reuses the fare-analysis permissions. It matches a limited set of fare questions and renders deterministic answers from the verified result. The submitted question stays out of retrieval and model inputs.
 
 Use server sessions, secure HTTP-only cookies and CSRF checks for writes. Page lists with a proposed default 25 and maximum 100, binding cursor to filters, identity and grants. Recheck access on each page. Revoke sessions on role changes, invalidate cached results by grant version and deny stale reads. Never cache restricted responses in browsers.
 
@@ -320,7 +320,7 @@ Admin rows describe grants on one role. No safety report appears in general supp
 
 - Apply consistent pseudonyms, tokenise payment and identity numbers, remove contact details and saved places, and replace coordinates with zones. Keep calls and messages masked. Blur faces and plates locally before any permitted image use. Do local OCR on restricted originals, then protect extracted fields. Reject uncertain transformations before export.
 - Treat chat, complaints, documents and OCR as untrusted data. Use typed, allowlisted tool results. Screen model inputs and outputs, embedding inputs and stored metadata, logs, audit, traces and exceptions. Disable payload logging. Block unsafe responses and emit safe error codes. Seed synthetic canaries and assert zero leaks independently at each sink.
-- Authorise before retrieval. Apply the hybrid search contract below to policy clauses, permitted past cases and incidents. Keep restricted safety reports out of both indexes.
+- Authorise before retrieval. Apply the hybrid search contract below to policy clauses, permitted past tickets and incidents. Keep restricted safety reports out of both indexes.
 - Persist each accepted event with a unique source ID and pending status before acknowledgement. Process pending events in small batches. Commit each event’s database effects and processed status together. On restart, resume pending rows and deduplicate replays. Use a unique action ID for simulated effects. Recompute late GPS evidence in event-time order and invalidate stale proposals. Reconcile event counts, missing IDs and catch-up lag. Urgent safety intake bypasses batch processing.
 - Use offline fixtures for deterministic tests and simulate routing, payments and notifications. Run separate checks with real local OCR, retrieval and each configured model.
 
@@ -380,7 +380,7 @@ Trace ingest → correlation → dispute → model → action using opaque IDs. 
 
 | PRD §4.1 area | First test or next extension |
 | --- | --- |
-| Orchestration and Fraud handoff | Run all four scoped tasks. Reject cross-case and stale findings. For full A2A, wrap the same request in an authenticated versioned task with correlation ID and expiry. Deliver an asynchronous result to related authorised disputes. Test duplicate, delayed, revoked and mismatched messages before enabling it. |
+| Orchestration and Fraud handoff | Run all four scoped tasks. Reject cross-ticket and stale findings. For full A2A, wrap the same request in an authenticated versioned task with correlation ID and expiry. Deliver an asynchronous result to related authorised disputes. Test duplicate, delayed, revoked and mismatched messages before enabling it. |
 | GPS spoofing and fake trips | Start with one inconsistent jump and a clean control. Later corroborate movement against trip and settlement records. Evaluate labelled synthetic false positives. |
 | Collusion and promo abuse | Compare repeated pseudonymous pairs and redemption eligibility against normal controls. Human review only. |
 | Zone surge and ETA | Compare observed fare multipliers and travel times with zone/time baselines and minimum sample counts. Test a seeded surge bug against normal peak demand. |

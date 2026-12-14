@@ -8,12 +8,12 @@ import pytest
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from app.models import Account, AuditEvent, Case, ReportOriginal, SourceEvent
+from app.models import Account, AuditEvent, Ticket, ReportOriginal, SourceEvent
 from app.seeds.demo import seed_base, seed_evidence
 from app.services.intake import SAMPLE_DIR, SAMPLES
 
 pytestmark = pytest.mark.anyio
-ANALYSIS = "/cases/C-101/analysis"
+ANALYSIS = "/tickets/TKT-101/analysis"
 
 
 async def test_first_dispute_is_cited_and_read_only(access, sign_in, request_headers):
@@ -23,7 +23,7 @@ async def test_first_dispute_is_cited_and_read_only(access, sign_in, request_hea
     assert response.status_code == 200
     assert response.headers["cache-control"] == "no-store"
     result = response.json()
-    assert result["case_id"] == "C-101" and result["mode"] == "fixture"
+    assert result["ticket_id"] == "TKT-101" and result["mode"] == "fixture"
     assert result["route_deviation"] is True
     assert (result["excess_km"], result["excess_pct"]) == (3, 30)
     assert result["recommendation"] == "refund"
@@ -38,7 +38,7 @@ async def test_first_dispute_is_cited_and_read_only(access, sign_in, request_hea
     retry = await client.post(ANALYSIS, headers=request_headers, json={"task": "fare_dispute", "version": "v1"})
     assert retry.json() == result
     chat = await client.post("/chat", headers=request_headers,
-                             json={"case_id": "C-101", "question": "Analyse dispute"})
+                             json={"ticket_id": "TKT-101", "question": "Analyse dispute"})
     assert chat.json() == result
     with Session(engine) as db:
         assert db.scalars(select(AuditEvent.event)).all() == ["report_received"]
@@ -52,7 +52,7 @@ async def test_first_dispute_is_cited_and_read_only(access, sign_in, request_hea
 async def test_fare_follow_ups_use_verified_assigned_evidence(access, sign_in, request_headers, question, parts):
     client, _, _ = access
     await sign_in()
-    body = {"case_id": "C-101", "question": question}
+    body = {"ticket_id": "TKT-101", "question": question}
     response = await client.post("/chat", headers=request_headers, json=body)
     assert response.status_code == 200
     result = response.json()
@@ -68,9 +68,9 @@ async def test_fare_follow_up_abstains_when_verified_evidence_is_missing(access,
     client, engine, _ = access
     await sign_in()
     with Session(engine) as db, db.begin():
-        db.get(ReportOriginal, "C-101").trip_id = None
+        db.get(ReportOriginal, "TKT-101").trip_id = None
     response = await client.post("/chat", headers=request_headers,
-                                 json={"case_id": "C-101", "question": "Why was the fare higher?"})
+                                 json={"ticket_id": "TKT-101", "question": "Why was the fare higher?"})
     assert response.status_code == 200
     result = response.json()
     assert result["chat_answer"].startswith("I can't answer from the current evidence.")
@@ -84,17 +84,17 @@ async def test_only_assigned_support_can_analyse(access, sign_in, request_header
     for key, status in (("D-100", 403), ("ADM-01", 403), ("OP-02", 404)):
         await sign_in(key)
         assert (await client.post(ANALYSIS, headers=request_headers)).status_code == status
-        chat = {"case_id": "C-101", "question": "Analyse dispute"}
+        chat = {"ticket_id": "TKT-101", "question": "Analyse dispute"}
         assert (await client.post("/chat", headers=request_headers, json=chat)).status_code == status
     await sign_in()
     assert (await client.post(ANALYSIS)).status_code == 403
     assert (await client.post("/chat", json=chat)).status_code == 403
     assert (await client.post("http://test" + ANALYSIS, headers=request_headers)).status_code == 403
     with Session(engine) as db:
-        db.get(Case, "C-101").access_label = "safety"
+        db.get(Ticket, "TKT-101").access_label = "safety"
         db.commit()
     hidden = await client.post(ANALYSIS, headers=request_headers)
-    missing = await client.post("/cases/unknown/analysis", headers=request_headers)
+    missing = await client.post("/tickets/unknown/analysis", headers=request_headers)
     assert hidden.status_code == missing.status_code == 404
     assert hidden.json() == missing.json()
 
@@ -109,14 +109,14 @@ async def test_untrusted_fields_cannot_supply_evidence(access, sign_in, request_
         assert response.json() == {"detail": "Invalid input"}
 
     # A different Rider quoting the same trip must not get the sample's payment details.
-    form = {**SAMPLES["C-101"].model_dump(mode="json"), "rider_id": "R-other"}
+    form = {**SAMPLES["TKT-101"].model_dump(mode="json"), "rider_id": "R-other"}
     new = await client.post("/reports", headers=request_headers, json=form)
-    key = new.json()["case_id"]
+    key = new.json()["ticket_id"]
     with Session(engine) as db:
-        db.get(ReportOriginal, "C-101").trip_id = None
+        db.get(ReportOriginal, "TKT-101").trip_id = None
         db.commit()
-    for case_id in (key, "C-101"):
-        response = await client.post(f"/cases/{case_id}/analysis", headers=request_headers)
+    for ticket_id in (key, "TKT-101"):
+        response = await client.post(f"/tickets/{ticket_id}/analysis", headers=request_headers)
         assert response.status_code == 200
         result = response.json()
         assert result["recommendation"] == "needs_review"
@@ -136,7 +136,7 @@ async def test_restricted_location_denials_are_audited_without_question(access, 
         ):
             body = {"question": question + marker}
             if endpoint == "/chat":
-                body["case_id"] = "C-101"
+                body["ticket_id"] = "TKT-101"
             response = await client.post(endpoint, headers=request_headers, json=body)
             assert response.status_code == 403
             outputs.append(response.text)
@@ -146,7 +146,7 @@ async def test_restricted_location_denials_are_audited_without_question(access, 
         assert indirect.status_code == 403
         outputs.extend([indirect.text, caplog.text])
     with Session(engine) as db:
-        events = db.scalars(select(AuditEvent).where(AuditEvent.case_id == "C-101")).all()
+        events = db.scalars(select(AuditEvent).where(AuditEvent.ticket_id == "TKT-101")).all()
         outputs.extend(str(vars(event)) for event in events)
         if any(marker in output for output in outputs):
             pytest.fail("Question marker escaped into a response, log or audit record")
@@ -176,7 +176,7 @@ async def test_conflicting_seed_rolls_back_the_whole_batch(access):
     sample["points"].append(dict(sample["points"][0], lat=12.96))
     with pytest.raises(ValueError, match="Conflicting demo evidence"), Session(engine) as db, db.begin():
         db.execute(delete(SourceEvent))
-        seed_evidence(db, sample, SAMPLES["C-101"])
+        seed_evidence(db, sample, SAMPLES["TKT-101"])
     with Session(engine) as db:
         assert len(db.scalars(select(SourceEvent)).all()) == 104
         assert db.get(SourceEvent, ("payments", "T-101-settled"))
@@ -188,15 +188,15 @@ async def test_different_references_and_changed_ledger(access, sign_in, request_
     # Use the same policy with different case, rider and trip IDs.
     with Session(engine) as db, db.begin():
         db.execute(delete(SourceEvent))
-        report = SAMPLES["C-101"].model_copy(update={"trip_id": "T-902", "rider_id": "R-902"})
+        report = SAMPLES["TKT-101"].model_copy(update={"trip_id": "T-902", "rider_id": "R-902"})
         sample = json.loads((SAMPLE_DIR / "fare.json").read_text())
         sample["case_id"] = "C-902"
         seed_evidence(db, sample, report)
-    endpoint = "/cases/C-902/analysis"
+    endpoint = "/tickets/TKT-902/analysis"
     result = (await client.post(endpoint, headers=request_headers)).json()
     assert result["evidence"] == ["T-902", "DEMO-FARE-v1 §2"] and result["amount"] == "100.00"
     with Session(engine) as db, db.begin():
-        # Cap this trip at ₹25. The original C-101 has no ledger and must abstain.
+        # Cap this trip at ₹25. The original TKT-101 has no ledger and must abstain.
         charge = db.get(SourceEvent, ("payments", "T-902-settled"))
         charge.payload = dict(charge.payload, refundable_cents=2500)
         charge.fingerprint = "updated-balance"

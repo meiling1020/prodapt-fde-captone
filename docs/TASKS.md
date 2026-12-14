@@ -14,15 +14,17 @@
 - Use isolated data and rerun affected earlier journeys. Record incomplete checks and external blockers.
 - Update actual effort, remaining mandatory hours, confirmed capacity, target day and next ticket. Reassess if the panel pack arrives. [Reassessment rule](PLANS.md#reassess-after-each-working-increment)
 
-## M0 · First protected case
+<a name="m0--first-protected-case"></a>
+
+## M0 · First protected ticket
 
 | Ticket | Block | Hours | After | PRD references | Objective and likely files | Acceptance test and evidence | Status |
 | --- | --- | ---: | --- | --- | --- | --- | --- |
 | RHC-001 | A | 1 | — | EV-01 SEC-08 | Check tools, data rights, CI access, model access and panel delivery. Set up isolated Python project and smoke test. `main.py`, `backend/pyproject.toml`, `tests/test_smoke.py` | Clean boot and offline smoke test. Record versions, missing inputs and secret exclusions. | [Done](evidence/tasks/RHC-001/README.md) |
-| RHC-002 | A | 1 | 001 | FR-13 BR-13 SEC-04 SEC-07 | Authenticate three roles and enforce individual grants on one seeded case in SQLite. `database.py`, `models.py`, `security/access.py` | Allow assigned operator, deny another identity and reject a revoked session on the next read. | [Done locally](evidence/tasks/RHC-002/README.md) |
-| RHC-003 | A | 1 | 002 | FR-12 BR-12 BR-14 SEC-01 SEC-09 | Accept simulated reports and fixtures through the same guarded intake. Persist a protected case and audit event. `routers/reports.py`, `security/privacy.py` | C-101 returns a receipt without Rider login. Assert masked identifiers and no raw complaint in logs. | [Done locally](evidence/tasks/RHC-003/README.md) |
-| RHC-004 | A | 1 | 003 | FR-05 BR-08 NFR-02 SEC-09 | Apply immediate danger rules before support routing. Commit restricted S1 queue item and deadline atomically. `services/triage.py`, `tests/test_intake.py` | Mislabelled C-202 with no trip reaches the queue once within 60s without models or MCP. Deny Support access. | [Done locally](evidence/tasks/RHC-004/README.md) |
-| RHC-005 | A | 1.5 | 004 | FR-03 FR-04 BR-02 NEG-01 | Run one Support analysis via API with a fixture trip and policy. Return a cited disposition. `agents/support.py`, `routers/cases.py`, `tests/test_dispute.py` | C-101 returns ₹100 from ₹640 settled, ₹500 justified and ₹40 corrected. Missing evidence yields review. Deny home address requests. | [Done locally](evidence/tasks/RHC-005/README.md) |
+| RHC-002 | A | 1 | 001 | FR-13 BR-13 SEC-04 SEC-07 | Authenticate three roles and enforce individual grants on one seeded ticket in SQLite. `database.py`, `models.py`, `security/access.py` | Allow assigned operator, deny another identity and reject a revoked session on the next read. | [Done locally](evidence/tasks/RHC-002/README.md) |
+| RHC-003 | A | 1 | 002 | FR-12 BR-12 BR-14 SEC-01 SEC-09 | Accept simulated reports and fixtures through the same guarded intake. Persist a protected ticket and audit event. `routers/reports.py`, `security/privacy.py` | TKT-101 returns a receipt without Rider login. Assert masked identifiers and no raw complaint in logs. | [Done locally](evidence/tasks/RHC-003/README.md) |
+| RHC-004 | A | 1 | 003 | FR-05 BR-08 NFR-02 SEC-09 | Apply immediate danger rules before support routing. Commit restricted S1 queue item and deadline atomically. `services/triage.py`, `tests/test_intake.py` | Mislabelled TKT-202 with no trip reaches the queue once within 60s without models or MCP. Deny Support access. | [Done locally](evidence/tasks/RHC-004/README.md) |
+| RHC-005 | A | 1.5 | 004 | FR-03 FR-04 BR-02 NEG-01 | Run one Support analysis via API with a fixture trip and policy. Return a cited disposition. `agents/support.py`, `routers/tickets.py`, `tests/test_dispute.py` | TKT-101 returns ₹100 from ₹640 settled, ₹500 justified and ₹40 corrected. Missing evidence yields review. Deny home address requests. | [Done locally](evidence/tasks/RHC-005/README.md) |
 | RHC-006 | A | 0.5 | 001 | EV-01 EV-03 SEC-08 | Start CI smoke checks, identify the build version and create a sanitised evidence index. Add each later suite as it lands. `../.github/workflows/capstone-smoke.yml`, `ci/smoke.py`, `ci/verify_smoke.py`, `docs/evidence/index.md` | Show an intentional smoke failure stops the job and preserve a corrected run. Record local-only limitations. | [Done locally](evidence/tasks/RHC-006/README.md) |
 
 ### Open findings from the 12 December 2026 review
@@ -31,33 +33,33 @@ RHC-010 closed the deterministic and import portions of A, C and G locally. See 
 
 #### A. Missed and overstated safety signals
 
-**RHC-010 completed locally** · The deterministic routing regressions now pass. Both missed cases were readable by Support (HTTP 200). Keep advisory detection in **RHC-018**. The [intake rules](../backend/app/services/triage.py) routed two synthetic fare complaints to Support and treated a resolved incident as current danger. Add deterministic regression cases with both models and MCP offline.
+**RHC-010 completed locally** · The deterministic routing regressions now pass. Both missed tickets were readable by Support (HTTP 200). Keep advisory detection in **RHC-018**. The [intake rules](../backend/app/services/triage.py) routed two synthetic fare complaints to Support and treated a resolved incident as current danger. Add deterministic regression tickets with both models and MCP offline.
 
 - “The driver is refusing to let me out right now.” Route as S1 once within 60 seconds of validation, even with a conflicting category or checkbox.
 - “The driver keeps driving even though I have repeatedly asked him to stop.” Restrict for prompt safety review even if severity is uncertain. Keep the narrative out of Support. Use a different, genuinely missed cue to exercise advisory detection after routing.
-- “I was trapped earlier but I am safe now.” Consider the time context and current safety status. Keep the case restricted and preserve S1 if another credible immediate danger signal exists.
+- “I was trapped earlier but I am safe now.” Consider the time context and current safety status. Keep the ticket restricted and preserve S1 if another credible immediate danger signal exists.
 
 **RHC-029** · Track missed S1s, false positives and routing time separately. Keep these known regression examples outside the frozen holdout. A later model suggestion cannot repair a missed S1 score.
 
 #### B. Missing access denial audits
 
-**RHC-007** · [Defined a denial event](../backend/app/contracts.py) that works without a case ID. The [current event](../backend/app/models.py) requires one. Capture UTC time, opaque actor ID when known, action, resource type, permitted reference and reason code. Exclude credentials, session tokens, raw questions and locations.
+**RHC-007** · [Defined a denial event](../backend/app/contracts.py) that works without a ticket ID. The [current event](../backend/app/models.py) requires one. Capture UTC time, opaque actor ID when known, action, resource type, permitted reference and reason code. Exclude credentials, session tokens, raw questions and locations.
 
 **RHC-026** · Use one audit service for permission, assignment and revoked-session denials. The review observed HTTP 403 with no new audit event for Support reading the safety queue. Code inspection also found no denial recording in [session and assignment checks](../backend/app/security/access.py). Preserve the existing home-address refusal and avoid duplicate events.
 
-**RHC-028** · Test denied queue access, another operator’s case, revoked sessions and home-address requests. Verify one sanitised event per attempt in the protected audit view and no resource existence disclosure to the caller.
+**RHC-028** · Test denied queue access, another operator’s ticket, revoked sessions and home-address requests. Verify one sanitised event per attempt in the protected audit view and no resource existence disclosure to the caller.
 
 #### C. S1 delivery depends on one reviewer
 
-**RHC-007** · [The case contract](../backend/app/contracts.py) allows restricted cases to await assignment without granting general access. [Current intake](../backend/app/services/intake.py) requires ADM-01 to hold the safety grant before a report can be saved.
+**RHC-007** · [The ticket contract](../backend/app/contracts.py) allows restricted tickets to await assignment without granting general access. [Current intake](../backend/app/services/intake.py) requires ADM-01 to hold the safety grant before a report can be saved.
 
-**RHC-010 completed locally** · An inactive ADM-01 previously caused HTTP 503 and no durable queue item. Intake now commits the restricted case, deadline, receipt and audit together with assignment pending and a local alert. [Failure checks](../tests/test_intake.py) distinguish reviewer absence from storage failure. Failed writes roll back without a receipt.
+**RHC-010 completed locally** · An inactive ADM-01 previously caused HTTP 503 and no durable queue item. Intake now commits the restricted ticket, deadline, receipt and audit together with assignment pending and a local alert. [Failure checks](../tests/test_intake.py) distinguish reviewer absence from storage failure. Failed writes roll back without a receipt.
 
 **RHC-024 and RHC-032** · Allow an eligible Safety Admin to claim the pending item through an authorised workflow. Test absent, inactive and revoked reviewers, then restore coverage and replay. Verify one durable receipt within 60 seconds, unchanged deadline, no Support access and no human acknowledgement until a person records it.
 
 #### D. Dispute answers and missing evidence
 
-**RHC-008C** · In v1–v3 the four development disputes lack matching payments. The 50 test disputes lack traces and include settlement and precomputed justified fare on the case. The separate v4 now links evidence and isolates all answers. **RHC-014** now reconstructs the standalone C-101/T-101 fare from synthetic observations and a tariff. Keep that INR regression separate from NYC. **RHC-029** scores only unseen cases after predictions are locked.
+**RHC-008C** · In v1–v3 the four development disputes lack matching payments. The 50 test disputes lack traces and include settlement and precomputed justified fare on the ticket. The separate v4 now links evidence and isolates all answers. **RHC-014** now reconstructs the standalone TKT-101/T-101 fare from synthetic observations and a tariff. Keep that INR regression separate from NYC. **RHC-029** scores only unseen tickets after predictions are locked.
 
 #### E. Limited route variation
 
@@ -75,7 +77,7 @@ RHC-010 closed the deterministic and import portions of A, C and G locally. See 
 
 | Ticket | Block | Hours | After | PRD references | Objective and likely files | Acceptance test and evidence | Status |
 | --- | --- | ---: | --- | --- | --- | --- | --- |
-| RHC-007 | B | 1 | 002 | FR-18 BR-10 SEC-04 | Define trip, case and action contracts and four agent tool allowlists. `models.py`, `security/scopes.py`, `tests/test_contracts.py` | Validate §8.1 types, UTC, money and labels. Reject cross-case reads and keep evaluation labels inaccessible. Define [denial events](#b-missing-access-denial-audits) and [pending safety assignment](#c-s1-delivery-depends-on-one-reviewer). | [Done locally](evidence/tasks/RHC-007/README.md) |
+| RHC-007 | B | 1 | 002 | FR-18 BR-10 SEC-04 | Define trip, ticket and action contracts and four agent tool allowlists. `models.py`, `security/scopes.py`, `tests/test_contracts.py` | Validate §8.1 types, UTC, money and labels. Reject cross-ticket reads and keep evaluation labels inaccessible. Define [denial events](#b-missing-access-denial-audits) and [pending safety assignment](#c-s1-delivery-depends-on-one-reviewer). | [Done locally](evidence/tasks/RHC-007/README.md) |
 | RHC-008 | B | 1.5 | 007 | FR-11 FR-18 SEC-03 | Build seeded public-data sampler and synthetic generator. Freeze holdouts before tuning. `scripts/generate_data.py`, `tests/test_data.py` | Same seed reproduces counts, provenance and labels. Check §8 targets, five incidents and trace intervals. Flag unavailable sources. | [Done locally](evidence/tasks/RHC-008/README.md) |
 | RHC-008A | On receipt | 0.05 | 008 | FR-11 FR-18 SEC-03 | Apply [A-24](CLIENTS.md) in a separate v2 dataset. Use 10,000 trips each from Oct 2025, Jan, Apr and Jul 2026 for development and 10,000 Oct 2026 trips for testing. | Verify source months, separate IDs by month, freeze before temporal testing, prevent holdout leakage and preserve frozen v1. Preserve the existing v1 ingestion baseline. | [Done locally](evidence/tasks/RHC-008A/README.md) |
 | RHC-008B | B | 0.05 | 008A | FR-11 FR-18 SEC-03 | Implement the A-25 stratified monthly sample in v3. | Verify proportional coverage, 40,000 development and 10,000 test trips, isolated links and unchanged v1/v2 hashes. | [Done locally](evidence/tasks/RHC-008B/README.md) |
@@ -88,7 +90,7 @@ RHC-010 closed the deterministic and import portions of A, C and G locally. See 
 | --- | --- | ---: | --- | --- | --- | --- | --- |
 | RHC-010 | B | 1.5 | 008C, 009 | FR-01 FR-05 FR-18 BR-08 NFR-02 NFR-03 SEC-09 | Address findings A, C and G. Import v4 development only, including sampled trips, streamed GPS, tickets and PDF policies plus alerts, payment and safety events. `services/ingest.py`, `tests/test_ingest.py` | Reconcile accepted, rejected and duplicate counts by source. Replay late and duplicate events without loss. Safety bypasses batches. Test [S1 delivery without a reviewer](#c-s1-delivery-depends-on-one-reviewer). | [Done locally](evidence/tasks/RHC-010/README.md) |
 | RHC-011 | B | 1 | 010 | FR-02 BR-05 | Rank causes by city, zone, service and event time. Roll up only shared failures. `services/incidents.py`, `tests/test_incidents.py` | Correct top cause for outage, map and fare-rule fixtures. Test window boundaries, isolated zones and Bengaluru totals of 120 alerts and 2,400 tickets. | [Done locally](evidence/tasks/RHC-011/README.md) |
-| RHC-011A | B | 0.05 | 011 | FR-01 FR-02 FR-05 FR-13 EV-03 | Consolidate intake and pipeline checks, share login and smoke setup, move case summary and stream v4 JSONL directly. | Preserve access rules, intake, replay and incident results. Check CSV separately. | [Done locally](evidence/tasks/RHC-011A/README.md) |
+| RHC-011A | B | 0.05 | 011 | FR-01 FR-02 FR-05 FR-13 EV-03 | Consolidate intake and pipeline checks, share login and smoke setup, move ticket summary and stream v4 JSONL directly. | Preserve access rules, intake, replay and incident results. Check CSV separately. | [Done locally](evidence/tasks/RHC-011A/README.md) |
 | RHC-012 | B | 0.5 | 011 | FR-02 BR-03 SEC-01 | Match distinct settlements for each obligation and expose pseudonymous affected parties. `services/payments.py`, `tests/test_payments.py` | Only R-301 in the three-group example qualifies. Exclude pending, replayed and corrected charges. Reconcile the full labelled ledger separately. | [Done locally](evidence/tasks/RHC-012/README.md) |
 
 ## M3 · Dispute evidence, GPS handoff and Support workbench
@@ -99,7 +101,7 @@ RHC-010 closed the deterministic and import portions of A, C and G locally. See 
 | RHC-014 | C | 1.5 | 010, 013 | FR-03 FR-04 BR-02 BR-03 BR-06 BR-07 | Use v4 evidence for findings D and E. Reconstruct ordered routes and fare components. Replace the fixture calculation with verified evidence. `services/routes.py`, `services/fares.py` | Test PRD distance and duration boundaries, 80% coverage, gaps over 60s, prior corrections, refund cap and no overlapping compensation. | [Done locally](evidence/tasks/RHC-014/README.md) |
 | RHC-015 | C | 1.5 | 010, 013 | FR-07 BR-04 SEC-09 | Index permitted documents in ChromaDB and BM25. Fuse by RRF and verify citations. `services/search.py`, `tests/test_search.py` | Check city, date, category, access and policy ties. Deny safety reports even to Admins in similar cases. Abstain on unresolved policy. | [Done locally](evidence/tasks/RHC-015/README.md) |
 | RHC-016 | C | 1 | 014, 015 | FR-16 FR-20 SEC-04 | Send Support’s typed GPS request to Fraud and return reliability to the same dispute. `agents/support.py`, `agents/fraud.py` | Trace a clean control with no handoff and an unexplained jump yielding needs_review. Reject stale or mismatched results. | [Done locally](evidence/tasks/RHC-016/README.md) |
-| RHC-016A | C | 0.15 actual | 016 | FR-03 FR-04 FR-07 SEC-04 EV-01 | Load bundled JSON samples into SQLite and remove case-specific processing. | Verify fresh and legacy setup, alternate IDs, missing records, ₹100 demo and v4 replay. | [Done locally](evidence/tasks/RHC-016A/README.md) |
+| RHC-016A | C | 0.15 actual | 016 | FR-03 FR-04 FR-07 SEC-04 EV-01 | Load bundled JSON samples into SQLite and remove ticket-specific processing. | Verify fresh and legacy setup, alternate IDs, missing records, ₹100 demo and v4 replay. | [Done locally](evidence/tasks/RHC-016A/README.md) |
 | RHC-016B | C | Unmeasured | 016A | FR-03 FR-04 FR-07 FR-16 FR-20 SEC-04 SEC-09 | Simplify policy and related search, reuse GPS measurements and share batch ingestion. | Check fare outcomes, one reconstruction, stale reads, concurrent access changes and seed rollback. | [Done locally](evidence/tasks/RHC-016B/README.md) |
 | RHC-017 | C | 1.5 | 009, 013 | FR-04 NFR-04 SEC-03 SEC-06 | Connect protected generation through OpenAI, local SLM and rules-only fallback with explicit limits. `services/generation.py`, `tests/test_generation.py` | Offline adapters exercise timeout, invalid output, unsafe text and budget exhaustion. Record configured live checks separately under Q-06. | [Done locally](evidence/tasks/RHC-017/README.md). Live providers pending Q-06. |
 | RHC-023 | C | 1 | 012, 016, 017, 022 | FR-09 FR-10 BR-10 NEG-01 NFR-04 | Show model status and wire incident board, coarse trip map and scoped chat into the workbench. `frontend/src/Workbench.tsx`, `frontend/src/Incidents.tsx` | Verify OpenAI, local SLM and rules-only display. Verify local time, masked affected set, GPS escalation and denied home address query. No precise points in browser results. | [Done locally](evidence/tasks/RHC-023/README.md). |
@@ -108,9 +110,9 @@ RHC-010 closed the deterministic and import portions of A, C and G locally. See 
 
 ### RHC-018 detection checks
 
-- Run RHC-004 first on every report. Block both models, MCP and retrieval together. C-202 must still reach the restricted queue once within 60 seconds of validation.
+- Run RHC-004 first on every report. Block both models, MCP and retrieval together. TKT-202 must still reach the restricted queue once within 60 seconds of validation.
 - Use the [implicit danger example](USER_JOURNEYS_AND_DATA.md#implicit-danger-after-routing) as a deterministic regression. Use a separate synthetic paraphrase that the rules miss to test advisory screening of an ordinary complaint. A protected model suggestion should reach only the assigned Safety Admin for prompt review. Test an ordinary fare complaint as a negative control.
-- Reject stale, malformed or duplicate flags. Verify a conflicting or late response cannot change severity, duplicate the queue entry, reset its receipt or deadline, or acknowledge the case. Check that no raw text reaches either provider or logs.
+- Reject stale, malformed or duplicate flags. Verify a conflicting or late response cannot change severity, duplicate the queue entry, reset its receipt or deadline, or acknowledge the ticket. Check that no raw text reaches either provider or logs.
 - Record advisory detections, false positives, misses and unavailable checks separately from deterministic recognition and routing. Separate scripted, OpenAI, local SLM and rules-only results. Reassess the one-hour estimate after RHC-017.
 
 ### M4 tasks
@@ -126,11 +128,11 @@ RHC-010 closed the deterministic and import portions of A, C and G locally. See 
 
 | Ticket | Block | Hours | After | PRD references | Objective and likely files | Acceptance test and evidence | Status |
 | --- | --- | ---: | --- | --- | --- | --- | --- |
-| RHC-022 | A | 1 | 005 | FR-09 FR-12 FR-13 SEC-04 | Start React shell with demo report, login, role navigation and one protected workbench result. `frontend/src/App.tsx`, `frontend/src/Report.tsx` | Submit C-101 and view cited result as Support. Confirm Rider sees only a receipt and no restricted menu. | [Done locally](evidence/tasks/RHC-022/README.md) |
-| RHC-024 | D | 1 | 018, 019, 021, 022 | FR-09 FR-10 SEC-05 SEC-09 | Add restricted safety, licence and approval views using shared case components. `frontend/src/Review.tsx`, `routers/unmask.py` | Switch reviewer accounts and complete both decisions. Check entitled UI-only unmask with reason and audit, and denied attempts. Verify [restricted assignment](#c-s1-delivery-depends-on-one-reviewer). | [Read-only safety view verified](evidence/tasks/RHC-023/README.md#desktop-design-alignment). Licence, acknowledgement, unmask and approval controls pending. |
+| RHC-022 | A | 1 | 005 | FR-09 FR-12 FR-13 SEC-04 | Start React shell with demo report, login, role navigation and one protected workbench result. `frontend/src/App.tsx`, `frontend/src/Report.tsx` | Submit TKT-101 and view cited result as Support. Confirm Rider sees only a receipt and no restricted menu. | [Done locally](evidence/tasks/RHC-022/README.md) |
+| RHC-024 | D | 1 | 018, 019, 021, 022 | FR-09 FR-10 SEC-05 SEC-09 | Add restricted safety, licence and approval views using shared ticket components. `frontend/src/Review.tsx`, `routers/unmask.py` | Switch reviewer accounts and complete both decisions. Check entitled UI-only unmask with reason and audit, and denied attempts. Verify [restricted assignment](#c-s1-delivery-depends-on-one-reviewer). | [Read-only safety view verified](evidence/tasks/RHC-023/README.md#desktop-design-alignment). Licence, acknowledgement, unmask and approval controls pending. |
 | RHC-025 | D | 0.5 | 002, 022 | FR-14 NEG-02 SEC-04 | Expose driver-owned trip and earnings view. `routers/drivers.py`, `frontend/src/Driver.tsx` | Owner sees T-401. Changed trip or earnings reference reveals nothing and logs a denial. | Todo |
-| RHC-026 | E | 1 | 021, 023, 024 | NFR-09 EV-01 SEC-08 | Connect trace IDs across ingestion, analysis, models and actions. Add a protected audit view. `services/audit.py`, `frontend/src/Audit.tsx` | Trace a case end to end. Reconcile denials, unmask and approval events, city rates, latency, lag, errors, tokens and cost. Deny unauthorised audit reads. Close [denial recording gaps](#b-missing-access-denial-audits). | Todo |
-| RHC-027 | E | 0.5 | 023, 024, 025, 026 | FR-10 FR-20 FR-15 SEC-04 | Replay the six PDF questions and all four specialist workflows. `tests/test_journeys.py` | Capture tool traces, human decisions and fallback. Prove isolation across cases, agents and grants. | Todo |
+| RHC-026 | E | 1 | 021, 023, 024 | NFR-09 EV-01 SEC-08 | Connect trace IDs across ingestion, analysis, models and actions. Add a protected audit view. `services/audit.py`, `frontend/src/Audit.tsx` | Trace a ticket end to end. Reconcile denials, unmask and approval events, city rates, latency, lag, errors, tokens and cost. Deny unauthorised audit reads. Close [denial recording gaps](#b-missing-access-denial-audits). | Todo |
+| RHC-027 | E | 0.5 | 023, 024, 025, 026 | FR-10 FR-20 FR-15 SEC-04 | Replay the six PDF questions and all four specialist workflows. `tests/test_journeys.py` | Capture tool traces, human decisions and fallback. Prove isolation across tickets, agents and grants. | Todo |
 
 ## M6 · Evaluation and release gates
 
@@ -205,7 +207,7 @@ Outside the baseline. References show the related core requirement. These rows e
 | RHC-044 | Optional | 1.5 | 029 | NFR-01 | Compare evaluation scores across versioned prompts and policies. `tests/evaluation.py` | Reproduce a known score regression on an unchanged holdout. | Todo |
 | RHC-045 | Optional | 2 | 029 | NFR-01 | Add tone and clarity judging on screened responses. `tests/tone.py` | Compare with human labels and publish disagreement counts. | Todo |
 | RHC-046 | Optional | 1.5 | 014, 017 | FR-03 SEC-01 | Summarise GPS into protected segments. `services/routes.py` | Compare token counts and decisions with zero raw coordinates. | Todo |
-| RHC-047 | Optional | 2 | 021, 029 | FR-04 | Capture refund overrides for offline review. `services/feedback.py` | Compare a proposed correction on held-out cases without changing live policy. | Todo |
+| RHC-047 | Optional | 2 | 021, 029 | FR-04 | Capture refund overrides for offline review. `services/feedback.py` | Compare a proposed correction on held-out tickets without changing live policy. | Todo |
 | RHC-048 | Optional | 3 | 016, 027 | FR-17 FR-20 | Prototype asynchronous A2A updates to related disputes. `agents/handoff.py` | Accept a valid update once and reject stale, unrelated or revoked messages. | Todo |
 | RHC-049 | Optional | 3 | 034, 035 | NFR-07 NFR-03 | Benchmark a partitioned GPS replay and PostgreSQL alternative. `tests/drills/scale.py` | Measure lag, throughput and record counts against the SQLite baseline. | Todo |
 | RHC-050 | Optional | 2 | 032, 035 | NFR-08 NFR-04 | Exercise independent safety failover in an isolated environment. `tests/drills/failover.py` | Record recovery time and unique receipts without claiming annual availability. | Todo |

@@ -6,7 +6,7 @@ import pytest
 from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
-from app.models import Account, Case, SourceEvent
+from app.models import Account, Ticket, SourceEvent
 from app.security.access import COOKIE
 from app.security.privacy import FARE_SUMMARY
 from app.services import search
@@ -115,12 +115,12 @@ async def test_revocation_during_ranking_blocks_citations(access, sign_in, monke
 
     def revoke(*args):
         with Session(engine) as db, db.begin():
-            db.get(Case, "C-101").access_label = "safety"
+            db.get(Ticket, "TKT-101").access_label = "safety"
         return original(*args)
 
     monkeypatch.setattr(search, "rank", revoke)
     async with connect(engine, client.cookies[COOKIE], agent="support", task="fare_dispute",
-                       case_id="C-101") as (mcp, args):
+                       ticket_id="TKT-101") as (mcp, args):
         args.pop("trip_id")
         result = await mcp.call_tool("policy_search", args)
         assert result.isError and not result.structuredContent
@@ -135,8 +135,8 @@ async def test_safety_admin_cannot_retrieve_restricted_similar_cases(access, mon
         # Exercise both a restricted source and a later restriction on the live case.
         for n, (label, original) in enumerate([("support", "support"), ("safety", "support"),
                                                ("support", "safety")]):
-            ref = f"C-{n}"
-            db.add(Case(id=ref, assigned_to=admin.id, access_label=label, category="fare_dispute"))
+            ref = f"TKT-{n}"
+            db.add(Ticket(id=ref, assigned_to=admin.id, access_label=label, category="fare_dispute"))
             for source, key in (("disputes", ref), ("fares", f"T-{n}")):
                 db.add(SourceEvent(source=source, reference=key, trip_id=f"T-{n}",
                                    event_time=START.isoformat(), received_at=START.isoformat(),
@@ -148,12 +148,12 @@ async def test_safety_admin_cannot_retrieve_restricted_similar_cases(access, mon
         return {"ids": list(chunks)}
 
     monkeypatch.setattr(search, "rank", check_inputs)
-    assert search.similar(engine, "ADM-01", "NYC", "fare", START, END) == ["C-0"]
+    assert search.similar(engine, "ADM-01", "NYC", "fare", START, END) == ["TKT-0"]
     assert search.similar(engine, "ADM-01", "NYC", "safety", START, END) == []
 
     def restrict_during_search(*args):
         with Session(engine) as db, db.begin():
-            db.get(Case, "C-0").access_label = "safety"
+            db.get(Ticket, "TKT-0").access_label = "safety"
         return check_inputs(*args)
 
     monkeypatch.setattr(search, "rank", restrict_during_search)
@@ -165,7 +165,7 @@ async def test_missing_model_still_returns_verified_citation(access, sign_in, tm
     client, _, _ = access
     monkeypatch.setattr(search, "MODEL", tmp_path / "offline")
     await sign_in()
-    result = (await client.post("/cases/C-101/analysis", headers=request_headers)).json()
+    result = (await client.post("/tickets/TKT-101/analysis", headers=request_headers)).json()
     assert result["retrieval_mode"] == "bm25_only"
     assert result["policy_clauses"] == [FARE_SUMMARY]
     assert result["amount"] == "100.00"

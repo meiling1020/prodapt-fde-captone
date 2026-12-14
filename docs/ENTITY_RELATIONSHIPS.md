@@ -1,79 +1,130 @@
-# RideDesk · Target entity relationships
+# RideDesk · Entity relationships
 
-- Each box shows a logical record. The implementation can store related details together.
-- Requirements and design sources. [Assignment, pp. 1–5](../AI-Powered_Ride-Hailing_Trust_Safety_and_Support_Copilot.pdf) · [PRD](PRD.md) · [Architecture](ARCHITECTURES.md) · [ADRs](ADR.md) · [Client decisions](CLIENTS.md)
-- For implementation progress, see [Tasks](TASKS.md).
+**Approved logical data model.** Each box shows the information the workflow needs. The implementation may store those fields across related tables.
 
-## 1. Cases, trips and incidents
+[Assignment](../AI-Powered_Ride-Hailing_Trust_Safety_and_Support_Copilot.pdf) · [PRD](PRD.md) · [Architecture](ARCHITECTURES.md) · [Implementation progress](TASKS.md)
+
+## Data model sketch
 
 ```mermaid
 erDiagram
-    RIDER ||--o{ TRIP : takes
-    DRIVER ||--o{ TRIP : completes
-    RIDER |o--o{ CASE_RECORD : reports
-    ACCOUNT |o--o{ CASE_RECORD : "is assigned"
-    TRIP |o--o{ CASE_RECORD : concerns
-    CASE_RECORD |o--o{ CASE_RECORD : "has follow-up reports"
-    CASE_RECORD }o--o{ INCIDENT : "provides evidence for"
-    ALERT }o--o{ INCIDENT : signals
-    CASE_RECORD {
-        string case_id PK
-        enum category "fare_dispute, route, lost_item, payment, safety"
-        enum access_label
-        list follow_up_messages
+    TRIP |o..o{ TICKET : "may explain"
+    DRIVER ||..o{ TRIP : drives
+    DRIVER ||..o{ LICENCE_SUBMISSION : submits
+    TRIP ||..o{ PAYMENT : has
+    PAYMENT ||..o{ REFUND : "is credited by"
+    TICKET ||..o| SAFETY_REVIEW : "may require"
+    TICKET ||..o{ ACTION : "may lead to"
+    ACTION ||..o| REFUND : "may produce"
+    TICKET |o..o{ AUDIT : "may be referenced by"
+    ACTION |o..o{ AUDIT : "may be referenced by"
+    TICKET {
+        string ticket_id PK
+        string title "safe display text"
+        text description "restricted"
+        enum category
+        enum priority "from Safety review when present"
+        enum status "open, in_review, resolved"
+        datetime created_at "server time in UTC"
+        string trip_id FK "optional"
+        enum access_label "support, safety, legal"
+    }
+    TRIP {
+        string trip_id PK
+        string driver_id FK
+        string rider_id "pseudonym"
+        string origin_zone
+        string destination_zone
+        string gps_trace_ref "optional restricted trace"
+        datetime requested_at
+        datetime picked_up_at
+        datetime dropped_off_at
+    }
+    DRIVER {
+        string driver_id PK
+        string driver_name "restricted"
+    }
+    LICENCE_SUBMISSION {
+        string submission_id PK
+        string driver_id FK
+        string restricted_document_ref
+        string document_hash "file integrity"
+        string licence_identifier_token "protected comparison"
+        datetime submitted_at
+        date expires_on
+        enum review_status
+        datetime reviewed_at "optional"
+    }
+    PAYMENT {
+        string payment_id PK "distinct processor transaction"
+        string trip_id FK
+        string obligation_id "groups retries for one charge"
+        decimal amount
+        string currency
+        string payment_method "protected reference"
+        enum status
+        datetime occurred_at
+    }
+    REFUND {
+        string refund_id PK
+        string payment_id FK
+        string action_id FK, UK "one effect per approved action"
+        decimal amount
+        string currency
+        datetime occurred_at
+    }
+    SAFETY_REVIEW {
+        string ticket_id PK, FK
+        enum severity "S1–S4 or pending review"
+        datetime validated_at
+        datetime queue_received_at
+        datetime deadline_at "when applicable"
+        datetime human_acknowledged_at "optional"
+        string routing_reason_code
+    }
+    ACTION {
+        string action_id PK
+        string ticket_id FK
+        enum action_type "refund or temporary suspension"
+        string target_ref "payment or driver"
+        string reason_code
+        string evidence_ref
+        string evidence_version
+        string policy_ref
+        string proposal_version
+        string expected_impact
+        string requested_by FK
+        string decided_by FK "optional"
+        datetime decided_at "optional"
+        enum status
+    }
+    AUDIT {
+        string audit_id PK
+        string ticket_id FK "optional"
+        string action_id FK "optional"
+        string actor_id FK "optional"
+        string event_type
+        enum outcome
+        string reason_code
+        datetime occurred_at
     }
 ```
 
-- A **case** represents a support ticket or a safety report. A case can open without an assignee or trip link.
-- Store category, access label, status, report time and restricted description. Map the stored `category` to `type` for API requests and imports.
-- Keep conversation follow-ups in the case's `follow_up_messages` list. Each entry has a sender, timestamp and restricted message text.
-- A separately submitted Safety report opens its own case and can link to the prior report. Replaying a source submission reuses its case ID.
-- An incident groups related cases and alerts by city, zone, service and time window. Keep the member references and ranked causes with each published revision.
-- For outages, count alerts, cases and affected riders separately. Confirm duplicate charges and count each affected rider once.
-- Drivers, Support Agents and Admins sign in. Drivers can read their own trips. Simulated Rider intake uses an alias and needs no login.
+## Ticket and Safety rules
 
-### Expected `CASE_RECORD` categories
+- A ticket can link to one trip. A trip can have several tickets. An urgent Safety report can enter the queue without a trip.
+- Categories are `fare_dispute`, `route`, `lost_item`, `payment` and `safety`. The API field `type` represents the effective category. Keep the original submitted type and description in the restricted report.
+- Keep conversation follow-ups with the ticket. A separately submitted Safety report can link back to the prior ticket. A replay reuses its existing ID.
+- Show S1–S4 from the restricted Safety review. Route S1 within 60 seconds of validated intake, independently of models, MCP and search. Record human acknowledgement separately. Only authorised Safety Admins can open reports. Exclude Safety reports from general Support and all similar-ticket lists.
 
-- `fare_dispute` covers a disputed fare.
-- `route` covers a route complaint.
-- `lost_item` covers belongings left behind.
-- `payment` covers payment failures and duplicate charges.
-- `safety` covers reported safety concerns.
-- Category describes the complaint. Access label determines who can open it. A `route` complaint indicating immediate danger enters the restricted queue as S1. Intake retains the submitted `route` type on the restricted report and stores `safety` as the effective case category.
+## Evidence and approvals
 
-## 2. Evidence and reviews
+- **Trips and licences.** Show coarse zones where sufficient. Keep exact GPS and original documents restricted. Use the licence file hash for integrity and a protected token for identifier comparison.
+- **Incidents and assessments.** Group alerts and tickets by city, zone, service and time window. Keep member references and ranked causes. Count affected riders separately from contacts. Keep assessment findings, cited policy and evidence version together. Bind a Fraud finding to the same ticket, trip and evidence version.
+- **Payments and refunds.** Match distinct settlements against the same obligation. Link each refund to its settled payment and independently approved action. The payment supplies the trip reference. Account for earlier corrections and cap partial refunds at the remaining refundable balance.
+- **Approval and audit.** Account records identify requesters, reviewers and actors. Refund approval needs the refund grant. Temporary suspension needs the Trust and Safety Lead grant. Recheck authority and proposal version before simulated execution. Verify the outcome, simulate notification and audit each transition, reversal and denied attempt.
 
-```mermaid
-erDiagram
-    TRIP ||--o{ GPS_POINT : records
-    TRIP ||--o{ PAYMENT_EVENT : incurs
-    CASE_RECORD ||--o{ ASSESSMENT : receives
-    CASE_RECORD ||--o| SAFETY_REVIEW : "may require"
-    POLICY_VERSION }o--o{ ASSESSMENT : "is cited in"
-    DRIVER ||--o{ LICENCE_SUBMISSION : submits
-```
+## Implementation notes
 
-- **Trip.** Keep rider and driver aliases, trip times, zones, distance, fare components, currency and source details. Attach timed GPS points with their sampling interval. Put the expected versus actual route comparison in the assessment.
-- **Payments.** Keep the obligation ID and processor transaction ID on payment events. Confirm duplicates using distinct settled transactions for the same obligation. Account for earlier corrections and remaining refundable funds before recommending or approving a refund.
-- **Assessment.** Keep the evidence version, findings, recommendation and source citations together. Store references to the supporting trip evidence and policy clauses. Select the fare policy in effect at pickup time.
-- **Safety review.** Keep severity, routing reason, deadline, queue receipt time and human acknowledgement on the review. S1 reaches the restricted queue within 60 seconds, including without a trip link. Automatic escalation runs independently of the model, MCP and search.
-- **Safety access.** Only safety-authorised Admins can open Safety reports. Exclude those reports from general support and all similar-case lists.
-- **Licence submission.** Keep the restricted document reference, protected OCR fields, expiry and review outcome with the submission. Compare it with an earlier submission for the same driver. Send unclear results for human review.
-- **Agents.** Support writes the case assessment. Safety adds guidance after routing. Driver Compliance reviews licence submissions. Fraud returns a GPS finding bound to the same case, trip and evidence version. The backend builds scoped context when it calls an agent.
-- **Privacy and search.** Keep raw evidence restricted. Use permitted summaries and citations for hybrid search. Send only authorised, masked data and coarse locations to models. Keep evaluation labels outside runtime.
-
-## 3. Approvals and audit
-
-```mermaid
-erDiagram
-    CASE_RECORD ||--o{ ACTION : "may lead to"
-    ACCOUNT ||--o{ ACTION : requests
-    ACCOUNT |o--o{ ACTION : "approves or rejects"
-    ACTION |o--o{ AUDIT_EVENT : "is recorded in"
-```
-
-- **Action.** Keep the target, reason, impact, evidence version, policy reference, requester, decision and status on the proposal. Freeze the evidence references when submitting for approval.
-- **Decision.** Every prototype refund requires a separate Admin with refund approval. Temporary driver suspension requires a separate Admin with a Trust and Safety Lead grant. Recheck authority and proposal version before execution.
-- **Execution.** Apply the approved action once, verify the simulated outcome and simulate notification. Record reversals separately in the audit trail.
-- **Audit.** Record requests, approvals, rejections, execution, verification, notification, reversals, denied access and UI unmasking. Use opaque references and sanitised details.
-- **Production extensions.** See regional storage, advanced fraud, asynchronous handoffs and legal disclosure in the [production design](ARCHITECTURES.md#production-target).
+- The ticket row currently holds ID, category, access label and assignee. The restricted report holds the description and reported time. The intake audit records receipt, and the Safety review holds severity.
+- Ticket title, workflow status and refund execution are target capabilities. See the [task list](TASKS.md) for delivery status and the [architecture](ARCHITECTURES.md) for search, production extensions and trust boundaries.

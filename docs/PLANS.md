@@ -6,7 +6,7 @@
 
 ## Approved approach
 
-- **Smoke demo.** Submit C-101, reproduce the cited ₹100 recommendation and deny the home-address request. Verify that miscategorised C-202 reaches the restricted S1 queue without models or MCP.
+- **Smoke demo.** Submit TKT-101, reproduce the cited ₹100 recommendation and deny the home-address request. Verify that miscategorised TKT-202 reaches the restricted S1 queue without models or MCP.
 - **Schedule.** Start with four days and reassess after each working increment. Use up to seven confirmed days. Q-11 tracks the deadline and working hours.
 - **Estimate.** Allow 43 focused hours plus two provisional hours if the panel pack arrives. The baseline includes added evidence time for RHC-028, RHC-030 and RHC-036. Setup delays, rework and optional extensions are outside the estimate.
 
@@ -16,7 +16,7 @@ Follow the ticket order within each block. Verify a runnable result before start
 
 | Block | RHC tickets in working order | Hours | What to demonstrate |
 | --- | --- | ---: | --- |
-| A · First case | 001 → 006 → 002–005 → 022 | 7 | CI smoke check, sign-in, simulated receipt, cited refund and denied home address. Route C-202 once without models or MCP. |
+| A · First ticket | 001 → 006 → 002–005 → 022 | 7 | CI smoke check, sign-in, simulated receipt, cited refund and denied home address. Route TKT-202 once without models or MCP. |
 | B · Protected data and incidents | 007–012 | 6.5 | Reproducible fixtures, image masking, four input sources, replay, three ranked incidents and reconciled duplicate charges. |
 | C · Dispute evidence and Support workbench | 013–017 → 023 | 7.5 | Shared tools, protected route, hybrid citations, Fraud handoff and model fallback. Immediately after 017, demonstrate the incident board, coarse map and scoped chat in React. |
 | D · Specialist and approval flows | 018–021 → 024–025 | 6.5 | LLM-assisted detection of implicit danger after routing, Safety Agent guidance, licence review, two independently approved actions and separate Driver access. |
@@ -39,7 +39,7 @@ At eight hours a day, four days provide 32 hours, leaving an 11-hour gap before 
 
 ### Reassess after each working increment
 
-1. Test the changed path, its denial or failure case and affected workflows. Record actual effort, evidence, outstanding failures and blockers.
+1. Test the changed path, its denial or failure ticket and affected workflows. Record actual effort, evidence, outstanding failures and blockers.
 2. Compare unfinished Must work, fixes, retests, panel work and remaining release tasks with confirmed hours.
 3. Take the next dependency-ready ticket if it fits. Otherwise move work into confirmed Days 5–7 or bring a specific scope reduction to review.
 4. Record the next ticket and revised forecast. Protect the last confirmed day for fixes, verification and rehearsal.
@@ -56,7 +56,7 @@ At eight hours a day, four days provide 32 hours, leaving an 11-hour gap before 
 ## Architecture and data constraints
 
 - One FastAPI backend, React, SQLAlchemy and one SQLite database. Use short commits and durable batches. S1 bypasses batch work. Make an unavailable queue visible and never acknowledge an uncommitted report.
-- Give Support, Fraud, Safety and Driver Compliance distinct scopes on the same read-only MCP server. Support delegates one GPS investigation internally. Keep automatic escalation independent of MCP, retrieval, OpenAI and the local SLM. RHC-018 reuses RHC-017 for advisory screening after commit. Demonstrate a missed cue reaching restricted human review and replay C-202 with all assistance offline.
+- Give Support, Fraud, Safety and Driver Compliance distinct scopes on the same read-only MCP server. Support delegates one GPS investigation internally. Keep automatic escalation independent of MCP, retrieval, OpenAI and the local SLM. RHC-018 reuses RHC-017 for advisory screening after commit. Demonstrate a missed cue reaching restricted human review and replay TKT-202 with all assistance offline.
 - Combine ChromaDB and BM25 with RRF. Use the same privacy and citation checks for both models. Keep protected search available via BM25 during vector outages. No safety reports in general support or similar-case lists.
 - Target PRD §8 volumes and reconcile counts against the approximately 100,000-record budget. Keep NYC and synthetic Bengaluru provenance distinct. Downsample routine GPS, preserve endpoints and declared intervals, retain four-second investigation traces and measure high-frequency replay separately.
 - Human requesters and approvers must be distinct. Simulator effects, corrective refunds, verification, notices, reversals and denied attempts must be auditable. No external payments or deployments.
@@ -69,7 +69,7 @@ Collect protected evidence from Day 1. For each run record ticket, PRD ID, comma
 | --- | --- | --- |
 | Functional | Four core sources, three ranked incidents, six PDF examples, four scoped agents and both independently approved simulated actions. | 005, 010–027 |
 | Security | Require six separately traceable [security checks](TASKS.md#security-evidence-for-rhc-028), including nine audited denials and zero seeded leaks across all three destinations. Include panel evidence or explicit dependency status. | 009, 028, 031 |
-| AI quality | Freeze PRD §10 labels. At least 40/50 correct disputes within ₹0.01 where applicable, 90/100 exact severities, 25/25 S1 recognised and routed on time, ≥95% supported policy claims, ≥45/50 substantive answers, 20/20 unsupported cases handled safely and ≥90% issue precision on 50 documents. Report recall, abstentions and undefined scores. | 008, 029 |
+| AI quality | Freeze PRD §10 labels. At least 40/50 correct disputes within ₹0.01 where applicable, 90/100 exact severities, 25/25 S1 recognised and routed on time, ≥95% supported policy claims, ≥45/50 substantive answers, 20/20 unsupported tickets handled safely and ≥90% issue precision on 50 documents. Report recall, abstentions and undefined scores. | 008, 029 |
 | Promotion | Build once per run. Promote that exact versioned artefact to simulated local staging only after all three gates pass. Prove the staged version stays unchanged on failure. Save [three blocked and corrected pairs](TASKS.md#local-staging-for-rhc-030). | 006, 030 |
 | Resilience | Recover primary and backup model paths, MCP, vector lookup and event replay. Roll back and verify within 15 minutes. Reconcile every affected trip and corrective payment. | 032–033 |
 | Load and traces | Scaled GPS, ≥1,000 tickets in ten minutes and ≥50 concurrent users. Publish throughput, P50/P95, errors, first bottleneck and trace evidence. Check S1 ≤60s from validated intake, disputes ≤30s and chat P95 ≤8s. | 026, 034 |

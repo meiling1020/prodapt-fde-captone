@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..database import get_db
-from ..models import Account, Case, LoginSession, Role
+from ..models import Account, Ticket, LoginSession, Role
 
 COOKIE = "__Host-copilot"
 SESSION_SECONDS = 3600
@@ -83,12 +83,12 @@ def session_account(db: Session, token_hash: str) -> Account:
     return account
 
 
-def assigned_case(db: Session, account: Account, case_id: str) -> Case:
+def assigned_case(db: Session, account: Account, ticket_id: str) -> Ticket:
     """Require both support access and assignment to this specific support case."""
     if "support" not in permissions(account):
         raise HTTPException(403, "Access denied")
-    case = db.scalar(select(Case).where(
-        Case.id == case_id, Case.access_label == "support", Case.assigned_to == account.id
+    case = db.scalar(select(Ticket).where(
+        Ticket.id == ticket_id, Ticket.access_label == "support", Ticket.assigned_to == account.id
     ))
     # Use the same 404 for missing and hidden cases so their existence stays private.
     if case is None:

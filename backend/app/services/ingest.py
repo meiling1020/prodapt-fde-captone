@@ -7,12 +7,13 @@ from collections import Counter
 from datetime import datetime, timezone
 from typing import Literal
 
-from pydantic import Field, StrictBool, StrictInt
+from pydantic import AliasChoices, Field, StrictBool, StrictInt
 from sqlalchemy import insert, select
 from sqlalchemy.orm import Session
 
-from ..contracts import CaseRecord, Contract, Currency, Money, Text, Timestamp, Trip
+from ..contracts import TicketRecord, Contract, Currency, Money, Text, Timestamp, Trip
 from ..models import SourceEvent
+from ..ticket_ids import canonical_ticket_id
 from .intake import RiderReport, record_report
 from .triage import assess
 
@@ -105,7 +106,7 @@ class Fare(Contract):
 
 
 class SafetyForm(Contract):
-    case_id: Text
+    ticket_id: Text = Field(validation_alias=AliasChoices("ticket_id", "case_id"))
     trip_id: Text | None = None
     description: Text = Field(max_length=2000)
     type: Literal["safety"]
@@ -124,8 +125,8 @@ SCHEMAS = {
     "policies": (Policy, "policy_id"), "traces": (Trace, "trip_id"),
     "points": (Point, "trip_id"), "payments": (Payment, "event_id"),
     "alerts": (Alert, "event_id"), "tickets": (Ticket, "ticket_id"),
-    "fares": (Fare, "trip_id"), "disputes": (CaseRecord, "case_id"),
-    "safety": (SafetyForm, "case_id"),
+    "fares": (Fare, "trip_id"), "disputes": (TicketRecord, "ticket_id"),
+    "safety": (SafetyForm, "ticket_id"),
 }
 
 
@@ -229,7 +230,7 @@ class Importer:
             if dangerous or source == "disputes":
                 report = candidate
                 trip_id = candidate.trip_id
-                payload = dict(case_id="C-"+ref if source == "tickets" else ref,
+                payload = dict(ticket_id="TKT-"+ref if source == "tickets" else canonical_ticket_id(ref),
                                evidence_version=trip.evidence_version if trip else "v4",
                                access_label="safety" if dangerous else "support")
             if not dangerous and source == "disputes" and (
@@ -265,6 +266,8 @@ class Importer:
                 raise Reject("fare_mismatch")
         # Include the original narrative in the digest, never in the queue summary.
         fingerprint = hashlib.sha256(json.dumps(original, sort_keys=True, allow_nan=False).encode()).hexdigest()
+        if source in ("disputes", "safety"):
+            ref = canonical_ticket_id(ref)
         row = dict(source=source, reference=ref, fingerprint=fingerprint, trip_id=trip_id,
                    event_time=event_time.isoformat() if event_time else None, payload=payload,
                    received_at=now().isoformat(), processed_at=None)
@@ -290,7 +293,7 @@ class Importer:
                 seen[ref] = fingerprint
                 if report:
                     # Commit the case, receipt, audit and source ID together.
-                    _, _, deadline = record_report(db, report, source_case_id=row["payload"]["case_id"],
+                    _, _, deadline = record_report(db, report, source_ticket_id=row["payload"]["ticket_id"],
                                                    validated_at=datetime.fromisoformat(row["received_at"]))
                 if report or publish:
                     row["processed_at"] = now().isoformat()

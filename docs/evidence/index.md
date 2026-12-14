@@ -6,6 +6,8 @@ See the [documentation review log](documentation-review.md) for editorial checks
 
 See the [assignment alignment review](assignment-alignment.md) for the requirements cross-check and open release gaps.
 
+See the [current assignment and code review](current-alignment-review.md) for the two-way alignment check and current runtime differences.
+
 | Task | Requirements | Check | Result | Record |
 | --- | --- | --- | --- | --- |
 | RHC-001 | EV-01, SEC-08 | Locked backend setup, loopback health, offline tests and exclusions | Passed locally | [Setup and prerequisites](tasks/RHC-001/README.md) |

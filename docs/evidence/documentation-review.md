@@ -28,3 +28,57 @@
 - The review log covers README, AGENTS and all 14 top-level documents under `docs/`.
 - Verified 526 local links and anchors across the 16 primary documents and three evidence documents. `git diff --check` passed.
 - Per-document checks above record the requirements, examples, diagrams, task rows and history retained during the review.
+
+## Support workbench terminology
+
+**14 December 2026 · FR-09 and FR-10**
+
+- The Support workbench shows **Support tickets** and **Ticket ID**. Refresh, empty-state and chat copy use ticket terminology. The restricted queue uses **Safety report**.
+- Updated the README, Developer Guide, UI reference and user journey guide. The client still uses the Case API and the existing `C-101`-style IDs.
+- **Passed** · `npm run build` and `npm test` from `frontend/`. Chrome verified the Support tab, Ticket ID header and Safety report header, and exercised the existing fare, privacy and restricted-queue paths.
+- **Passed** · `git diff --check` for the changed files.
+
+## Ticket terminology across the API and database
+
+**14 December 2026 · FR-09 and FR-18**
+
+- The runtime entity is Ticket. The API uses `/tickets`, `ticket_id` and `follow_up_ticket_id`. SQLite uses the `tickets` table and renamed foreign-key columns. The restricted view still labels records **Safety report**.
+- Startup migrates existing SQLite files in place. IDs, relationships, receipt timestamps and approval versions keep their original values. The importer reads the original `case_id` keys from frozen datasets. Older proposal snapshots remain readable and approve or replay under their original version.
+- Updated the API examples, entity diagrams, engineering guidance and user-facing walkthroughs. Older evidence retains the vocabulary of the original runs.
+- **Passed** · Backend regression suite, 252 passed and one skipped. Frozen dataset verification, 18 passed. Development replay, eight passed. Frontend build and Chrome workbench test passed.
+- **Passed** · Migrated a temporary copy of the existing SQLite database and reopened it. The migration retained 11 tickets, 11 restricted reports, six Safety queue rows and 22 audit events. SQLite reported no foreign-key violations. A separate approval test covered an older snapshot and its unchanged version.
+- The live database was left for the normal startup migration. Stop the old backend before starting the updated one.
+
+## Ticket ID prefix and data model sketch
+
+**14 December 2026 · FR-09 and FR-18**
+
+- Ticket IDs now use `TKT-` and keep their existing suffix. Startup migrates existing IDs, linked SQLite columns and dispute references in the event ledger in one transaction. Frozen import files and existing approval versions keep their original representations.
+- Reviewed the user's Ticket, Trip, Driver, Audit, Payment and Refund sketch. The entity guide records the optional ticket-to-trip link, charge-specific refunds, Safety severity, versioned licence evidence and restricted GPS. The sketch review did not add new operational tables.
+- **Passed** · Backend regression suite, 252 passed and one skipped. Focused approval and ingestion checks, 18 passed. Frozen data and development replay, 26 passed. Frontend build and Chrome workbench check passed.
+- **Passed** · A temporary copy of the existing demo migrated, retained fare evidence and the TKT-205 to TKT-204 Safety link, reseeded and reopened with valid foreign keys. The live API was still listening, so its database was left for startup migration after restart.
+- **Passed** · Primary document paths and anchors resolved. `git diff --check` passed.
+
+## Ticket record alignment with the sketch
+
+**14 December 2026 · Data model review**
+
+- Added the sketch’s title, description, priority, status and creation timestamp to the logical Ticket record alongside ID and category. Kept the optional trip link and documented where current storage holds protected details.
+- Specified that ticket priority displays S1–S4 from the Safety review. Dedicated ticket title and status remain target fields.
+- **Passed** · Rendered all three Mermaid diagrams and checked all seven sketch fields in the Ticket diagram. `git diff --check` passed.
+
+## Complete sketch view
+
+- Added one diagram with Ticket, Trip, Driver, Audit, Payment and Refund and all 29 original field entries. Marked the optional Ticket → Trip and charge-specific Refund → Payment links as proposals. Preserved the Driver and Audit placeholders.
+- **Passed** · Rendered all four Mermaid diagrams, checked each original field against its entity and ran `git diff --check`.
+
+## Completed data model sketch for review
+
+- Resolved the sketch's Driver and Audit placeholders. Kept the six original entities and added the Safety review, licence submission and action approval relationships needed to explain the workflows.
+- Documented optional trip linkage, charge-specific refunds, protected fields, proposed ticket statuses and independent approval. These are design choices for review.
+- **Passed** · Rendered all four Mermaid diagrams and verified all nine entities in the completed sketch. `git diff --check` passed.
+
+## Approved model consolidation
+
+- Recorded the user's approval and made the completed model the sole diagram in the entity relationship document. Consolidated unique Safety, incident, assessment, approval and storage details into short notes.
+- **Passed** · The retained Mermaid source matches the reviewed diagram exactly. The existing `#data-model-sketch` link remains valid. `git diff --check` passed.

@@ -1,6 +1,6 @@
 # RideDesk desktop UI design reference
 
-- **Live Workbench.** Support opens the assigned case table and uses Copilot chat below it. Safety-authorised Admins open the Safety queue inside Workbench.
+- **Live Workbench.** Support opens **Support tickets**, selects a **Ticket ID** and uses Copilot chat below the table. Safety-authorised Admins open **Safety queue** and select a **Safety report**.
 - **Mockups.** Earlier images show separate sidebar entries and planned screens. Restricted views require the matching grant.
 - See the [PRD](PRD.md), [implementation status](TASKS.md) and [use cases](USER_JOURNEYS_AND_DATA.md).
 
@@ -22,7 +22,7 @@ Show the signed-in Driver’s earnings, period and currency. [UC-10](USER_JOURNE
 
 ### Fare dispute and refund proposal
 
-![Support workbench for C-101 showing a ₹100 recommendation, a coarse trip map and cited evidence](images/ui-reference/desktop/03-support-fare.png)
+![Support workbench for TKT-101 showing a ₹100 recommendation, a coarse trip map and cited evidence](images/ui-reference/desktop/03-support-fare.png)
 
 The workbench places the fare, evidence and next step together. A ₹640 settlement, ₹500 verified fare and ₹40 prior correction leave a ₹100 recommendation if funds permit. **Submit for independent approval** is the planned proposal action. [UC-01, UC-11 and UC-16](USER_JOURNEYS_AND_DATA.md#3-support-investigates-a-fare-dispute)
 
@@ -30,13 +30,13 @@ The workbench places the fare, evidence and next step together. A ₹640 settlem
 
 ![Support chat showing an evidence-based answer and a refusal for a request for a home address](images/ui-reference/desktop/04-support-chat.png)
 
-Copilot chat uses the selected case and exposes the same permitted citations as the workbench. The denied response omits private location details. The audit entry records the denial category. [UC-06 and UC-11](USER_JOURNEYS_AND_DATA.md#3-support-investigates-a-fare-dispute)
+Copilot chat uses the selected ticket and exposes the same permitted citations as the workbench. The denied response omits private location details. The audit entry records the denial category. [UC-06 and UC-11](USER_JOURNEYS_AND_DATA.md#3-support-investigates-a-fare-dispute)
 
 ### GPS jump and Fraud handoff
 
-![Support workbench for C-301 showing GPS evidence requiring manual review and a withheld refund amount](images/ui-reference/desktop/05-support-gps.png)
+![Support workbench for TKT-301 showing GPS evidence requiring manual review and a withheld refund amount](images/ui-reference/desktop/05-support-gps.png)
 
-A GPS jump changes the case to manual review. The same trip and evidence version go to Fraud for assessment. The operator sees the reliability finding, coarse zones and a withheld refund amount. [UC-12](USER_JOURNEYS_AND_DATA.md#3-support-investigates-a-fare-dispute)
+A GPS jump changes the ticket to manual review. The same trip and evidence version go to Fraud for assessment. The operator sees the reliability finding, coarse zones and a withheld refund amount. [UC-12](USER_JOURNEYS_AND_DATA.md#3-support-investigates-a-fare-dispute)
 
 ### Payment outage and incident board
 
@@ -123,9 +123,9 @@ The server resolves the role and grants. Sign-in opens the correct workspace. Si
 
 ![Desktop examples of public demo report selection and the signed-in Support custom report form](images/ui-reference/desktop/18-shared-rider-report.png)
 
-![Desktop Rider report receipt showing a generic acknowledgement and the case reference](images/ui-reference/desktop/19-shared-rider-receipt.png)
+![Desktop Rider report receipt showing a generic acknowledgement and the ticket reference](images/ui-reference/desktop/19-shared-rider-receipt.png)
 
-The public demo offers sample reports. Custom report entry, including lost item and an optional trip reference, is a Support workflow. The backend checks every report category for danger before routing. The receipt acknowledges the case without revealing staff decisions or restricted status. [UC-07 and UC-08](USER_JOURNEYS_AND_DATA.md#2-rider-reports-an-issue)
+The public demo offers sample reports. Custom report entry, including lost item and an optional trip reference, is a Support workflow. The backend checks every report category for danger before routing. The receipt acknowledges the ticket without revealing staff decisions or restricted status. [UC-07 and UC-08](USER_JOURNEYS_AND_DATA.md#2-rider-reports-an-issue)
 
 ## Use case index
 

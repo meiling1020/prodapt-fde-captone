@@ -18,7 +18,7 @@
 ## Implementation boundaries
 
 - Use one SQLite database, short transactions and a durable event table. Acknowledge after commit. Process small batches and replay without lost events or duplicate effects. Downsample routine GPS traces, declare each interval and preserve four-second traces for selected investigations. Test high-frequency replay separately.
-- Keep Support, Safety, Driver Compliance and Fraud in one backend. Scope shared context by case, evidence version and current permissions. Support requests one GPS investigation from Fraud and rejects stale or mismatched results. Enforce user and agent permissions on every read-only MCP call.
+- Keep Support, Safety, Driver Compliance and Fraud in one backend. Scope shared context by ticket, evidence version and current permissions. Support requests one GPS investigation from Fraud and rejects stale or mismatched results. Enforce user and agent permissions on every read-only MCP call.
 - Filter authorised records before ChromaDB and BM25 retrieval. Fuse ranks with RRF and verify citations before display. Fall back to BM25 during vector outages. Flag insufficient evidence for human review.
 - Use OpenAI as primary and a local SLM as backup with explicit configuration, time and spend limits, and identical privacy and output checks. If both fail, show degraded status and deterministic findings. Never use fallback to bypass a denial.
 

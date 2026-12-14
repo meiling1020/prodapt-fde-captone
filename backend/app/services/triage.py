@@ -24,7 +24,7 @@ POLICY = "DEMO-SAFETY-v1 §1"
 
 def assess(report: "RiderReport") -> str | None:
     """Return a safe reason code, keeping the original text out of the queue."""
-    return assess_signals(report.type, report.description, report.safety_indicators, bool(report.follow_up_case_id))
+    return assess_signals(report.type, report.description, report.safety_indicators, bool(report.follow_up_ticket_id))
 
 
 def assess_signals(category, description, signals, follow_up=False):
@@ -76,22 +76,22 @@ def assess_signals(category, description, signals, follow_up=False):
     return None
 
 
-def enqueue(db: Session, case_id: str, reason: str, validated_at: datetime,
-            *, follow_up_case_id: str | None = None) -> datetime | None:
+def enqueue(db: Session, ticket_id: str, reason: str, validated_at: datetime,
+            *, follow_up_ticket_id: str | None = None) -> datetime | None:
     """Stage the entry and audit in the intake transaction. Return a new S1 deadline."""
     # Intake already holds the SQLite write lock. Replays keep the first timestamps.
-    if db.get(SafetyQueueItem, case_id) is not None:
+    if db.get(SafetyQueueItem, ticket_id) is not None:
         return None
 
     severity = REASON_SEVERITY.get(reason)
     deadline = deadline_for(validated_at, severity)
     received = datetime.now(timezone.utc).isoformat()
     db.add(SafetyQueueItem(
-        case_id=case_id, severity=severity, reason=reason, follow_up_case_id=follow_up_case_id,
+        ticket_id=ticket_id, severity=severity, reason=reason, follow_up_ticket_id=follow_up_ticket_id,
         validated_at=validated_at.isoformat(), queue_received_at=received,
         queue_deadline=deadline.isoformat() if deadline else None,
     ))
-    db.add(AuditEvent(case_id=case_id, event="s1_queued" if severity == "S1" else "safety_review_queued",
+    db.add(AuditEvent(ticket_id=ticket_id, event="s1_queued" if severity == "S1" else "safety_review_queued",
                       occurred_at=received))
     return deadline if severity == "S1" else None
 

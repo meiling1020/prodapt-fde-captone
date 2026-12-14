@@ -118,7 +118,7 @@ async def test_mcp_document_binding_and_live_recheck(review_access, offline_ocr,
     client, engine, login = review_access
     await login()
     async with connect(engine, client.cookies[COOKIE], agent="driver_compliance",
-                       task="licence_review", case_id="LC-55120") as (tools, args):
+                       task="licence_review", ticket_id="LC-55120") as (tools, args):
         assert "D-55120" not in str(args)
         assert (await tools.call_tool("licence_ocr", {**args, "document_id": "DOC-C02-current"})).isError
         assert (await tools.call_tool("licence_ocr", args)).isError

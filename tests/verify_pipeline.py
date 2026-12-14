@@ -12,15 +12,16 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.database import open_database
-from app.models import AuditEvent, Case, IncidentRevision, RiderAlias, SafetyQueueItem, SourceEvent
+from app.models import AuditEvent, Ticket, IncidentRevision, RiderAlias, SafetyQueueItem, SourceEvent
 from app.services.incidents import correlate
 from app.services.payments import reconcile
+from app.ticket_ids import canonical_ticket_id
 from scripts.ingest_data import V4, import_v4
 
 
 def development_cases():
     # Use the frozen input manifest of disputes, never a naming convention or answer file.
-    return {json.loads(line)["case_id"] for line in (V4 / "development/disputes.jsonl").read_text().splitlines()}
+    return {canonical_ticket_id(json.loads(line)["case_id"]) for line in (V4 / "development/disputes.jsonl").read_text().splitlines()}
 
 
 @pytest.fixture(scope="module")
@@ -44,7 +45,7 @@ def test_v4_import_and_replay(pipeline):
         queue = Counter(db.scalars(select(SafetyQueueItem.severity)))
         audits = db.scalar(select(func.count()).select_from(AuditEvent))
         assert db.scalar(select(func.count()).select_from(SourceEvent).where(SourceEvent.processed_at.is_(None))) == 0
-        assert not db.scalar(select(Case.id).where(Case.access_label == "support", Case.id.like("C-S-%")))
+        assert not db.scalar(select(Ticket.id).where(Ticket.access_label == "support", Ticket.id.like("TKT-S-%")))
         print("queue", queue, "audits", audits)
     engine.dispose()
     replay = import_v4(engine)
@@ -67,7 +68,7 @@ def test_v4_import_and_replay(pipeline):
     with Session(engine) as db:
         for item in db.scalars(select(SafetyQueueItem)):
             assert item.human_acknowledged_at is None
-            assert db.get(Case, item.case_id).access_label == "safety"
+            assert db.get(Ticket, item.ticket_id).access_label == "safety"
             if item.severity == "S1":
                 assert item.validated_at <= item.queue_received_at <= item.queue_deadline
         pdf = db.get(SourceEvent, ("policies", "NYC-fare-v2")).payload
@@ -144,7 +145,7 @@ async def test_v4_tool_reads(pipeline):
     refs = sorted(development_cases())
     assert len(refs) == 10
     for ref in refs:
-        async with connect(engine, cookie, agent="support", task="fare_dispute", case_id=ref) as (mcp, args):
+        async with connect(engine, cookie, agent="support", task="fare_dispute", ticket_id=ref) as (mcp, args):
             for name, required in (("trip_summary", "pickup_zone"), ("route_summary", "samples"),
                                    ("fare_breakdown", "fixed_cents"), ("payment_status", "events")):
                 result = await mcp.call_tool(name, args)
@@ -178,7 +179,7 @@ async def test_development_fares(pipeline, offline, monkeypatch, tmp_path):
     labels = (V4 / "evaluation/development_disputes.jsonl").read_text().splitlines()
     assert len(results) == len(labels) == 10
     for label in map(json.loads, labels):
-        result = results[label["case_id"]]
+        result = results[canonical_ticket_id(label["case_id"])]
         assert result["recommendation"] == label["gt_decision"], label["scenario"]
         # Gaps, delays and ordinary detours must not trigger the jump investigation.
         if label["scenario"] == "jump":

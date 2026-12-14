@@ -9,7 +9,7 @@ import pytest
 from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
-from app.models import Case
+from app.models import Ticket
 from app.services import generation
 from app.settings import Settings
 
@@ -109,7 +109,7 @@ async def test_budget_deadline_and_recovery(monkeypatch):
 async def test_analysis_keeps_rules_amount_and_rechecks_access(access, sign_in, request_headers, monkeypatch):
     client, engine, _ = access
     await sign_in()
-    path = "/cases/C-101/analysis"
+    path = "/tickets/TKT-101/analysis"
     baseline = (await client.post(path, headers=request_headers)).json()
     assert baseline["generation_mode"] == "rules_only"
     revoke = False
@@ -118,10 +118,10 @@ async def test_analysis_keeps_rules_amount_and_rechecks_access(access, sign_in, 
     def endpoint(request):
         calls.append(request.url.host)
         content = request.content.decode()
-        assert all(marker not in content for marker in ("C-101", "T-101", "R-101", MARKER, "100.00"))
+        assert all(marker not in content for marker in ("TKT-101", "T-101", "R-101", MARKER, "100.00"))
         if revoke:
             with Session(engine) as db, db.begin():
-                db.get(Case, "C-101").access_label = "safety"
+                db.get(Ticket, "TKT-101").access_label = "safety"
         return reply()
 
     monkeypatch.setattr(generation, "generator", generation.Generator(

@@ -40,7 +40,7 @@ function App() {
   const [page, setPage] = useState("report")
   const [loading, setLoading] = useState(true)
   const [notice, setNotice] = useState("")
-  const [caseId, setCaseId] = useState("C-101")
+  const [caseId, setCaseId] = useState("TKT-101")
 
   const active = useRef<Account | null>(null)
 
@@ -49,7 +49,7 @@ function App() {
     setUser(account)
     const safety = account?.role === "Admin" && account.permissions.includes("safety_team")
     setPage(safety || account?.permissions.includes("support") ? "work" : account ? "profile" : "report")
-    setCaseId("C-101")
+    setCaseId("TKT-101")
     setNotice("")
   }
 

@@ -6,13 +6,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import NAMESPACE_URL, uuid4, uuid5
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StrictBool
+from pydantic import AliasChoices, AwareDatetime, BaseModel, ConfigDict, Field, StrictBool, field_validator
 from sqlalchemy import select
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.orm import Session
 
 from ..contracts import CaseType
-from ..models import Account, AuditEvent, Case, ReportOriginal, Role, SafetyAdvisory
+from ..ticket_ids import TICKET_ID_PATTERN, canonical_ticket_id, legacy_ticket_id
+from ..models import Account, AuditEvent, Ticket, ReportOriginal, Role, SafetyAdvisory
 from ..security.access import permissions
 from ..security.privacy import rider_alias
 from .triage import REASON_SEVERITY, assess, enqueue
@@ -32,7 +33,13 @@ class RiderReport(BaseModel):
     rider_id: str = Field(pattern=r"^R-[A-Za-z0-9_-]{1,48}$")
     trip_id: str | None = Field(default=None, pattern=r"^T-[A-Za-z0-9_-]{1,48}$")
     type: CaseType
-    follow_up_case_id: str | None = Field(default=None, pattern=r"^C-[A-Za-z0-9_-]{1,48}$")
+    follow_up_ticket_id: str | None = Field(default=None,
+        validation_alias=AliasChoices("follow_up_ticket_id", "follow_up_case_id"), pattern=TICKET_ID_PATTERN)
+    @field_validator("follow_up_ticket_id", mode="before")
+    @classmethod
+    def normalize_follow_up(cls, value):
+        return canonical_ticket_id(value) if isinstance(value, str) else value
+
     description: str = Field(min_length=1, max_length=2000, repr=False)
     reported_at: AwareDatetime
     safety_indicators: SafetyIndicators = Field(default_factory=SafetyIndicators)
@@ -41,7 +48,7 @@ class RiderReport(BaseModel):
 # Resolve bundled samples from the project root, regardless of the startup directory.
 SAMPLE_DIR = Path(__file__).resolve().parents[3] / "data" / "samples"
 SAMPLES = {
-    key: RiderReport.model_validate(report)
+    canonical_ticket_id(key): RiderReport.model_validate(report)
     for key, report in json.loads((SAMPLE_DIR / "reports.json").read_text(encoding="utf-8")).items()
 }
 
@@ -61,7 +68,7 @@ def sample_id(report: RiderReport) -> str | None:
 
 def record_report(
     db: Session, report: RiderReport, *, validated_at: datetime | None = None,
-    replay_key: str | None = None, source_case_id: str | None = None,
+    replay_key: str | None = None, source_ticket_id: str | None = None,
 ) -> tuple[str, str, datetime | None]:
     """Stage a report in the caller's transaction. The caller commits before replying."""
     validated_at = validated_at or datetime.now(timezone.utc)
@@ -70,8 +77,8 @@ def record_report(
     linked_safety_case = None
     if reason == "safety_follow_up":
         # A public reference never proves ownership or exposes the prior case.
-        linked_safety_case = db.scalar(select(Case.id).join(ReportOriginal)
-            .where(Case.id == report.follow_up_case_id, Case.access_label == "safety",
+        linked_safety_case = db.scalar(select(Ticket.id).join(ReportOriginal)
+            .where(Ticket.id == report.follow_up_ticket_id, Ticket.access_label == "safety",
                    ReportOriginal.rider_alias == alias))
         if not linked_safety_case:
             reason = "needs_review"
@@ -90,28 +97,30 @@ def record_report(
 
     # A retry key is scoped to the submitting operator by the router.
     reference = uuid5(NAMESPACE_URL, replay_key) if replay_key else uuid4()
-    case_id = source_case_id or sample_id(report) or f"C-{reference.hex}"
-    # A previous setup may already have the C-101 case but no intake details.
-    db.execute(insert(Case).values(
-        id=case_id, assigned_to=owner_id, category=category, access_label=label
+    ticket_id = canonical_ticket_id(source_ticket_id) if source_ticket_id else (
+        sample_id(report) or f"TKT-{reference.hex}"
+    )
+    # A previous setup may already have the TKT-101 case but no intake details.
+    db.execute(insert(Ticket).values(
+        id=ticket_id, assigned_to=owner_id, category=category, access_label=label
     ).on_conflict_do_nothing(index_elements=["id"]))
-    case = db.get(Case, case_id)
-    original = db.get(ReportOriginal, case_id)
+    case = db.get(Ticket, ticket_id)
+    original = db.get(ReportOriginal, ticket_id)
     fields = dict(
         rider_alias=alias, submitted_type=report.type,
         description=report.description, trip_id=report.trip_id,
         reported_at=report.reported_at.astimezone(timezone.utc).isoformat(),
         indicators=report.safety_indicators.model_dump(),
     )
-    if report.follow_up_case_id:
-        fields["indicators"]["follow_up_case_id"] = report.follow_up_case_id
+    if report.follow_up_ticket_id:
+        fields["indicators"]["follow_up_case_id"] = legacy_ticket_id(report.follow_up_ticket_id)
     if original and any(getattr(original, key) != value for key, value in fields.items()):
         raise ReplayConflict
     message = "We received your fare complaint." if category == "fare_dispute" else "We received your report."
     if original and case.access_label == "safety" and not restricted:
-        advisory = db.get(SafetyAdvisory, case_id)
+        advisory = db.get(SafetyAdvisory, ticket_id)
         if advisory and advisory.status == "flagged":
-            return case_id, message, None
+            return ticket_id, message, None
     # A replay must not change a pending or subsequently claimed assignment.
     if (case.category, case.access_label) != (category, label) or (
         not restricted and case.assigned_to != owner_id
@@ -121,24 +130,24 @@ def record_report(
     if original is None:
         if owner is None:
             logging.getLogger(__name__).error("Safety queue needs reviewer coverage")
-            db.add(AuditEvent(case_id=case_id, event="safety_assignment_pending",
+            db.add(AuditEvent(ticket_id=ticket_id, event="safety_assignment_pending",
                               occurred_at=validated_at.isoformat()))
-        db.add(ReportOriginal(case_id=case_id, needs_trip_follow_up=report.trip_id is None, **fields))
-        db.add(AuditEvent(case_id=case_id, event="report_received",
+        db.add(ReportOriginal(ticket_id=ticket_id, needs_trip_follow_up=report.trip_id is None, **fields))
+        db.add(AuditEvent(ticket_id=ticket_id, event="report_received",
                           occurred_at=validated_at.isoformat()))
         if REASON_SEVERITY.get(reason) != "S1":
             # Only the separate worker can turn this marker into a model request.
             db.execute(insert(SafetyAdvisory).values(
-                case_id=case_id, evidence_version="", mode="rules_only", status="pending", screened_at=""
-            ).on_conflict_do_nothing(index_elements=["case_id"]))
+                ticket_id=ticket_id, evidence_version="", mode="rules_only", status="pending", screened_at=""
+            ).on_conflict_do_nothing(index_elements=["ticket_id"]))
     elif restricted:
         # An older demo database may have a report but no queue yet.
         # Preserve the original intake time so replay cannot hide a late escalation.
         first_seen = db.scalar(select(AuditEvent.occurred_at).where(
-            AuditEvent.case_id == case_id, AuditEvent.event == "report_received"
+            AuditEvent.ticket_id == ticket_id, AuditEvent.event == "report_received"
         ))
         if first_seen:
             validated_at = datetime.fromisoformat(first_seen)
 
-    deadline = enqueue(db, case_id, reason, validated_at, follow_up_case_id=linked_safety_case) if reason else None
-    return case_id, message, deadline
+    deadline = enqueue(db, ticket_id, reason, validated_at, follow_up_ticket_id=linked_safety_case) if reason else None
+    return ticket_id, message, deadline

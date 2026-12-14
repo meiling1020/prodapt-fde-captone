@@ -16,7 +16,7 @@ from app.services.ingest import Importer, drain
 from scripts.generate_data import bengaluru
 
 pytestmark = pytest.mark.anyio
-ANALYSIS = "/cases/C-301/analysis"
+ANALYSIS = "/tickets/TKT-301/analysis"
 
 
 @pytest.fixture
@@ -32,7 +32,7 @@ async def jump(access, sign_in):
                    lat=13.25 if i == 5 else 12.95 + i*.002,
                    occurred_at=(trip.pickup_time + timedelta(seconds=i*60)).isoformat())
               for i in range(11)]
-    case = dict(case_id="C-301", trip_id=trip.trip_id, type="fare_dispute", assigned_to="OP-01",
+    case = dict(ticket_id="TKT-301", trip_id=trip.trip_id, type="fare_dispute", assigned_to="OP-01",
                 description="Check my fare private-marker", access_label="support", evidence_version="v1")
     for source, rows in (("trips", [trip.model_dump(mode="json")]), ("traces", [plan]),
                          ("points", points), ("disputes", [case])):
@@ -52,7 +52,7 @@ async def test_jump_links_request_finding_and_review(jump, request_headers, capl
                                         evidence=["route_summary", "gps_consistency"])
     with Session(engine) as db:
         trace, = db.scalars(select(GPSReview)).all()
-        assert trace.case_id == trace.request["case_id"] == result["case_id"] == "C-301"
+        assert trace.ticket_id == trace.request["ticket_id"] == result["ticket_id"] == "TKT-301"
         assert trace.request["trip_id"] == "T-301" and trace.request["reason"] == "gps_jump"
         assert trace.request["evidence_version"] and trace.actor_id == "OP-01"
         assert trace.finding == result["gps_review"] and trace.disposition == "needs_review"
@@ -68,7 +68,7 @@ async def test_route_reuse_stops_at_evidence_change(jump):
 
     def investigation():
         return mcp_server.connect(engine, client.cookies[COOKIE], agent="fraud",
-                                  task="gps_investigation", case_id="C-301", routes=routes)
+                                  task="gps_investigation", ticket_id="TKT-301", routes=routes)
 
     with patch.object(mcp_server, "reconstruct", wraps=mcp_server.reconstruct) as measure:
         async with investigation() as (tools, args):
@@ -88,14 +88,14 @@ async def test_route_reuse_stops_at_evidence_change(jump):
 async def test_longer_route_alone_does_not_delegate(access, sign_in, request_headers):
     client, engine, _ = access
     await sign_in()
-    result = (await client.post("/cases/C-101/analysis", headers=request_headers)).json()
+    result = (await client.post("/tickets/TKT-101/analysis", headers=request_headers)).json()
     assert result["route_deviation"] and result["amount"] == "100.00" and "gps_review" not in result
     with Session(engine) as db:
         assert not db.scalar(select(GPSReview))
         assert "gps_consistency" not in db.scalars(select(ToolAudit.tool)).all()
 
 
-@pytest.mark.parametrize("failure", ["case_id", "trip_id", "evidence_version", "late", "revoked",
+@pytest.mark.parametrize("failure", ["ticket_id", "trip_id", "evidence_version", "late", "revoked",
                                      "unavailable", "timeout", "inconclusive"])
 async def test_untrusted_or_unavailable_result(jump, request_headers, monkeypatch, failure):
     client, engine = jump

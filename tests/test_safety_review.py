@@ -12,7 +12,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.agents import safety
-from app.models import Account, AuditEvent, Case, ReportOriginal, SafetyAdvisory, SafetyQueueItem, ToolAudit
+from app.models import Account, AuditEvent, Ticket, ReportOriginal, SafetyAdvisory, SafetyQueueItem, ToolAudit
 from app.security.access import COOKIE
 from app.services import generation
 from app.services.intake import SAMPLES
@@ -25,27 +25,27 @@ MARKER = "private-marker"
 
 
 def body(description, **extra):
-    return {**SAMPLES["C-101"].model_dump(mode="json"), "description": description, **extra}
+    return {**SAMPLES["TKT-101"].model_dump(mode="json"), "description": description, **extra}
 
 
 async def submit(client, headers, report):
     response = await client.post("/reports", headers=headers, json=report)
     assert response.status_code == 200
-    return response.json()["case_id"]
+    return response.json()["ticket_id"]
 
 
 async def test_severity_review_deadlines_and_owned_follow_up(access, sign_in, request_headers):
     client, engine, _ = access
     await sign_in()
-    urgent = await submit(client, request_headers, {"fixture": "C-202"})
+    urgent = await submit(client, request_headers, {"fixture": "TKT-202"})
     s2 = await submit(client, request_headers, body("I was trapped earlier, but I am safe now."))
     s3 = await submit(client, request_headers, body("The trip ended. The driver drove recklessly."))
-    s4 = await submit(client, request_headers, body("Following up on my case.", type="safety", follow_up_case_id=s2))
+    s4 = await submit(client, request_headers, body("Following up on my case.", type="safety", follow_up_ticket_id=s2))
     unowned = await submit(client, request_headers, body("Following up on my case.", type="safety",
-                                                          rider_id="R-other", follow_up_case_id=s2))
+                                                          rider_id="R-other", follow_up_ticket_id=s2))
     await sign_in("ADM-01")
     response = await client.get("/safety")
-    items = {row["case_id"]: row for row in response.json()["items"]}
+    items = {row["ticket_id"]: row for row in response.json()["items"]}
     for ref, severity, route, target in ((urgent, "S1", 60, None), (s2, "S2", 300, 900),
                                         (s3, "S3", 900, 14400), (s4, "S4", 900, 86400)):
         item = items[ref]
@@ -55,8 +55,8 @@ async def test_severity_review_deadlines_and_owned_follow_up(access, sign_in, re
         assert item["review_target"] == ((start + timedelta(seconds=target)).isoformat() if target else None)
         assert item["human_acknowledged_at"] is None
     assert list(items)[0] == urgent
-    assert items[s4]["follow_up_case_id"] == s2
-    assert items[unowned]["severity"] is None and items[unowned]["follow_up_case_id"] is None
+    assert items[s4]["follow_up_ticket_id"] == s2
+    assert items[unowned]["severity"] is None and items[unowned]["follow_up_ticket_id"] is None
     with Session(engine) as db:
         assert db.get(SafetyAdvisory, urgent) is None
 
@@ -76,7 +76,7 @@ async def test_advisory_runs_after_commit_and_restricts_ordinary_case(access, si
         assert not facts.explicit_risk_word and MARKER not in facts.model_dump_json()
         with Session(engine) as db:
             assert db.get(ReportOriginal, ref) is not None
-            assert db.get(Case, ref).access_label == "support"
+            assert db.get(Ticket, ref).access_label == "support"
             assert db.get(SafetyQueueItem, ref) is None
         seen.append(facts)
         return generation.Guidance("openai", "review")
@@ -84,21 +84,21 @@ async def test_advisory_runs_after_commit_and_restricts_ordinary_case(access, si
     await sign_in()
     headers = {**request_headers, "Idempotency-Key": key}
     ref = await submit(client, headers, report)
-    assert (await client.get("/cases/" + ref)).status_code == 200
+    assert (await client.get("/tickets/" + ref)).status_code == 200
     monkeypatch.setattr(generation.generator, "safety", respond)
     await safety.screen_case(engine, ref)
     await safety.screen_case(engine, ref)
     assert len(seen) == 1
-    assert (await client.get("/cases/" + ref)).status_code == 404
+    assert (await client.get("/tickets/" + ref)).status_code == 404
     assert await submit(client, headers, report) == ref
     await sign_in("ADM-01")
     result = (await client.get("/safety")).json()
-    row, = [item for item in result["items"] if item["case_id"] == ref]
+    row, = [item for item in result["items"] if item["ticket_id"] == ref]
     assert row["advisory"] == "flagged" and row["severity"] is None
     assert row["queue_deadline"] is None and row["human_acknowledged_at"] is None
     assert MARKER not in json.dumps(result)
     with Session(engine) as db:
-        events = db.scalars(select(AuditEvent).where(AuditEvent.case_id == ref)).all()
+        events = db.scalars(select(AuditEvent).where(AuditEvent.ticket_id == ref)).all()
         assert sorted(event.event for event in events) == [
             "report_received", "safety_advisory_flagged", "safety_review_queued"]
         assert db.get(SafetyAdvisory, ref).status == "flagged"
@@ -120,7 +120,7 @@ async def test_advisory_preserves_deterministic_state(access, sign_in, monkeypat
         with Session(engine) as db, db.begin():
             db.get(ReportOriginal, ref).description = "Changed evidence"
             if outcome == "became_s1":
-                case = db.get(Case, ref)
+                case = db.get(Ticket, ref)
                 case.category, case.access_label, case.assigned_to = "safety", "safety", "ADM-01"
                 enqueue(db, ref, "immediate_danger", datetime.now(timezone.utc))
         return generation.Guidance("openai", "review")
@@ -132,11 +132,11 @@ async def test_advisory_preserves_deterministic_state(access, sign_in, monkeypat
         marker = db.get(SafetyAdvisory, ref)
         assert marker.status == ("discarded" if outcome in ("late", "became_s1") else outcome)
         assert db.scalar(select(func.count()).select_from(AuditEvent).where(
-            AuditEvent.case_id == ref, AuditEvent.event == "safety_advisory_flagged")) == 0
+            AuditEvent.ticket_id == ref, AuditEvent.event == "safety_advisory_flagged")) == 0
         if outcome == "became_s1":
             assert item.severity == "S1" and item.queue_deadline and item.human_acknowledged_at is None
         else:
-            assert item is None and db.get(Case, ref).access_label == "support"
+            assert item is None and db.get(Ticket, ref).access_label == "support"
 
 
 async def test_flag_on_restricted_report_keeps_its_deadlines(access, sign_in, monkeypatch, request_headers):
@@ -159,7 +159,7 @@ async def test_flag_on_restricted_report_keeps_its_deadlines(access, sign_in, mo
         assert item.severity == "S2" and item.human_acknowledged_at is None
         assert db.get(SafetyAdvisory, ref).status == "flagged"
         assert db.scalar(select(func.count()).select_from(AuditEvent).where(
-            AuditEvent.case_id == ref, AuditEvent.event == "safety_advisory_flagged")) == 1
+            AuditEvent.ticket_id == ref, AuditEvent.event == "safety_advisory_flagged")) == 1
 
 
 async def test_worker_processes_committed_nonurgent_report(access, sign_in, monkeypatch, request_headers):
@@ -177,7 +177,7 @@ async def test_worker_processes_committed_nonurgent_report(access, sign_in, monk
     with anyio.fail_after(5):
         while True:
             items = (await client.get("/safety")).json()["items"]
-            if any(item["case_id"] == ref and item["advisory"] == "flagged" for item in items):
+            if any(item["ticket_id"] == ref and item["advisory"] == "flagged" for item in items):
                 break
             await anyio.sleep(.05)
 
@@ -195,8 +195,8 @@ async def test_s1_intake_and_queue_ignore_provider_and_mcp_failure(access, sign_
 
     monkeypatch.setattr(generation.generator, "safety", model_offline)
     monkeypatch.setattr(mcp_server, "connect", offline)
-    ref = await submit(client, request_headers, {"fixture": "C-202"})
-    assert await submit(client, request_headers, {"fixture": "C-202"}) == ref
+    ref = await submit(client, request_headers, {"fixture": "TKT-202"})
+    assert await submit(client, request_headers, {"fixture": "TKT-202"}) == ref
     await safety.screen_case(engine, ref)
     await sign_in("ADM-01")
     row, = (await client.get("/safety")).json()["items"]
@@ -207,8 +207,8 @@ async def test_s1_intake_and_queue_ignore_provider_and_mcp_failure(access, sign_
 
 async def test_read_only_mcp_guidance_matches_queue_and_rechecks_binding(access, sign_in, request_headers):
     client, engine, _ = access
-    path = "/safety/C-202/guidance"
-    await submit(client, request_headers, {"fixture": "C-202"})
+    path = "/safety/TKT-202/guidance"
+    await submit(client, request_headers, {"fixture": "TKT-202"})
     await sign_in()
     assert (await client.get(path)).status_code == 403
     await sign_in("ADM-01")
@@ -222,10 +222,10 @@ async def test_read_only_mcp_guidance_matches_queue_and_rechecks_binding(access,
     assert result["get_safety_case_status"]["human_acknowledged_at"] is None
     assert "vehicle safely" not in response.text
     async with mcp_server.connect(engine, client.cookies[COOKIE], agent="safety", task="safety_review",
-                                 case_id="C-202") as (tools, args):
+                                 ticket_id="TKT-202") as (tools, args):
         assert (await tools.call_tool("classify_safety_report", {**args, "trip_id": "T-101"})).isError
         with Session(engine) as db, db.begin():
-            db.get(Case, "C-202").assigned_to = None
+            db.get(Ticket, "TKT-202").assigned_to = None
         assert (await tools.call_tool("get_safety_case_status", args)).isError
     assert (await client.get(path)).status_code == 404
     with Session(engine) as db:

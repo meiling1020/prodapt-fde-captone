@@ -1,7 +1,7 @@
 import { useState, useRef, type FormEvent } from "react"
 import { api, RequestError } from "./api"
 
-type Receipt = { case_id: string; message: string }
+type Receipt = { ticket_id: string; message: string }
 type Props = { operator: boolean; onSubmitted: (id: string) => void }
 
 function CustomFields() {
@@ -15,7 +15,7 @@ function CustomFields() {
       <option value="payment">Payment</option><option value="lost_item">Lost item</option>
       <option value="safety">Safety</option>
     </select></label>
-    <label>Prior safety case (optional)<input name="follow_up_case_id" placeholder="C-123" /></label>
+    <label>Prior safety case (optional)<input name="follow_up_ticket_id" placeholder="TKT-123" /></label>
     <label>Description<textarea name="description" required maxLength={2000} rows={3} /></label>
     {Object.entries({ immediate_danger: "Immediate danger?", ongoing: "Still happening?", injury: "Any injuries?" })
       .map(([name, text]) => <label key={name} className="indicator">{text}
@@ -26,7 +26,7 @@ function CustomFields() {
 }
 
 export function Report({ operator, onSubmitted }: Props) {
-  const [choice, choose] = useState("C-101")
+  const [choice, choose] = useState("TKT-101")
   const [receipt, setReceipt] = useState<Receipt>()
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
@@ -48,7 +48,7 @@ export function Report({ operator, onSubmitted }: Props) {
         rider_id: data.get("rider_id"), trip_id: data.get("trip_id") || null,
         type: data.get("type"), description: data.get("description"),
         reported_at: retry.current.time,
-        follow_up_case_id: data.get("follow_up_case_id") || null,
+        follow_up_ticket_id: data.get("follow_up_ticket_id") || null,
         safety_indicators: {
           immediate_danger: answer("immediate_danger"), ongoing: answer("ongoing"), injury: answer("injury"),
         },
@@ -59,7 +59,7 @@ export function Report({ operator, onSubmitted }: Props) {
     try {
       const result = await api<Receipt>("/reports", body, retry.current?.key)
       setReceipt(result)
-      onSubmitted(result.case_id)
+      onSubmitted(result.ticket_id)
       retry.current = null
     } catch (err) {
       setError(err instanceof RequestError && err.status === 422
@@ -72,7 +72,7 @@ export function Report({ operator, onSubmitted }: Props) {
   // The report screen displays only the acknowledgement, even for an urgent case.
   if (receipt) return <section className="panel narrow receipt" role="status">
     <span className="tick">✓</span><h1>Report received</h1>
-    <p>{receipt.message}</p><div className="reference">Case reference <strong>{receipt.case_id}</strong></div>
+    <p>{receipt.message}</p><div className="reference">Ticket reference <strong>{receipt.ticket_id}</strong></div>
     <button className="outline" onClick={() => setReceipt(undefined)}>Submit another report</button>
   </section>
 
@@ -86,14 +86,14 @@ export function Report({ operator, onSubmitted }: Props) {
         <fieldset disabled={busy}>
           <legend>Report type</legend>
           <div className="choices">
-            {Object.entries({ "C-101": "Fare dispute", "C-202": "Safety concern",
+            {Object.entries({ "TKT-101": "Fare dispute", "TKT-202": "Safety concern",
               ...(operator ? { custom: "Custom" } : {}) }).map(([id, title]) =>
               <label key={id} className="choice"><input type="radio" name="sample" value={id}
                 checked={choice === id} onChange={() => choose(id)} />{title}</label>)}
           </div>
           {custom ? <CustomFields /> : <>
             <h2>Rider message</h2>
-            <blockquote>{choice === "C-101"
+            <blockquote>{choice === "TKT-101"
               ? "The driver took a longer route. I was quoted ₹380 but charged ₹640."
               : "I cannot get out of the vehicle safely right now."}</blockquote>
           </>}
@@ -104,7 +104,7 @@ export function Report({ operator, onSubmitted }: Props) {
       <aside className="panel trip">
         <img src="/route.svg" alt="" />
         <div><h2>{custom ? "Custom report" : "Sample trip"}</h2>
-          {!custom && <dl><dt>Trip reference</dt><dd>{choice === "C-101" ? "T-101" : "Unavailable"}</dd></dl>}
+          {!custom && <dl><dt>Trip reference</dt><dd>{choice === "TKT-101" ? "T-101" : "Unavailable"}</dd></dl>}
           <p>Demo only. Use synthetic information. This form does not contact a live support or emergency service.</p>
         </div>
       </aside>

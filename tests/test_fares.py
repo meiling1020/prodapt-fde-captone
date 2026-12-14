@@ -80,7 +80,7 @@ def test_payment_overlap_and_repeated_notifications():
 
 
 def disposition(evidence):
-    return analyse_dispute("C-101", evidence, trip_id="T-101", policy=FARE["policy"])
+    return analyse_dispute("TKT-101", evidence, trip_id="T-101", policy=FARE["policy"])
 
 
 @pytest.mark.parametrize("changes", [

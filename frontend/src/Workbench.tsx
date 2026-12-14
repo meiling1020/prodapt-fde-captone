@@ -9,7 +9,7 @@ const modelLabels = {
 }
 
 type Result = {
-  case_id: string
+  ticket_id: string
   recommendation: "refund" | "no_refund" | "needs_review"
   amount?: string
   currency?: string
@@ -28,7 +28,7 @@ type Result = {
 }
 const headings = { refund: "Recommended refund", no_refund: "No refund due", needs_review: "Manual review needed" }
 
-type CaseRow = { case_id: string; type: string; reported_at: string | null; has_trip: boolean }
+type CaseRow = { ticket_id: string; type: string; reported_at: string | null; has_trip: boolean }
 type Access = { initialCase: string; support: boolean; safety: boolean }
 
 export function Workbench({ initialCase, support, safety }: Access) {
@@ -38,11 +38,11 @@ export function Workbench({ initialCase, support, safety }: Access) {
     <div className="page-heading">
       <h1>Workbench</h1>
       <button className="outline" onClick={() => setRevision(value => value + 1)}>
-        {restricted ? "Refresh queue" : "Refresh cases"}
+        {restricted ? "Refresh queue" : "Refresh tickets"}
       </button>
     </div>
-    <div className="queues" role="group" aria-label="Case queues">
-      {support && <button aria-pressed={!restricted} onClick={() => setRestricted(false)}>Support cases</button>}
+    <div className="queues" role="group" aria-label="Workbench queues">
+      {support && <button aria-pressed={!restricted} onClick={() => setRestricted(false)}>Support tickets</button>}
       {safety && <button aria-pressed={restricted} onClick={() => setRestricted(true)}>Safety queue</button>}
     </div>
     {/* Switching queues unmounts the previous case and clears its private content. */}
@@ -56,30 +56,30 @@ function SupportCases({ initialCase }: { initialCase: string }) {
   const [caseRef, setCaseRef] = useState("")
   useEffect(() => {
     let active = true
-    api<{ items: CaseRow[] }>("/cases")
+    api<{ items: CaseRow[] }>("/tickets")
       .then(({ items }) => {
         if (!active) return
         setItems(items)
         // Only preselect a case returned for this account.
-        setCaseRef(items.find(item => item.case_id === initialCase)?.case_id ?? items[0]?.case_id ?? "")
+        setCaseRef(items.find(item => item.ticket_id === initialCase)?.ticket_id ?? items[0]?.ticket_id ?? "")
       })
       .catch(() => { if (active) setFailed(true) })
     return () => { active = false }
   }, [initialCase])
 
-  if (failed) return <p role="alert">Cases unavailable. Refresh cases to retry.</p>
-  if (!items) return <p role="status">Loading cases…</p>
-  const selected = items.find(item => item.case_id === caseRef)
+  if (failed) return <p role="alert">Tickets unavailable. Refresh tickets to retry.</p>
+  if (!items) return <p role="status">Loading tickets…</p>
+  const selected = items.find(item => item.ticket_id === caseRef)
   return <>
     <section className="panel case-list">
       <h2>Assigned to me <span className="count">{items.length}</span></h2>
       {items.length ? <div className="table-scroll">
-        <table aria-label="Assigned Support cases">
-          <thead><tr><th>Case</th><th>Category</th><th>Reported · UTC</th><th>Trip reference</th></tr></thead>
+        <table aria-label="Assigned Support tickets">
+          <thead><tr><th>Ticket ID</th><th>Category</th><th>Reported · UTC</th><th>Trip reference</th></tr></thead>
           <tbody>{items.map(item =>
-            <tr key={item.case_id} className={caseRef === item.case_id ? "selected" : ""}
-              onClick={() => setCaseRef(item.case_id)}>
-              <td><button aria-pressed={caseRef === item.case_id}>{item.case_id}</button></td>
+            <tr key={item.ticket_id} className={caseRef === item.ticket_id ? "selected" : ""}
+              onClick={() => setCaseRef(item.ticket_id)}>
+              <td><button aria-pressed={caseRef === item.ticket_id}>{item.ticket_id}</button></td>
               <td className="category">{item.type.replaceAll("_", " ")}</td>
               <td>{item.reported_at ? new Date(item.reported_at).toLocaleString("en-GB", {
                 timeZone: "UTC", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit",
@@ -87,10 +87,10 @@ function SupportCases({ initialCase }: { initialCase: string }) {
               <td><span className={item.has_trip ? "badge" : "badge muted"}>{item.has_trip ? "Provided" : "Missing"}</span></td>
             </tr>)}</tbody>
         </table>
-      </div> : <p>No Support cases assigned.</p>}
+      </div> : <p>No Support tickets assigned.</p>}
     </section>
     <section className="panel case-tools">
-      <label>Case reference<input name="case" value={caseRef} maxLength={50}
+      <label>Ticket ID<input name="case" value={caseRef} maxLength={50}
         onChange={event => setCaseRef(event.currentTarget.value)} /></label>
       {selected && selected.type !== "fare_dispute"
         ? <p>Manual review needed. Copilot chat currently supports fare disputes.</p>
@@ -104,7 +104,7 @@ function FareReview({ caseRef }: { caseRef: string }) {
   const [result, setResult] = useState<Result>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
-  const valid = /^C-[a-zA-Z0-9_-]{1,48}$/.test(caseRef)
+  const valid = /^TKT-[a-zA-Z0-9_-]{1,48}$/.test(caseRef)
 
   async function ask(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -123,9 +123,9 @@ function FareReview({ caseRef }: { caseRef: string }) {
       // The server checks assignment and loads its own trip, payment and policy.
       const task = { task: "fare_dispute", version: "v1" }
       const data = question === undefined
-        ? await api<Result>("/cases/" + encodeURIComponent(id) + "/analysis", task)
-        : await api<Result>("/chat", { ...task, case_id: id, question })
-      if (data.case_id !== id) throw new Error()
+        ? await api<Result>("/tickets/" + encodeURIComponent(id) + "/analysis", task)
+        : await api<Result>("/chat", { ...task, ticket_id: id, question })
+      if (data.ticket_id !== id) throw new Error()
       setResult(data)
     } catch (err) {
       // A hidden case should look the same as a missing one.
@@ -133,7 +133,7 @@ function FareReview({ caseRef }: { caseRef: string }) {
         setError("This question is restricted. Try asking why the fare was higher, how much can be refunded, or which fare policy applies.")
       } else {
         setError(err instanceof RequestError && [403, 404].includes(err.status)
-          ? "Case unavailable. Check the reference and your assignment."
+          ? "Ticket unavailable. Check the ID and your assignment."
           : "Analysis unavailable. Please try again.")
       }
     } finally {
@@ -153,9 +153,9 @@ function FareReview({ caseRef }: { caseRef: string }) {
       {busy ? "Analysing…" : "Analyse dispute"}
     </button>
     <form className="search chat" onSubmit={ask}>
-      <label>Copilot chat<input aria-label="Case question" name="question" placeholder="Why was the fare higher?" required
+      <label>Copilot chat<input aria-label="Ticket question" name="question" placeholder="Why was the fare higher?" required
         maxLength={1000} disabled={busy} autoComplete="off" /></label>
-      <button className="primary" disabled={busy || !valid}>Ask about this case</button>
+      <button className="primary" disabled={busy || !valid}>Ask about this ticket</button>
     </form>
     {error && <p role="alert">{error}</p>}
     {result && <div className="grid" role="status">

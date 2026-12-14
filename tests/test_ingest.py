@@ -11,7 +11,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.database import open_database
-from app.models import AuditEvent, Case, ReportOriginal, SafetyQueueItem, SourceEvent
+from app.models import AuditEvent, Ticket, ReportOriginal, SafetyQueueItem, SourceEvent
 from app.services.ingest import Importer, drain, evidence
 from scripts.generate_data import bengaluru
 from scripts.ingest_data import csv_trips
@@ -85,7 +85,7 @@ async def test_pending_recovery_and_conflict(access):
 async def test_source_safety_bypasses_backlog_and_rolls_back(access, caplog):
     _, engine, _ = access
     importer, _ = example(engine)
-    form = dict(case_id="C-S-unknown", type="safety", trip_id="T-unknown",
+    form = dict(ticket_id="TKT-S-unknown", type="safety", trip_id="T-unknown",
                 description="I cannot exit safely. Restricted marker.",
                 reported_at="2026-12-12T12:30:00Z")
     with engine.begin() as db:
@@ -94,13 +94,13 @@ async def test_source_safety_bypasses_backlog_and_rolls_back(access, caplog):
     with pytest.raises(IntegrityError):
         importer.ingest("safety", [form])
     with Session(engine) as db:
-        assert db.get(SourceEvent, ("safety", form["case_id"])) is None
-        assert db.get(Case, form["case_id"]) is None
+        assert db.get(SourceEvent, ("safety", form["ticket_id"])) is None
+        assert db.get(Ticket, form["ticket_id"]) is None
     with engine.begin() as db:
         db.exec_driver_sql("DROP TRIGGER fail_receipt")
     assert importer.ingest("safety", [form, form]) == dict(accepted=1, duplicate=1, rejected=0)
     with Session(engine) as db:
-        key = form["case_id"]
+        key = form["ticket_id"]
         event = db.get(SourceEvent, ("safety", key))
         assert event.processed_at and event.payload["access_label"] == "safety"
         assert db.get(ReportOriginal, key).needs_trip_follow_up
@@ -121,30 +121,29 @@ async def test_link_and_schema_denials(access):
                                           interval_seconds=4)])["invalid_schedule"] == 1
 
 
-async def test_legacy_case_migration_preserves_children(tmp_path):
+async def test_legacy_ticket_migration_preserves_children(tmp_path):
     path = tmp_path / "legacy.sqlite3"
-    with sqlite3.connect(path) as conn:
+    from contextlib import closing
+
+    # Build the old schema directly, including its original foreign key names.
+    with closing(sqlite3.connect(path)) as conn:
         conn.executescript("""
+            PRAGMA foreign_keys=ON;
+            CREATE TABLE accounts (id VARCHAR PRIMARY KEY);
             CREATE TABLE cases (id VARCHAR PRIMARY KEY, access_label VARCHAR NOT NULL,
                 assigned_to VARCHAR NOT NULL REFERENCES accounts(id), category VARCHAR NOT NULL);
+            CREATE TABLE audit_events (id INTEGER PRIMARY KEY,
+                case_id VARCHAR NOT NULL REFERENCES cases(id),
+                event VARCHAR NOT NULL, occurred_at VARCHAR NOT NULL);
+            INSERT INTO accounts VALUES ('OP-01');
+            INSERT INTO cases VALUES ('C-old', 'support', 'OP-01', 'route');
+            INSERT INTO audit_events VALUES (1, 'C-old', 'report_received', '2026-12-12T12:30:00Z');
         """)
-    conn.close()
-    # Simulate an existing populated installation with a referencing audit row.
-    from app.models import Account, Base
-    from sqlalchemy import create_engine
-    legacy = create_engine(f"sqlite:///{path}")
-    Base.metadata.create_all(legacy)
-    with Session(legacy) as db:
-        db.add(Account(id="OP-01", role="Support Agent", password_hash="", grants=[]))
-        db.add(Case(id="C-old", category="route", assigned_to="OP-01", access_label="support"))
-        db.add(AuditEvent(case_id="C-old", event="report_received", occurred_at="2026-12-12T12:30:00Z"))
-        db.commit()
-    legacy.dispose()
     engine = open_database(path)
     with Session(engine) as db:
-        assert db.get(Case, "C-old").assigned_to == "OP-01"
-        assert db.scalars(select(AuditEvent)).one().case_id == "C-old"
-        db.add(Case(id="C-new", category="safety", access_label="safety"))
+        assert db.get(Ticket, "TKT-old").assigned_to == "OP-01"
+        assert db.scalars(select(AuditEvent)).one().ticket_id == "TKT-old"
+        db.add(Ticket(id="TKT-new", category="safety", access_label="safety"))
         db.commit()
         assert db.connection().exec_driver_sql("PRAGMA foreign_keys").scalar() == 1
     engine.dispose()
@@ -161,7 +160,7 @@ async def test_ticket_safety_commits_before_stream_continues(access):
         yield ticket
         yield dict(ticket, ticket_id="K-2", text="The driver is refusing to let me out right now.")
         with Session(engine) as db:
-            assert db.get(SafetyQueueItem, "C-K-2").severity == "S1"
+            assert db.get(SafetyQueueItem, "TKT-K-2").severity == "S1"
             assert db.get(SourceEvent, ("tickets", "K-1")) is None
             assert "text" not in db.get(SourceEvent, ("tickets", "K-2")).payload
 

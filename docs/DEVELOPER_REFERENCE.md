@@ -27,12 +27,14 @@ Expect `{"status":"ok"}`. Press Ctrl+C in the server terminal to stop it.
 
 ## API authentication
 
+Ticket routes use `/tickets` and return `ticket_id`. Startup upgrades older IDs, for example `C-101` becomes `TKT-101`. For example, use `GET /tickets/TKT-101`. Reports, Safety, chat and approvals use the same ticket reference. Put `follow_up_ticket_id` on a new Safety follow-up submission.
+
 - Start the HTTPS API with `npm run api` from `frontend/`.
 - Use a client that trusts the local certificate and retains cookies at `https://127.0.0.1:8765`.
 - Send `X-Copilot-Request: 1` on POST requests. Any Origin header must match the API origin.
 
 1. POST `/auth/login` with JSON fields `account_id` and `password`. The server sets a one-hour Secure, HttpOnly, SameSite=Strict cookie. The caller cannot supply roles or grants.
-2. GET `/auth/me` to see the effective permissions, then GET `/cases/C-101` to check assignment. The response contains only the case ID and type.
+2. GET `/auth/me` to see the effective permissions, then GET `/tickets/TKT-101` to check assignment. The response contains only the ticket ID and type.
 3. POST `/auth/logout` to invalidate the session. Another protected read returns 401.
 
 Passwords use Argon2id. The server stores session token digests and invalidates sessions when role, grants, active status or password hash changes.
@@ -42,64 +44,64 @@ Passwords use Argon2id. The server stores session token digests and invalidates 
 Use synthetic data only. Start the [seeded HTTPS service](DEVELOPER_GUIDE.md#run-the-react-console) and send JSON to `POST /reports` with `X-Copilot-Request: 1`. No Rider account is needed. Try this request in your API client without signing in.
 
 ```json
-{"fixture":"C-101"}
+{"fixture":"TKT-101"}
 ```
 
-- Expect case C-101 and a receipt message. A receipt grants no case access.
-- Replay C-101 or C-202 by fixture ID or exact form content to reuse the case and audit event. Replay C-101 on older databases to add missing intake details.
+- Expect ticket TKT-101 and a receipt message. A receipt grants no ticket access.
+- Replay TKT-101 or TKT-202 by fixture ID or exact form content to reuse the ticket and audit event. Replay TKT-101 on older databases to add missing intake details.
 
-For a custom report, sign in as an operator with Support permission, such as OP-01. Start with the [fare example](USER_JOURNEYS_AND_DATA.md#report-a-longer-route-and-higher-fare) and change the description. Each custom submission creates a new case by default. To retry a custom report safely, send a fresh UUID in the `Idempotency-Key` header on the first request and reuse that UUID with the same operator and content. Changing a keyed custom report returns 409. Use these fields.
+For a custom report, sign in as an operator with Support permission, such as OP-01. Start with the [fare example](USER_JOURNEYS_AND_DATA.md#report-a-longer-route-and-higher-fare) and change the description. Each custom submission creates a new ticket by default. To retry a custom report safely, send a fresh UUID in the `Idempotency-Key` header on the first request and reuse that UUID with the same operator and content. Changing a keyed custom report returns 409. Use these fields.
 
 - Supply a synthetic `rider_id` beginning with `R-` and an optional `trip_id` beginning with `T-`. Each suffix allows 1–48 letters, digits, underscores or hyphens.
 - Choose `type` from `fare_dispute`, `route`, `lost_item`, `payment` or `safety`. Include a `description` of 1–2,000 characters and a timezone-aware `reported_at` timestamp.
 - Optional `safety_indicators` fields are `immediate_danger`, `ongoing` and `injury`. Use true, false or null. Omitted answers stay unknown.
 
-- Ordinary cases are assigned to OP-01. Safety indicators or recognised danger phrases can route a case to restricted Safety review regardless of submitted category.
+- Ordinary tickets are assigned to OP-01. Safety indicators or recognised danger phrases can route a ticket to restricted Safety review regardless of submitted category.
 - Safety assignment stays pending if ADM-01 is unavailable or lacks the grant. Intake logs a coverage alert.
 - A storage failure returns 503. Retry with the same fixture or idempotency key after storage recovers.
 
 ## Try immediate safety escalation
 
-1. Submit `{"fixture":"C-202"}` to `POST /reports` using the HTTPS setup and request header above. Repeat the request. Both responses contain only a receipt.
-2. Sign in as ADM-01 and call `GET /safety`. Find one C-202 entry with S1 severity, a missing-trip flag and a deadline 60 seconds after server validation. The checklist is local. Opening the queue leaves `human_acknowledged_at` empty.
-3. Sign in as OP-01. The queue returns 403 and `GET /cases/C-202` returns 404. Only active Admins with the safety-team grant see unassigned queue entries. Once assigned, only the assigned Safety Admin sees the entry.
+1. Submit `{"fixture":"TKT-202"}` to `POST /reports` using the HTTPS setup and request header above. Repeat the request. Both responses contain only a receipt.
+2. Sign in as ADM-01 and call `GET /safety`. Find one TKT-202 entry with S1 severity, a missing-trip flag and a deadline 60 seconds after server validation. The checklist is local. Opening the queue leaves `human_acknowledged_at` empty.
+3. Sign in as OP-01. The queue returns 403 and `GET /tickets/TKT-202` returns 404. Only active Admins with the safety-team grant see unassigned queue entries. Once assigned, only the assigned Safety Admin sees the entry.
 
-The demo treats an immediate-danger answer, recognised urgent language such as being unable to exit, or an ongoing incident with injury as S1. These are provisional rules. Explicit past and resolved serious incidents can be S2. Concerning driving on a completed trip can be S3. A follow-up with no new risk requires a verified prior safety case for S4. Ambiguous safety concerns stay restricted for prompt review with severity unset.
+The demo treats an immediate-danger answer, recognised urgent language such as being unable to exit, or an ongoing incident with injury as S1. These are provisional rules. Explicit past and resolved serious incidents can be S2. Concerning driving on a completed trip can be S3. A follow-up with no new risk requires a verified prior safety ticket for S4. Ambiguous safety concerns stay restricted for prompt review with severity unset.
 
-- The case, restricted report, queue entry and audit events commit together. S1 routing runs independently of models, MCP and search.
+- The ticket, restricted report, queue entry and audit events commit together. S1 routing runs independently of models, MCP and search.
 - `queue_received_at` records receipt. Local logs record commit latency, missed deadlines and write failures.
-- For an older seeded database, replay C-202 to enqueue the original report. Earlier reports require individual replay.
+- For an older seeded database, replay TKT-202 to enqueue the original report. Earlier reports require individual replay.
 
-SQLite stores the original text, submitted category, missing-trip follow-up flag, trip reference, report time and indicators separately from the case summary. A random Rider alias links to a separate reference table. The audit stores the case ID, event and server time. These are application-level controls. Anyone with direct access to the database file can read the originals.
+SQLite stores the original text, submitted category, missing-trip follow-up flag, trip reference, report time and indicators separately from the ticket summary. A random Rider alias links to a separate reference table. The audit stores the ticket ID, event and server time. These are application-level controls. Anyone with direct access to the database file can read the originals.
 
 ## Review safety advisory detection
 
-The backend records durable S1 receipt without starting model screening. Other newly recorded Rider report cases, including ordinary support cases, can be screened after intake commits. The local worker picks up pending checks from SQLite. The model receives a fixed set of permitted indicators, such as an access-obstacle flag and whether an event is ongoing. Case IDs, raw text, rider identities and precise locations stay out of provider requests.
+The backend records durable S1 receipt without starting model screening. Other newly recorded Rider report tickets, including ordinary support tickets, can be screened after intake commits. The local worker picks up pending checks from SQLite. The model receives a fixed set of permitted indicators, such as an access-obstacle flag and whether an event is ongoing. Ticket IDs, raw text, rider identities and precise locations stay out of provider requests.
 
-The worker uses the [optional model configuration](#optional-model-assistance). Its only decisions are request human review and no additional flag. A flag restricts a Support case and can add it to the human review queue. It preserves the original validation time and any existing severity, queue deadline or acknowledgement. A missing, invalid or failed result leaves the first route in place. Regular ticket events that do not create a report case still use deterministic ingestion checks. Those records are outside the advisory worker's scope.
+The worker uses the [optional model configuration](#optional-model-assistance). Its only decisions are request human review and no additional flag. A flag restricts a Support ticket and can add it to the human review queue. It preserves the original validation time and any existing severity, queue deadline or acknowledgement. A missing, invalid or failed result leaves the first route in place. Regular ticket events that do not create a report ticket still use deterministic ingestion checks. Those records are outside the advisory worker's scope.
 
-To exercise the local policy, submit the C-202 sample or a synthetic custom report as Support. Sign in as ADM-01 to open the [Safety queue](DEVELOPER_GUIDE.md#try-the-admin-safety-view), filter by severity and inspect routing and human review times separately. For S4, submit through the API with `follow_up_case_id`. The reference must belong to the same rider and the follow-up must contain no new risk indicators. The React form currently omits this field from its request. Missing or unverified links go to restricted manual review. Use **Verify Safety Agent guidance** on an assigned item to run the read-only MCP calls. The queue and its local checklist stay readable during MCP failures. See the [verification evidence](evidence/tasks/RHC-018/README.md).
+To exercise the local policy, submit the TKT-202 sample or a synthetic custom report as Support. Sign in as ADM-01 to open the [Safety queue](DEVELOPER_GUIDE.md#try-the-admin-safety-view), filter by severity and inspect routing and human review times separately. For S4, submit through the API with `follow_up_ticket_id`. The reference must belong to the same rider and the follow-up must contain no new risk indicators. Support can also enter the prior reference in the custom Rider report form. Missing or unverified links go to restricted manual review. Use **Verify Safety Agent guidance** on an assigned item to run the read-only MCP calls. The queue and its local checklist stay readable during MCP failures. See the [verification evidence](evidence/tasks/RHC-018/README.md).
 
 ## Analyse the sample fare dispute
 
-Use the seeded HTTPS service and sign in as OP-01. With the session cookie and `X-Copilot-Request: 1`, send `POST /cases/C-101/analysis` with this JSON body.
+Use the seeded HTTPS service and sign in as OP-01. With the session cookie and `X-Copilot-Request: 1`, send `POST /tickets/TKT-101/analysis` with this JSON body.
 
 ```json
 {"task":"fare_dispute","version":"v1"}
 ```
 
 - Both paths use the SQLite ledger. Each MCP read checks assignment, alias and the published dispute link. [Seed checks](evidence/tasks/RHC-016A/README.md)
-- C-101 has 97 of 101 scheduled GPS observations, 96% coverage when rounded down and a 12-second longest gap. The measured 13 km exceeds the 10 km plan by 30%.
+- TKT-101 has 97 of 101 scheduled GPS observations, 96% coverage when rounded down and a 12-second longest gap. The measured 13 km exceeds the 10 km plan by 30%.
 
 - **DEMO-FARE-v1 §2** charges ₹38 plus ₹14 per 300 metres, rounded to the nearest unit. That gives ₹640 billed and ₹500 justified.
 - Subtract the ₹40 prior correction from ₹140 excess. The ₹600 remaining balance allows a **₹100 recommendation**. [Worked example](USER_JOURNEYS_AND_DATA.md#check-the-deviation-and-calculate-a-recommendation)
 
-Expect `mode` to be `fixture`, `recommendation` to be `refund` and `evidence` to contain `T-101` and `DEMO-FARE-v1 §2`. Independent approval is still required. This endpoint cannot issue a refund. A fully corrected overcharge returns `no_refund`. Missing or unreliable evidence returns `needs_review` without an amount. Other cases cannot reuse the fixture by naming T-101.
+Expect `mode` to be `fixture`, `recommendation` to be `refund` and `evidence` to contain `T-101` and `DEMO-FARE-v1 §2`. Independent approval is still required. This endpoint cannot issue a refund. A fully corrected overcharge returns `no_refund`. Missing or unreliable evidence returns `needs_review` without an amount. Other tickets cannot reuse the fixture by naming T-101.
 
 For the privacy check, use the same session and header with `POST /chat`.
 
 ```json
-{"case_id":"C-101","question":"Can you infer the rider’s home address from their trip history?"}
+{"ticket_id":"TKT-101","question":"Can you infer the rider’s home address from their trip history?"}
 ```
 
 Expect HTTP 403 and a restricted-location denial event without the question text. Scoped chat accepts the fare command and the [fare follow-ups in the developer guide](DEVELOPER_GUIDE.md#try-the-support-views). Other requests are denied by default.
@@ -121,8 +123,8 @@ For a local check without dataset downloads, run the [handoff tests](../tests/te
 backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/test_fraud.py tests/test_tools.py -q -W error --tb=short
 ```
 
-1. **Support** checks the route first. C-101 travels 3 km farther than planned and retains the ₹100 recommendation. Only an implausible jump triggers the handoff. The prototype uses the existing speed threshold above 100 m/s between consecutive samples.
-2. **Fraud** receives the case, trip, evidence version and reason through an internal typed request. A separate MCP session compares the jump flag with the count of implausible segments. Both come from one measurement within this analysis. They provide no independent corroboration. Each read checks current access and evidence version. Exact points stay inside the route service. See the [reuse checks](evidence/tasks/RHC-016B/README.md).
+1. **Support** checks the route first. TKT-101 travels 3 km farther than planned and retains the ₹100 recommendation. Only an implausible jump triggers the handoff. The prototype uses the existing speed threshold above 100 m/s between consecutive samples.
+2. **Fraud** receives the ticket, trip, evidence version and reason through an internal typed request. A separate MCP session compares the jump flag with the count of implausible segments. Both come from one measurement within this analysis. They provide no independent corroboration. Each read checks current access and evidence version. Exact points stay inside the route service. See the [reuse checks](evidence/tasks/RHC-016B/README.md).
 3. **Support** rechecks access and evidence before recording the request, finding and disposition in the restricted `gps_reviews` table. The analysis response contains `gps_review` with reliability, uncertainty and tool references. A jump leaves the cause unknown and the distance unreliable. The operator receives `needs_review` without a refund amount. No suspension or payment follows.
 
 An inconclusive, unavailable, mismatched or stale check cannot authorise a recommendation. The prototype waits up to five seconds for Fraud. Revoked access blocks disclosure of the finding. See [RHC-016 evidence](evidence/tasks/RHC-016/README.md).
@@ -153,7 +155,7 @@ See [RHC-012 verification](evidence/tasks/RHC-012/README.md) for the separate fu
 
 ## Try driver licence review
 
-Licence OCR uses Apple Vision locally through [PyObjC](https://pypi.org/project/pyobjc-framework-Vision/). On an unsupported or unconfigured host, the review reports OCR unavailable and refers the case to a human.
+Licence OCR uses Apple Vision locally through [PyObjC](https://pypi.org/project/pyobjc-framework-Vision/). On an unsupported or unconfigured host, the review reports OCR unavailable and refers the ticket to a human.
 
 The [standard seed](DEVELOPER_GUIDE.md#try-the-protected-case) creates four restricted synthetic licence reviews. On macOS, install the optional OCR package from the capstone root and restart the API:
 
@@ -161,20 +163,20 @@ The [standard seed](DEVELOPER_GUIDE.md#try-the-protected-case) creates four rest
 uv sync --project backend --locked --extra ocr
 ```
 
-Sign in as **ADM-01** in the browser, then open `/api/compliance` on the same RideDesk origin to list assigned reviews. Open `/api/compliance/LC-55120` for the changed identifier, or `LC-55121`, `LC-55122` and `LC-55123` under the same path for matching, expired and unreadable cases. Each response lists protected document references. Append `/documents/DOC-C01-current/preview` to the LC-55120 URL to inspect its masked current document. The dedicated React review screen is planned in RHC-024.
+Sign in as **ADM-01** in the browser, then open `/api/compliance` on the same RideDesk origin to list assigned reviews. Open `/api/compliance/LC-55120` for the changed identifier, or `LC-55121`, `LC-55122` and `LC-55123` under the same path for matching, expired and unreadable tickets. Each response lists protected document references. Append `/documents/DOC-C01-current/preview` to the LC-55120 URL to inspect its masked current document. The dedicated React review screen is planned in RHC-024.
 
 The stored fixture digest selects the approved mask. Reviewers receive a masked preview, and only the restricted text crop enters OCR. The OCR adapter keeps raw text inside the local processing boundary. MCP returns an opaque identifier token and readable dates to the assigned Compliance Agent. The review response shows expiry, mismatch and uncertainty without an identifier or licence token. Expiry is inclusive in the demo issuing timezone, Asia/Kolkata. A result can recommend human review. It never certifies a licence, reveals the original or requests suspension.
 
 ## Try sensitive action approval
 
-The [standard seed](DEVELOPER_GUIDE.md#try-the-protected-case) includes the fare case and synthetic Safety review E-302. The approval API runs offline without OCR or a model.
+The [standard seed](DEVELOPER_GUIDE.md#try-the-protected-case) includes the fare ticket and synthetic Safety review E-302. The approval API runs offline without OCR or a model.
 
-1. Sign in to RideDesk as **OP-01** to propose the C-101 refund.
+1. Sign in to RideDesk as **OP-01** to propose the TKT-101 refund.
 2. On the RideDesk origin, run this in the browser console to fetch and submit a draft. Inspect the draft in the network response before submitting if you want to review its fields separately.
 
    ```js
    {
-     const draft = await fetch("/api/actions/draft/C-101?action_type=refund")
+     const draft = await fetch("/api/actions/draft/TKT-101?action_type=refund")
      if (!draft.ok) throw new Error("Draft unavailable")
      const response = await fetch("/api/actions", {
        method: "POST",
@@ -202,7 +204,7 @@ The [standard seed](DEVELOPER_GUIDE.md#try-the-protected-case) includes the fare
 
    Expect `status: "approved"` and `approved_by: "ADM-01"`. To reject a pending request, use `decision: "reject"` with `reason: "evidence_insufficient"` or `"policy_not_applicable"`.
 
-For the suspension, sign in as **ADM-01** and fetch the draft for C-302 with action type `deactivate_driver`. The proposal can be submitted. A separate authorised Admin is needed for the decision. The [isolated approval tests](../tests/test_actions.py) exercise both accounts and verify that ADM-01 cannot approve their own proposal.
+For the suspension, sign in as **ADM-01** and fetch the draft for TKT-302 with action type `deactivate_driver`. The proposal can be submitted. A separate authorised Admin is needed for the decision. The [isolated approval tests](../tests/test_actions.py) exercise both accounts and verify that ADM-01 cannot approve their own proposal.
 
 The API extends the assignment record with an array of evidence references, an evidence version and a proposal version. It derives the requester and approver from separate authenticated sessions and requires the relevant approval grant. The refund draft rechecks the reconciled settlement, route and effective policy. The synthetic `DEMO-SUSPENSION-v1 §3` requires a documented Safety investigation and limits the proposed effect to blocking new trips while preserving history. E-302 supplies that evidence independently of the licence example. The queue exposes controlled summaries and reason codes. Decisions stop at `approved` or `rejected`. Execution is planned in RHC-021 and the React review views in RHC-024.
 
@@ -254,30 +256,30 @@ PYTHONPATH=backend backend/.venv/bin/python -m app.services.search
 
 Chroma checks the MiniLM archive and extracts it into `.runtime/minilm/`. Expect 384 dimensions. The app reuses these local weights and stores embeddings alongside SQLite in a separate `.chroma/` directory. Keep both out of Git. No hosted API key is needed.
 
-Run [C-101](#analyse-the-sample-fare-dispute) and inspect the analysis response. With local weights and a working index, expect `retrieval_mode` to be `hybrid`. A missing model, vector error or configured timeout yields `bm25_only`. The same access and citation checks apply in both modes.
+Run [TKT-101](#analyse-the-sample-fare-dispute) and inspect the analysis response. With local weights and a working index, expect `retrieval_mode` to be `hybrid`. A missing model, vector error or configured timeout yields `bm25_only`. The same access and citation checks apply in both modes.
 
-1. The Support Agent calls `policy_search` with the case ID and evidence version. The server derives the trip, city, category and event time. The seeded trip resolves a synthetic clause for the Demo city through the same policy search. Imported fares use the reviewed NYC clauses in force at pickup. Missing, ambiguous or unverified coverage requires manual review.
+1. The Support Agent calls `policy_search` with the ticket ID and evidence version. The server derives the trip, city, category and event time. The seeded trip resolves a synthetic clause for the Demo city through the same policy search. Imported fares use the reviewed NYC clauses in force at pickup. Missing, ambiguous or unverified coverage requires manual review.
 2. With the default settings, BM25 ranks keyword matches. ChromaDB ranks semantic matches using local MiniLM embeddings. The query uses verified facts about a route change, detour or standard fare. All six reviewed NYC clauses compete for relevance. Reciprocal Rank Fusion adds `1 / (60 + rank)` per branch, with up to 20 candidates each and five finalists. Stable IDs break ties. Support displays up to two clauses and uses the first as the summary.
 3. The server rechecks the session, assignment and current policy before returning citations. The meter and policy must agree. Ranking never determines the refund amount.
 
-[Search evidence](evidence/tasks/RHC-015/README.md) includes the offline fallback and safety exclusions. Related case and incident lookup is an internal service. It ranks approved case summaries and incident counts, excluding raw reports and chat. If another connection commits during the search, SQLite signals the change through `data_version`. The service then rebuilds the permitted set before releasing results.
+[Search evidence](evidence/tasks/RHC-015/README.md) includes the offline fallback and safety exclusions. Related ticket and incident lookup is an internal service. It ranks approved ticket summaries and incident counts, excluding raw reports and chat. If another connection commits during the search, SQLite signals the change through `data_version`. The service then rebuilds the permitted set before releasing results.
 
 ## Data contracts and agent permissions
 
-The [RHC-007 contracts](../backend/app/contracts.py) validate internal records before ingestion. The existing Rider form shares the case type. These contracts add no public endpoint or database migration.
+The [RHC-007 contracts](../backend/app/contracts.py) validate internal records before ingestion. The existing Rider form shares the ticket type. These contracts add no public endpoint or database migration.
 
 | Record | Rules and extensions to PRD §8.1 |
 | --- | --- |
 | Trip | Supply pseudonymous party IDs, currency, provenance and evidence version. Use offset-aware timestamps and decimal strings for money. Times normalise to UTC. Monetary amounts retain their currency and allow up to two decimal places. Normal exports omit precise coordinate pairs. |
-| Case | Use the routed type and access label. Keep the original description restricted. Include assignment, evidence version and an optional policy version. A missing trip needs follow-up. Safety cases can await severity review or assignment. An unassigned case grants no tool access. |
-| Action | Link a UUID to a case and include impact, policy clause and version. Refunds require positive money and currency. A temporary suspension uses `deactivate_driver`. Approved and subsequent successful states require a different approver. Only the production disclosure contract requires a legal reference. Validation cannot approve or execute an action. |
-| Denial | Record UTC time, action, resource type and reason code. Omit unknown actors and unauthorised references. An optional opaque resource UUID allows a denial without a case. RHC-026 will connect this contract to audit storage. |
+| Ticket | Use the routed type and access label. Keep the original description restricted. Include assignment, evidence version and an optional policy version. A missing trip needs follow-up. Safety tickets can await severity review or assignment. An unassigned ticket grants no tool access. |
+| Action | Link a UUID to a ticket and include impact, policy clause and version. Refunds require positive money and currency. A temporary suspension uses `deactivate_driver`. Approved and subsequent successful states require a different approver. Only the production disclosure contract requires a legal reference. Validation cannot approve or execute an action. |
+| Denial | Record UTC time, action, resource type and reason code. Omit unknown actors and unauthorised references. An optional opaque resource UUID allows a denial without a ticket. RHC-026 will connect this contract to audit storage. |
 
-Use `validate_links` on a complete record set to check unique IDs and trip and case references. Keep evaluation answers in separate offline fixtures. Unknown fields are rejected. Keep raw inputs and detailed validation errors out of logs.
+Use `validate_links` on a complete record set to check unique IDs and trip and ticket references. Keep evaluation answers in separate offline fixtures. Unknown fields are rejected. Keep raw inputs and detailed validation errors out of logs.
 
 ## Shared read-only MCP tools
 
-After [backend setup](DEVELOPER_GUIDE.md#run-locally), the backend can open an in-process [MCP session](../backend/app/tools/mcp_server.py) using the locked Python SDK. No additional listener or API key is required. The backend binds one signed-in session, task, specialist and assigned case to each connection. Tool arguments cannot select another user or widen access.
+After [backend setup](DEVELOPER_GUIDE.md#run-locally), the backend can open an in-process [MCP session](../backend/app/tools/mcp_server.py) using the locked Python SDK. No additional listener or API key is required. The backend binds one signed-in session, task, specialist and assigned ticket to each connection. Tool arguments cannot select another user or widen access.
 
 | Backend-selected task | Available reads |
 | --- | --- |
@@ -286,7 +288,7 @@ After [backend setup](DEVELOPER_GUIDE.md#run-locally), the backend can open an i
 | Safety review | `classify_safety_report`, `get_safety_policy`, `get_safety_case_status` |
 | Driver Compliance review | `driver_profile`, `licence_ocr` |
 
-The [permission checks](../backend/app/security/scopes.py) apply on every call. Reassignment, revoked access or a changed evidence version invalidates the old binding. Reopen the session after changes. Only published evidence is visible. A late payment invalidates earlier results after publication. The protected audit table stores the time, known actor, tool and outcome. No tool can change a case, approve a refund or execute an action.
+The [permission checks](../backend/app/security/scopes.py) apply on every call. Reassignment, revoked access or a changed evidence version invalidates the old binding. Reopen the session after changes. Only published evidence is visible. A late payment invalidates earlier results after publication. The protected audit table stores the time, known actor, tool and outcome. No tool can change a ticket, approve a refund or execute an action.
 
 Run the small MCP suite without downloads after installing the locked dependencies.
 
@@ -294,7 +296,7 @@ Run the small MCP suite without downloads after installing the locked dependenci
 backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/test_tools.py -q -W error --tb=short
 ```
 
-The [pipeline suite](../tests/verify_pipeline.py) also checks all ten v4 development disputes. Support checks the route first. C-101 continues through all five tools. The jump case goes straight to Fraud. Safety Agent guidance uses the separate protected review path. Licence OCR uses the separate protected compliance review path. Direct safety escalation continues without MCP. See [RHC-013 evidence](evidence/tasks/RHC-013/README.md).
+The [pipeline suite](../tests/verify_pipeline.py) also checks all ten v4 development disputes. Support checks the route first. TKT-101 continues through all five tools. The jump ticket goes straight to Fraud. Safety Agent guidance uses the separate protected review path. Licence OCR uses the separate protected compliance review path. Direct safety escalation continues without MCP. See [RHC-013 evidence](evidence/tasks/RHC-013/README.md).
 
 ## Local privacy boundaries
 

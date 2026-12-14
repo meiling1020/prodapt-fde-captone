@@ -14,9 +14,9 @@ Run dataset commands from the capstone directory.
 
 ## Bundled demo samples
 
-- [reports.json](../data/samples/reports.json) holds the synthetic Rider reports for C-101 and C-202. Intake validates these examples at startup. C-202 enters the restricted queue only when submitted.
-- [fare.json](../data/samples/fare.json) links C-101 to its trip, sampling plan, 97 GPS observations, policy, tariff and payment events. Four missing observations are intentional. The recommendation is calculated from the evidence.
-- [suspension.json](../data/samples/suspension.json) supplies the restricted C-302 Safety review for D-55120. The seed also generates four synthetic licence reviews assigned to ADM-01.
+- [reports.json](../data/samples/reports.json) holds the synthetic Rider reports for TKT-101 and TKT-202. Intake validates these examples at startup. TKT-202 enters the restricted queue only when submitted.
+- [fare.json](../data/samples/fare.json) links TKT-101 to its trip, sampling plan, 97 GPS observations, policy, tariff and payment events. Four missing observations are intentional. The recommendation is calculated from the evidence.
+- [suspension.json](../data/samples/suspension.json) supplies the restricted TKT-302 Safety review for D-55120. The seed also generates four synthetic licence reviews assigned to ADM-01.
 
 Run the [one-command setup](DEVELOPER_GUIDE.md#try-the-protected-case) from `frontend/`. To try changed inputs, use a fresh SQLite path and restart the API with the same path. Existing evidence is never overwritten. Policy wording must still pass the reviewed clause checks.
 
@@ -95,7 +95,7 @@ Keep `data/generated/v4/` local. Import only `development/` during development. 
 
 | JSONL file | Evidence available to an authorised processor |
 | --- | --- |
-| `disputes` and `trips` | Case ID, access scope and trip reference. The unchanged NYC trip provides timestamps, source miles, zones and the original USD fare proxy. |
+| `disputes` and `trips` | Ticket ID, access scope and trip reference. The unchanged NYC trip provides timestamps, source miles, zones and the original USD fare proxy. |
 | `traces` and `points` | Dispute schedules add planned metres, seconds and any confirmed rider or dispatch change. Order restricted GPS by event time. Use expected counts before gaps. |
 | `fares` and `policies` | Fixed cents plus billed units at cents per 100 m. Resolve the NYC fare PDF by ID and check pickup time against its inclusive start and exclusive end. |
 | `payments` | Match payment and obligation IDs, check settlement and subtract corrections once. The refundable balance is a current cap in cents. Event amounts are decimal currency strings. |
@@ -137,6 +137,8 @@ To verify ingestion, replay and incident ranking together, use the [pipeline che
 ```sh
 backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/verify_pipeline.py -qs -W error --tb=short
 ```
+
+Frozen files retain their original keys. The importer accepts `case_id` in dispute and safety inputs while the runtime API uses `ticket_id`. A source contact ID such as `K-1` identifies the imported event. The workbench uses the linked ticket ID.
 
 ### Verify frozen datasets
 

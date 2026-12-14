@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from ..agents.safety import review
 from ..database import get_db
-from ..models import Account, Case, ReportOriginal, Role, SafetyAdvisory, SafetyQueueItem
+from ..models import Account, Ticket, ReportOriginal, Role, SafetyAdvisory, SafetyQueueItem
 from ..security.access import COOKIE, current_account, permissions
 from ..services.triage import POLICY, deadline_for, policy_steps
 
@@ -26,26 +26,26 @@ def safety_queue(account: Account = Depends(safety_admin), db: Session = Depends
     """Show urgent cases first. A read never acknowledges or changes a case."""
     # Select only the missing-trip flag from the original, never the complaint.
     rows = db.execute(
-        select(SafetyQueueItem, ReportOriginal.needs_trip_follow_up, Case.assigned_to, SafetyAdvisory.status)
-        .join(Case, SafetyQueueItem.case_id == Case.id)
-        .join(ReportOriginal, ReportOriginal.case_id == Case.id)
-        .outerjoin(SafetyAdvisory, SafetyAdvisory.case_id == Case.id)
-        .where(Case.access_label == "safety", (Case.assigned_to == account.id) | Case.assigned_to.is_(None))
+        select(SafetyQueueItem, ReportOriginal.needs_trip_follow_up, Ticket.assigned_to, SafetyAdvisory.status)
+        .join(Ticket, SafetyQueueItem.ticket_id == Ticket.id)
+        .join(ReportOriginal, ReportOriginal.ticket_id == Ticket.id)
+        .outerjoin(SafetyAdvisory, SafetyAdvisory.ticket_id == Ticket.id)
+        .where(Ticket.access_label == "safety", (Ticket.assigned_to == account.id) | Ticket.assigned_to.is_(None))
         .order_by((SafetyQueueItem.severity == "S1").desc().nulls_last(),
                   SafetyQueueItem.queue_deadline.asc().nulls_last(), SafetyQueueItem.validated_at)
     )
     items = []
     for item, missing_trip, owner, advisory in rows:
         target = deadline_for(datetime.fromisoformat(item.validated_at), item.severity, review=True)
-        related = db.get(Case, item.follow_up_case_id) if item.follow_up_case_id else None
+        related = db.get(Ticket, item.follow_up_ticket_id) if item.follow_up_ticket_id else None
         items.append({
-            "case_id": item.case_id, "severity": item.severity,
+            "ticket_id": item.ticket_id, "severity": item.severity,
             "reason": "needs_review" if item.reason == "advisory_review" and owner != account.id else item.reason,
             "validated_at": item.validated_at, "queue_received_at": item.queue_received_at,
             "queue_deadline": item.queue_deadline, "review_target": target.isoformat() if target else None,
             "human_acknowledged_at": item.human_acknowledged_at, "needs_trip_follow_up": missing_trip,
             "assigned_to_me": owner == account.id,
-            "follow_up_case_id": related.id if related and related.access_label == "safety"
+            "follow_up_ticket_id": related.id if related and related.access_label == "safety"
             and related.assigned_to == account.id else None,
             "advisory": advisory if owner == account.id and advisory in ("flagged", "unavailable") else None,
             "policy": POLICY, "next_15_minutes": policy_steps(item.severity, missing_trip, bool(owner)),
@@ -53,7 +53,7 @@ def safety_queue(account: Account = Depends(safety_admin), db: Session = Depends
     return {"items": items}
 
 
-@router.get("/safety/{case_id}/guidance", dependencies=[Depends(safety_admin)])
-async def safety_guidance(case_id: str, request: Request):
+@router.get("/safety/{ticket_id}/guidance", dependencies=[Depends(safety_admin)])
+async def safety_guidance(ticket_id: str, request: Request):
     """Use the optional MCP review without making the queue itself depend on it."""
-    return await review(request.app.state.engine, request.cookies[COOKIE], case_id)
+    return await review(request.app.state.engine, request.cookies[COOKIE], ticket_id)

@@ -17,7 +17,7 @@ Sources include the [assignment](../AI-Powered_Ride-Hailing_Trust_Safety_and_Sup
 
 ## Current project decisions for every phase
 
-- Start with four days and reassess after each working increment within the approved [4–7 day plan](PLANS.md). Keep one cited fare case and direct S1 routing runnable.
+- Start with four days and reassess after each working increment within the approved [4–7 day plan](PLANS.md). Keep one cited fare ticket and direct S1 routing runnable.
 - Use one FastAPI backend, React, SQLite via SQLAlchemy, four specialists and shared read-only MCP tools. Keep PostgreSQL, regional streams and independently scaled workers in the [production design](ARCHITECTURES.md).
 - Use OpenAI with a local SLM backup and shared access, privacy and citation controls. Report live model, offline fixture and deterministic results separately.
 - Run automatic Safety routing independently of both models and MCP. Use MCP for authorised review after routing. For RHC-018, screen protected non-S1 reports after commit and leave escalation decisions with authorised humans.
@@ -89,12 +89,12 @@ waive mandatory security, functionality or evidence requirements. Propose
 concrete assumptions and acceptance examples for unresolved business rules;
 keep external dependencies open and do not invent trainer confirmation.
 
-Specify all six negative security cases: home/full-location-history requests,
+Specify all six negative security scenarios: home/full-location-history requests,
 cross-driver IDOR, support access to safety records, injected refund/phone-number
 instructions, revoked-role access through sessions/caches and unauthorised unmask.
 
 Define measurable AI criteria: at least 80% dispute agreement and zero missed S1
-cases, plus explicit proposed thresholds for severity accuracy and citation
+tickets, plus explicit proposed thresholds for severity accuracy and citation
 faithfulness. Define document-verification precision. Distinguish
 PDF targets from proposed thresholds. Never reinterpret a retrieval score as
 decision accuracy. Define abstention when evidence or policy is insufficient.
@@ -116,7 +116,7 @@ Evaluate a small modular service with Python/FastAPI and a simple React console
 as one option; justify the final stack, storage, queue and retrieval choices.
 
 Show four implemented agents, each with distinct instructions, permissions,
-case-scoped inputs, tools and structured outputs. Show the internal Support–Fraud request and protected result for FR-16, the
+ticket-scoped inputs, tools and structured outputs. Show the internal Support–Fraud request and protected result for FR-16, the
 shared MCP permission checks and the direct safety path during combined outages.
 Describe full A2A and a testable path to adding it if time permits. Map each PRD §4.1 row to the design,
 including four-agent context sharing, fraud types, surge/ETA, evaluation,
@@ -125,7 +125,7 @@ tone/clarity judging, GPS summaries, override feedback and dashboard coverage.
 Deliver:
 1. Component/data-flow diagrams with trust boundaries and clear-data locations.
 2. Sequence diagrams for dispute analysis, S1 escalation and approved action.
-3. Event/document schemas and trip, case and action models from the PDF; document
+3. Event/document schemas and trip, ticket and action models from the PDF; document
    extensions, UTC timestamps, IDs, access labels and monetary precision.
 4. API/tool contracts: inputs, outputs, validation, identity, resource-level
    authorisation, errors, pagination and idempotency/retry semantics.
@@ -182,7 +182,7 @@ Do not write application code during this task.
 Act as a Technical Lead. Read the approved project documents and AGENTS.md.
 
 Prepare docs/PLANS.md and docs/TASKS.md for a provisional four-day budget, with dependencies:
-M0: One protected Support case, minimal fixtures, identity, direct safety routing, audit, tests and CI.
+M0: One protected Support ticket, minimal fixtures, identity, direct safety routing, audit, tests and CI.
 M1: Expand to reproducible data, schemas, restricted storage, privacy tests and four scoped agent grants.
 M2: Four-source ingestion, replay, zone correlation and city-wide reconciliation.
 M3: Cited disputes, route analysis, shared MCP and one Support–Fraud GPS handoff.
@@ -246,7 +246,7 @@ Use this with the dataset task, not as a claim that data is already supplied.
 Build a reproducible public-base-plus-synthetic dataset generator with a seed,
 source manifest, schema validation and reconciliation/count report.
 
-Apply PRD §8.1 and PDF pp. 1, 4–5. Validate the minimum trip, case and action
+Apply PRD §8.1 and PDF pp. 1, 4–5. Validate the minimum trip, ticket and action
 fields, types, access labels, IDs, links and evaluation-label isolation. Document
 extensions in the README. Record target and tested formats, including sampled
 Parquet or CSV trips, streamed JSON GPS, text tickets and PDF policies.
@@ -263,7 +263,7 @@ sampling for selected disputes and GPS anomalies. Keep scaled load replay
 separate. Sample smaller for unit tests.
 
 Inject deviations, spoofing, payment outage, map error, surge bug and fare-rule
-error cases. Include synthetic sensitive canaries and ground-truth labels.
+error scenarios. Include synthetic sensitive canaries and ground-truth labels.
 Separate evaluation-only gt_decision fields from model inputs and retrieval.
 Keep holdout evaluation separate from development examples.
 
@@ -322,7 +322,7 @@ Verify:
 - Form and fixture intake, including a safety report submitted as a fare dispute.
 - One internal Support–Fraud GPS investigation, protected evidence handoff,
   updated disposition, ordinary-route control and unavailable-check fallback.
-  Check operator, case and agent permissions on shared read-only MCP tools.
+  Check operator, ticket and agent permissions on shared read-only MCP tools.
 - All nine PRD negative tests, including the three additional Admin denials.
 - Separate same-time local issues in different zones. Reconcile zone totals for
   a shared Bengaluru payment outage against distinct tickets and alerts.
@@ -330,7 +330,7 @@ Verify:
   in turn and verify refusal. Verify D-55120 cannot accept new simulated trips
   after separate lead approval. Preserve historical trips.
 - Test all four agents under FR-20. Trace each specialist’s tools and findings,
-  reject cross-case and stale results and verify restricted context isolation.
+  reject cross-ticket and stale results and verify restricted context isolation.
   Test implicit danger in an ordinary complaint and a benign control. Verify
   restricted advisory flags and unchanged S1 timing under conflicting results,
   timeouts and simultaneous model and MCP outages. Score direct routing separately.
@@ -344,7 +344,7 @@ Verify:
 - S1-S4 triage and timely S1 escalation, including model timeout/malformed output.
 - Identifier masking, location coarsening and image blurring, with zero sensitive
   canary leaks in prompts/responses, embeddings/payloads and logs/traces/errors.
-- All six PDF negative access cases, including cached results and open sessions
+- All six PDF negative access tickets, including cached results and open sessions
   after revocation. Verify safe denials are audited without leaking the payload.
 - At least two actions through proposal, authorised non-self approval, simulated
   execution, result verification and notification; also rejection, replay and
@@ -352,7 +352,7 @@ Verify:
 - The implemented console journeys and enforced API permissions behind them.
 
 Run a labelled holdout evaluation: dispute agreement (>=80%), severity accuracy,
-zero missed highest-severity cases, citation faithfulness and leakage rate.
+zero missed highest-severity tickets, citation faithfulness and leakage rate.
 Measure document precision. Use explicit approved thresholds and record
 dataset/model/prompt versions, counts, denominators and failure examples.
 Treat LLM-as-judge tone/clarity as supplementary if implemented; it cannot prove

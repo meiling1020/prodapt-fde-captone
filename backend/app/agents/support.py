@@ -37,22 +37,22 @@ def trip_map(db, trip_id):
     return {"trip_map": {"pickup_zone": pickup, "dropoff_zone": dropoff}} if pickup and dropoff else {}
 
 
-async def investigate(engine, token, case_id, *, follow_up: FareFollowUp | None = None):
+async def investigate(engine, token, ticket_id, *, follow_up: FareFollowUp | None = None):
     """Each MCP call rechecks the same assignment and evidence version."""
     deadline = monotonic() + 30
     # This cache belongs to one analysis. Never share it across requests.
     routes = {}
     try:
         async with connect(engine, token, agent="support", task="fare_dispute",
-                           case_id=case_id, routes=routes) as (client, args):
+                           ticket_id=ticket_id, routes=routes) as (client, args):
             records = {}
             handoff = None
             for name in ("route_summary", "trip_summary", "fare_breakdown", "payment_status", "policy_search"):
                 inputs = args if name != "policy_search" else {
-                    "case_id": case_id, "evidence_version": args["evidence_version"]}
+                    "ticket_id": ticket_id, "evidence_version": args["evidence_version"]}
                 result = await client.call_tool(name, inputs)
                 if result.isError or not result.structuredContent:
-                    return needs_review(case_id, "Evidence unavailable. Check access and retry.")
+                    return needs_review(ticket_id, "Evidence unavailable. Check access and retry.")
                 records[name] = result.structuredContent
                 # Stop before reading payments or policy when distance cannot be trusted.
                 if name == "route_summary" and result.structuredContent.get("gps_jump") is True:
@@ -63,17 +63,17 @@ async def investigate(engine, token, case_id, *, follow_up: FareFollowUp | None 
             return await review_jump(engine, token, handoff, routes)
         route = Route.from_summary(records["route_summary"])
         if route.issue:
-            return needs_review(case_id, route.issue)
+            return needs_review(ticket_id, route.issue)
         if "settled" not in records["payment_status"]:
-            return needs_review(case_id, "Check for pending, duplicate or conflicting payment records.")
+            return needs_review(ticket_id, "Check for pending, duplicate or conflicting payment records.")
         policy = records["policy_search"]
         if not policy.get("policy") or policy["policy"] != records["fare_breakdown"].get("policy"):
-            return needs_review(case_id, "The applicable policy is missing or ambiguous.")
+            return needs_review(ticket_id, "The applicable policy is missing or ambiguous.")
         fare = calculate(args["trip_id"], records["trip_summary"], route,
                          records["fare_breakdown"], records["payment_status"])
     except (PermissionError, ValueError, KeyError):
-        return needs_review(case_id, "Check the trip link, GPS, fare policy and settlement for conflicts.")
-    result = analyse_dispute(case_id, fare, trip_id=args["trip_id"], policy=policy["policy"])
+        return needs_review(ticket_id, "Check the trip link, GPS, fare policy and settlement for conflicts.")
+    result = analyse_dispute(ticket_id, fare, trip_id=args["trip_id"], policy=policy["policy"])
     result["retrieval_mode"] = policy["mode"]
     if result["evidence"]:
         result["policy_clauses"] = policy["citations"]
@@ -85,7 +85,7 @@ async def investigate(engine, token, case_id, *, follow_up: FareFollowUp | None 
             # Access or evidence may have changed while a model was running.
             with Session(engine) as db:
                 account = session_account(db, digest(token))
-                current = binding(db, account, "support", "fare_dispute", case_id)
+                current = binding(db, account, "support", "fare_dispute", ticket_id)
                 if (current.trip_id, current.evidence_version) != (args["trip_id"], args["evidence_version"]):
                     raise PermissionError
                 source = fare_source(db, current)
@@ -93,7 +93,7 @@ async def investigate(engine, token, case_id, *, follow_up: FareFollowUp | None 
                     raise PermissionError
                 result.update(trip_map(db, current.trip_id))
         except (HTTPException, PermissionError, SQLAlchemyError, ValueError, KeyError):
-            return needs_review(case_id, "Access or evidence changed. Check the case and retry.")
+            return needs_review(ticket_id, "Access or evidence changed. Check the case and retry.")
         result.update(guidance.fields())
         if follow_up:
             # Answer from the same verified amounts and citations shown in the workbench.
@@ -108,7 +108,7 @@ async def review_jump(engine, token, request: fraud.GPSRequest, routes):
     try:
         async with asyncio.timeout(5):
             tools = connect(engine, token, agent="fraud", task="gps_investigation",
-                            case_id=request.case_id, routes=routes)
+                            ticket_id=request.ticket_id, routes=routes)
             finding = await fraud.investigate(tools, request)
     except Exception:
         # Do not expose transport errors, tokens or rejected evidence to the operator.
@@ -129,46 +129,46 @@ async def review_jump(engine, token, request: fraud.GPSRequest, routes):
             # Check current assignment and version in the same transaction as the trace.
             db.connection().exec_driver_sql("BEGIN IMMEDIATE")
             actor = session_account(db, digest(token))
-            current = binding(db, actor, "support", "fare_dispute", request.case_id)
+            current = binding(db, actor, "support", "fare_dispute", request.ticket_id)
             if (current.trip_id, current.evidence_version) != (request.trip_id, request.evidence_version):
                 reason, evidence = "stale", []
             else:
                 # Even on a jump, only the broad endpoints are useful to the operator.
                 route_zones = trip_map(db, current.trip_id)
             outcome = dict(reliability="uncertain", uncertainty=reason, evidence=evidence)
-            db.add(GPSReview(case_id=request.case_id, actor_id=actor.id,
+            db.add(GPSReview(ticket_id=request.ticket_id, actor_id=actor.id,
                              occurred_at=datetime.now(timezone.utc).isoformat(),
                              request=request.model_dump(), finding=outcome, disposition="needs_review"))
     except (HTTPException, PermissionError, SQLAlchemyError):
-        return needs_review(request.case_id, "The investigation could not be verified. Check access and retry.")
+        return needs_review(request.ticket_id, "The investigation could not be verified. Check access and retry.")
 
     message = ("A GPS jump makes the measured distance unreliable." if reason == "unexplained_jump"
                else "The GPS jump could not be verified against current evidence.")
-    result = needs_review(request.case_id, message + " A distance-based refund requires manual review.")
+    result = needs_review(request.ticket_id, message + " A distance-based refund requires manual review.")
     result["gps_review"] = outcome
     result.update(route_zones)
     return result
 
 
-def needs_review(case_id: str, reason: str) -> dict:
+def needs_review(ticket_id: str, reason: str) -> dict:
     """Leave the amount absent when the available records cannot justify a decision."""
     return {
-        "case_id": case_id, "mode": "rules", "recommendation": "needs_review",
+        "ticket_id": ticket_id, "mode": "rules", "recommendation": "needs_review",
         "explanation": reason, "evidence": [], "next_step": "Review the missing or unreliable evidence",
         **generation.Guidance().fields(),
     }
 
 
-def analyse_dispute(case_id: str, evidence: FareEvidence | None, *, trip_id: str, policy: str) -> dict:
+def analyse_dispute(ticket_id: str, evidence: FareEvidence | None, *, trip_id: str, policy: str) -> dict:
     """Recommend a disposition. This function cannot approve or issue a refund."""
     if not evidence or not evidence.route or evidence.trip_id != trip_id:
-        return needs_review(case_id, "No verified trip and route are linked to this case.")
+        return needs_review(ticket_id, "No verified trip and route are linked to this case.")
     if not policy or evidence.policy != policy:
-        return needs_review(case_id, "The applicable fare policy could not be verified.")
+        return needs_review(ticket_id, "The applicable fare policy could not be verified.")
 
     route = evidence.route
     if route.issue:
-        return needs_review(case_id, route.issue)
+        return needs_review(ticket_id, route.issue)
     excess = max(Decimal(0), route.actual_km - route.expected_km)
     percent = excess * 100 / route.expected_km
     deviation = route.deviation
@@ -180,14 +180,14 @@ def analyse_dispute(case_id: str, evidence: FareEvidence | None, *, trip_id: str
     # Zero is a valid amount. An unknown correction or balance cannot default to zero.
     for value in (settled, justified, prior, remaining):
         if value is None or not value.is_finite() or value < 0 or value != value.quantize(Decimal("0.01")):
-            return needs_review(case_id, "Payment or reconstructed fare evidence is missing or invalid.")
+            return needs_review(ticket_id, "Payment or reconstructed fare evidence is missing or invalid.")
     if prior > settled or remaining > settled - prior:
-        return needs_review(case_id, "The payment balance conflicts with previous corrections.")
+        return needs_review(ticket_id, "The payment balance conflicts with previous corrections.")
 
     # The quote is only an estimate. Compare the settlement with the verified fare.
     overcharge = max(Decimal(0), settled - justified)
     if overcharge and not deviation:
-        return needs_review(case_id, "The route does not establish a covered detour.")
+        return needs_review(ticket_id, "The route does not establish a covered detour.")
     outstanding = max(Decimal(0), overcharge - prior)
     amount = min(remaining, outstanding)
     symbol = CURRENCY_SYMBOLS.get(evidence.currency, evidence.currency + " ")
@@ -200,7 +200,7 @@ def analyse_dispute(case_id: str, evidence: FareEvidence | None, *, trip_id: str
         explanation += f" Refundable funds limit the recommendation to {symbol}{amount:.2f}."
 
     return {
-        "case_id": case_id, "mode": "fixture" if evidence.fixture else "rules", "route_deviation": deviation,
+        "ticket_id": ticket_id, "mode": "fixture" if evidence.fixture else "rules", "route_deviation": deviation,
         "route": route.summary(), "components": evidence.components,
         # Present the verified values as data so the UI never has to parse prose.
         "fare_comparison": {

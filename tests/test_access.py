@@ -5,7 +5,7 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
 from app.database import open_database
-from app.models import Account, Case, DriverReview, LoginSession, Role, SafetyQueueItem, SourceEvent, SuspensionReview
+from app.models import Account, Ticket, DriverReview, LoginSession, Role, SafetyQueueItem, SourceEvent, SuspensionReview
 from app.security.access import ADMIN_GRANTS, COOKIE, PASSWORDS, digest, permissions
 from app.seeds.demo import DEMO_ACCOUNTS, SeedPasswords, seed, seed_base
 
@@ -14,26 +14,26 @@ pytestmark = pytest.mark.anyio
 
 async def test_case_visibility_and_role_boundaries(access, sign_in):
     client, engine, _ = access
-    assert (await client.get("/cases/C-101")).status_code == 401
+    assert (await client.get("/tickets/TKT-101")).status_code == 401
     await sign_in("OP-01")
-    response = await client.get("/cases/C-101")
-    assert response.json() == {"case_id": "C-101", "type": "fare_dispute"}
+    response = await client.get("/tickets/TKT-101")
+    assert response.json() == {"ticket_id": "TKT-101", "type": "fare_dispute"}
     assert response.headers["cache-control"] == "no-store"
     with Session(engine) as db:
-        db.get(Case, "C-101").access_label = "safety"
+        db.get(Ticket, "TKT-101").access_label = "safety"
         db.commit()
-    assert (await client.get("/cases/C-101")).status_code == 404
+    assert (await client.get("/tickets/TKT-101")).status_code == 404
     with Session(engine) as db:
-        db.get(Case, "C-101").access_label = "support"
+        db.get(Ticket, "TKT-101").access_label = "support"
         db.commit()
     await sign_in("OP-02")
-    other = await client.get("/cases/C-101")
-    missing = await client.get("/cases/unknown")
+    other = await client.get("/tickets/TKT-101")
+    missing = await client.get("/tickets/unknown")
     assert other.status_code == missing.status_code == 404
     assert other.json() == missing.json()
     for key in ("D-100", "ADM-01"):
         await sign_in(key)
-        assert (await client.get("/cases/C-101")).status_code == 403
+        assert (await client.get("/tickets/TKT-101")).status_code == 403
 
 
 async def test_admin_grants_and_revocation(access, sign_in):
@@ -43,19 +43,19 @@ async def test_admin_grants_and_revocation(access, sign_in):
     with Session(engine) as db:
         account = db.get(Account, "ADM-01")
         account.grants = ["support", "refund_approval", "phone_unmask"]
-        db.get(Case, "C-101").assigned_to = account.id
+        db.get(Ticket, "TKT-101").assigned_to = account.id
         db.commit()
     assert (await client.get("/auth/me")).status_code == 401
     await sign_in("ADM-01")
     assert (await client.get("/auth/me")).json()["permissions"] == ["refund_approval", "support"]
-    assert (await client.get("/cases/C-101")).status_code == 200
+    assert (await client.get("/tickets/TKT-101")).status_code == 200
     with Session(engine) as db:
         admin = db.get(Account, "ADM-01")
         admin.grants.remove("support")
         db.commit()
-    assert (await client.get("/cases/C-101")).status_code == 401
+    assert (await client.get("/tickets/TKT-101")).status_code == 401
     await sign_in("ADM-01")
-    assert (await client.get("/cases/C-101")).status_code == 403
+    assert (await client.get("/tickets/TKT-101")).status_code == 403
 
 
 @pytest.mark.parametrize("field,value", [("active", False), ("role", Role.DRIVER)])
@@ -73,7 +73,7 @@ async def test_access_change_revokes_every_session(access, field, value, sign_in
     for token in tokens:
         client.cookies.clear()
         client.cookies.set(COOKIE, token)
-        assert (await client.get("/cases/C-101")).status_code == 401
+        assert (await client.get("/tickets/TKT-101")).status_code == 401
 
 
 async def test_credentials_and_request_validation(access, request_headers):
@@ -108,7 +108,7 @@ async def test_expiry_logout_and_replay(access, sign_in, request_headers):
     assert (await client.post("/auth/logout", headers=request_headers)).status_code == 204
     assert COOKIE not in client.cookies
     client.cookies.set(COOKIE, token)
-    assert (await client.get("/cases/C-101")).status_code == 401
+    assert (await client.get("/tickets/TKT-101")).status_code == 401
 
 
 async def test_permissions_fail_closed():
@@ -140,8 +140,8 @@ def test_interactive_seed_prompts_only_for_missing_passwords(tmp_path, monkeypat
         with Session(engine) as db, db.begin():
             seed(db, interactive=True)
             assert len(prompts) == 1
-            assert db.get(Case, "C-101").assigned_to == "OP-01"
-            assert db.get(SuspensionReview, "C-302").reviewed_by == "ADM-01"
+            assert db.get(Ticket, "TKT-101").assigned_to == "OP-01"
+            assert db.get(SuspensionReview, "TKT-302").reviewed_by == "ADM-01"
             assert db.get(DriverReview, "LC-55120").assigned_to == "ADM-01"
             assert {a.id for a in db.scalars(select(Account))} == {"OP-01", "ADM-01"}
             assert permissions(db.get(Account, "ADM-01")) == ADMIN_GRANTS
@@ -197,17 +197,17 @@ def test_full_demo_reseed_restores_reviews_without_changing_queue_receipt(tmp_pa
         with Session(engine) as db, db.begin():
             seed(db)
         with Session(engine) as db, db.begin():
-            receipt = db.get(SafetyQueueItem, "C-302").queue_received_at
-            db.execute(update(Case).values(assigned_to=None))
+            receipt = db.get(SafetyQueueItem, "TKT-302").queue_received_at
+            db.execute(update(Ticket).values(assigned_to=None))
             db.execute(update(DriverReview).values(assigned_to=None))
             db.execute(delete(SuspensionReview))
             db.execute(delete(Account))
         with Session(engine) as db, db.begin():
             seed(db)
-            assert db.get(Case, "C-302").assigned_to == "ADM-01"
-            assert db.get(SuspensionReview, "C-302").reference == "E-302"
+            assert db.get(Ticket, "TKT-302").assigned_to == "ADM-01"
+            assert db.get(SuspensionReview, "TKT-302").reference == "E-302"
             assert db.get(DriverReview, "LC-55120").assigned_to == "ADM-01"
-            assert db.get(SafetyQueueItem, "C-302").queue_received_at == receipt
+            assert db.get(SafetyQueueItem, "TKT-302").queue_received_at == receipt
     finally:
         engine.dispose()
 
@@ -217,11 +217,11 @@ async def test_reseed_cleared_accounts_with_eight_character_passwords(
 ):
     client, engine, passwords = access
     await sign_in()
-    response = await client.post("/reports", headers=request_headers, json={"fixture": "C-202"})
+    response = await client.post("/reports", headers=request_headers, json={"fixture": "TKT-202"})
     assert response.status_code == 200
     with Session(engine) as db, db.begin():
         evidence_count = db.scalar(select(func.count()).select_from(SourceEvent))
-        db.execute(update(Case).values(assigned_to=None))
+        db.execute(update(Ticket).values(assigned_to=None))
         db.execute(delete(Account))
     assert (await client.get("/auth/me")).status_code == 401
 
@@ -238,8 +238,8 @@ async def test_reseed_cleared_accounts_with_eight_character_passwords(
     with Session(engine) as db, db.begin():
         seed_base(db)
         assert db.scalar(select(func.count()).select_from(SourceEvent)) == evidence_count
-        assert db.get(Case, "C-101").assigned_to == "OP-01"
-        assert db.get(Case, "C-202").assigned_to == "ADM-01"
+        assert db.get(Ticket, "TKT-101").assigned_to == "OP-01"
+        assert db.get(Ticket, "TKT-202").assigned_to == "ADM-01"
     for value, expected in ((passwords["OP-01"], 401), (new_passwords["OP-01"], 200)):
         response = await client.post("/auth/login", headers=request_headers,
                                      json={"account_id": "OP-01", "password": value})
@@ -253,15 +253,15 @@ async def test_workbench_lists_only_assigned_support_metadata(access, sign_in):
     with Session(engine) as db, db.begin():
         seed_workbench(db)
         seed_workbench(db)
-    assert (await client.get("/cases")).status_code == 401
+    assert (await client.get("/tickets")).status_code == 401
     await sign_in("OP-01")
-    response = await client.get("/cases")
+    response = await client.get("/tickets")
     assert response.headers["cache-control"] == "no-store"
     rows = response.json()["items"]
-    assert sorted(row["case_id"] for row in rows) == ["C-101", "C-102", "C-103", "C-104", "C-105"]
-    assert all(set(row) == {"case_id", "type", "reported_at", "has_trip"} for row in rows)
+    assert sorted(row["ticket_id"] for row in rows) == ["TKT-101", "TKT-102", "TKT-103", "TKT-104", "TKT-105"]
+    assert all(set(row) == {"ticket_id", "type", "reported_at", "has_trip"} for row in rows)
     await sign_in("OP-02")
-    assert (await client.get("/cases")).json() == {"items": []}
+    assert (await client.get("/tickets")).json() == {"items": []}
     for key in ("D-100", "ADM-01"):
         await sign_in(key)
-        assert (await client.get("/cases")).status_code == 403
+        assert (await client.get("/tickets")).status_code == 403
