@@ -4,7 +4,7 @@
 
 [Assignment](../AI-Powered_Ride-Hailing_Trust_Safety_and_Support_Copilot.pdf) · [Discovery](DISCOVERY.md) · [Approved PRD v0.7](PRD.md) · [User journeys and data examples](USER_JOURNEYS_AND_DATA.md) · [ADRs](ADR.md) · [Decision log](CLIENTS.md)
 
-**Visual guide** · [Local system](#local-prototype) · [Privacy](#local-privacy-boundaries) · [Production](#production-target) · [Three workflows](#2-three-critical-sequences) · [Four agents](#3-four-agents-and-shared-tools) · [Search and fallback](#52-hybrid-search-contract)
+**Visual guide** · [Local system](#local-prototype) · [Privacy](#local-privacy-boundaries) · [Production](#production-target) · [Three workflows](#2-three-critical-sequences) · [LangGraph agents](#langgraph-agent-workflows) · [Search and fallback](#52-hybrid-search-contract)
 
 ![RideDesk architecture. React connects to FastAPI and SQLite. Safety rules route urgent reports directly. Four agents use read-only MCP tools, protected search and model fallback. Separate human approval gates simulated actions. The production target isolates regional safety queues.](images/architecture-overview.svg)
 
@@ -136,6 +136,7 @@ The backend locations below are under `backend/app/`. See the [project map](../R
 
 | Package under `backend/app/` | Files and responsibilities |
 | --- | --- |
+| `agents/` | `support.py`, `fraud.py`, `safety.py` and `compliance.py` each define a local LangGraph workflow. Each uses its existing permission and evidence boundaries. |
 | `routers/tickets/` | `intake_reports.py` for Rider intake, `safety.py` for the restricted queue and `ticket_workbench.py` for ticket views, analysis and chat. |
 | `routers/reviews/` | `sensitive_actions.py` for refund and suspension proposals, approvals and simulated effects, `compliance.py` for licence review, and `unmask.py` for controlled reveals. |
 | `routers/operations/` | `incidents.py` for event intake, incident reads and payment evidence. `audit.py` for the protected audit feed. |
@@ -214,6 +215,8 @@ sequenceDiagram
 
 Reconstruct ordered events locally. See [ADR 07](ADR.md#adr-07--synthetic-fare-policy-and-deterministic-refunds) for the assumptions behind the calculation. Apply BR-01–07 including excess over both 20% and 1 km, ≥80% valid samples and no unexplained gap over 60s. Compare verified allowable fare with settled charges, deduct prior corrections and cap at remaining refundable funds. Missing or unreliable evidence blocks a distance-based recommendation. A consistent route skips Fraud. An unexplained jump triggers review even if Fraud is offline. No inference of intent.
 
+The [Support LangGraph workflow](ADR.md#adr-08--four-scoped-langgraph-agents) calls the separate Fraud graph when the protected route summary flags a jump. The agents use separate authorised MCP sessions and reuse the route cache within the same request. Support checks the current ticket and evidence version after the handoff and then records its protected review. Safety runs advisory screening and guidance through its own graph after deterministic intake. Driver Compliance runs the licence comparison and a final binding check in its own graph.
+
 For incidents, deduplicate event IDs, correlate by city, zone, service and event-time windows under BR-05, then merge only corroborated city-wide failures. Rank candidate causes by matched alerts, payment evidence and ticket support. Show ties and unknowns. Reconcile Bengaluru’s 120 alerts and 2,400 tickets against distinct successful duplicate settlements, excluding repeated events, pending authorisations, failed attempts and amounts already corrected. Show affected pseudonyms.
 
 ### S1 with both MCP and model offline
@@ -285,6 +288,34 @@ The backend selects tasks and supplies a short-lived context containing actor, g
 All tools take the ticket reference and evidence version. Trip tools require the bound trip, document tools the bound driver and document references, policy search the permitted city, category and effective time. Return typed facts with source IDs, uncertainty and scope. Rule evaluation accepts protected structured indicators and cannot write queue entries. No tool can approve, execute or unmask. Local OCR compares tokenised fields, validity dates and prior evidence. Escalate discrepancies or unreadable images for human review.
 
 **FR-16 example** · Support sends `{ticket:C1, trip:T1, version:3, reason:gps_jump}`. Fraud returns `{ticket:C1, trip:T1, version:3, reliability:uncertain, evidence:[E7], next:needs_review}`. Store the protected finding against C1 only. Reject wrong-ticket, stale and revoked results. If unavailable, retain the unresolved reason.
+
+### LangGraph agent workflows
+
+Each agent box represents a separate local LangGraph workflow.
+
+```mermaid
+flowchart TB
+    subgraph agents["LangGraph agents"]
+        direction LR
+        support["Support<br/>Investigate fare disputes"]
+        fraud["Fraud<br/>Assess GPS reliability"]
+        safety["Safety<br/>Advisory screening and reviewer guidance"]
+        compliance["Driver Compliance<br/>Compare licence evidence"]
+        support -->|GPS jump detected| fraud
+    end
+
+    subgraph backend["Backend paths"]
+        direction LR
+        triage["Deterministic S1 routing"] --> queue["Restricted human queue"]
+        approval["Independent human approval"] --> simulator["Simulated refund or suspension"]
+    end
+```
+
+- Tool reads use the shared read-only MCP server and the permissions in the table above. The Support and Fraud sessions each check the ticket binding and evidence version.
+- The S1 receipt is committed during intake. An authorised reviewer can ask the Safety graph for guidance after the report is queued.
+- The graphs run locally without checkpoints or LangSmith tracing. RideDesk records its protected tool and workflow events in Audit. The human approval service governs simulated refunds and suspensions.
+
+[Support](../backend/app/agents/support.py) · [Fraud](../backend/app/agents/fraud.py) · [Safety](../backend/app/agents/safety.py) · [Driver Compliance](../backend/app/agents/compliance.py) · [RHC-027 replay evidence](evidence/tasks/RHC-027/README.md#four-langgraph-agent-replay)
 
 ## 4. Contracts and access
 

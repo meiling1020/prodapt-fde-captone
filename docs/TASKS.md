@@ -5,7 +5,7 @@
 ## Where to start
 
 - Follow the [delivery order](PLANS.md#delivery-order). In each row, **After** lists prerequisite RHC tickets and **Hours** includes verification and evidence.
-- RHC-027 replayed the six assignment questions and four specialist workflows locally. **Next is RHC-028**, consolidating the six independent security checks. Reassess capacity before taking the next increment.
+- RHC-027 replayed the six assignment questions and four specialist workflows locally. The [four-agent LangGraph replay](evidence/tasks/RHC-027/README.md#four-langgraph-agent-replay) covers the same workflows. **Next is RHC-028**, consolidating the six independent security checks. Reassess capacity before taking the next increment.
 - Start at the relevant milestone below. Earlier estimates and results are in the [delivery checkpoint history](evidence/delivery-checkpoints.md).
 
 ## Record each increment

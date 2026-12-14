@@ -5,14 +5,20 @@ import hashlib
 import json
 import logging
 import re
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from time import monotonic
 
 from fastapi import HTTPException
+from langgraph.graph import END, START, StateGraph
+from langgraph.runtime import Runtime
+from langsmith import tracing_context
 from sqlalchemy import or_, select
+from sqlalchemy.engine import Engine
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
+from typing_extensions import NotRequired, TypedDict
 
 from ..models import Account, AuditEvent, Ticket, ReportOriginal, Role, SafetyAdvisory, SafetyQueueItem
 from ..security.access import permissions
@@ -113,8 +119,9 @@ async def screen_case(engine, ticket_id):
     if pending is None:
         return
     version, facts = pending
-    result = (await generation.generator.safety(facts, monotonic() + 4)
-              if facts is not None else generation.Guidance())
+    with tracing_context(enabled=False):
+        screened = await workflow.ainvoke({"ticket_id": ticket_id, "facts": facts})
+    result = screened["advisory"]
     await run_in_threadpool(store_result, engine, ticket_id, version, result)
     await run_in_threadpool(store_traces, engine, model_traces(ticket_id, result))
 
@@ -140,19 +147,61 @@ async def worker(engine):
             LOG.warning("Safety advisory worker could not access storage. Pending checks can retry.")
 
 
-async def review(engine, token, ticket_id):
-    # Optional MCP guidance is requested separately from queue delivery.
+class SafetyState(TypedDict):
+    ticket_id: str
+    facts: NotRequired[generation.SafetyFacts | None]
+    advisory: NotRequired[generation.Guidance]
+    guidance: NotRequired[dict[str, dict]]
+
+
+@dataclass
+class ReviewContext:
+    engine: Engine = field(repr=False)
+    token: str = field(repr=False)
+
+
+def choose_safety_task(state: SafetyState) -> str:
+    # The application chooses a path after intake has committed the report.
+    return "screen_signals" if "facts" in state else "read_review_guidance"
+
+
+async def screen_signals(state: SafetyState) -> dict:
+    facts = state["facts"]
+    guidance = (await generation.generator.safety(facts, monotonic() + 4)
+                if facts is not None else generation.Guidance())
+    return {"advisory": guidance}
+
+
+async def read_review_guidance(state: SafetyState, runtime: Runtime[ReviewContext]) -> dict:
     from ..tools.mcp_server import connect
 
+    context = runtime.context
+    async with connect(context.engine, context.token, agent="safety", task="safety_review",
+                       ticket_id=state["ticket_id"]) as (tools, args):
+        guidance = {}
+        for name in REVIEW_TOOLS:
+            result = await tools.call_tool(name, args)
+            if result.isError or not result.structuredContent:
+                raise PermissionError
+            guidance[name] = result.structuredContent
+        return {"guidance": guidance}
+
+
+builder = StateGraph(SafetyState, context_schema=ReviewContext)
+builder.add_node(screen_signals)
+builder.add_node(read_review_guidance)
+builder.add_conditional_edges(START, choose_safety_task, ["screen_signals", "read_review_guidance"])
+builder.add_edge("screen_signals", END)
+builder.add_edge("read_review_guidance", END)
+workflow = builder.compile()
+
+
+async def review(engine, token, ticket_id):
+    # This optional read runs separately from deterministic queue delivery.
     try:
-        async with connect(engine, token, agent="safety", task="safety_review", ticket_id=ticket_id) as (tools, args):
-            guidance = {}
-            for name in REVIEW_TOOLS:
-                result = await tools.call_tool(name, args)
-                if result.isError or not result.structuredContent:
-                    raise PermissionError
-                guidance[name] = result.structuredContent
-            return guidance
+        with tracing_context(enabled=False):
+            result = await workflow.ainvoke({"ticket_id": ticket_id}, context=ReviewContext(engine, token))
+        return result["guidance"]
     except (PermissionError, HTTPException, SQLAlchemyError):
         raise HTTPException(404, "Safety guidance unavailable") from None
     except Exception:

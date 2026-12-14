@@ -1,10 +1,13 @@
 """Exercise the Support-to-Fraud boundary with a real local MCP session."""
 
+import asyncio
 import json
 from datetime import timedelta
 from unittest.mock import patch
 
 import pytest
+from langsmith import tracing_context
+from langsmith.utils import tracing_is_enabled
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -93,6 +96,33 @@ async def test_longer_route_alone_does_not_delegate(access, sign_in, request_hea
     with Session(engine) as db:
         assert not db.scalar(select(GPSReview))
         assert "gps_consistency" not in db.scalars(select(ToolAudit.tool)).all()
+
+
+async def test_graph_keeps_parallel_ticket_runs_separate(jump, request_headers, monkeypatch):
+    client, engine = jump
+    investigate = fraud.investigate
+    handed_off = []
+
+    async def check_context(tools, request):
+        # Even when the caller has tracing enabled locally, the pilot records its own audit.
+        assert tracing_is_enabled() is False
+        handed_off.append(request.ticket_id)
+        return await investigate(tools, request)
+
+    monkeypatch.setattr(fraud, "investigate", check_context)
+    with tracing_context(enabled="local"):
+        ordinary, anomalous = await asyncio.gather(
+            client.post("/tickets/TKT-101/analysis", headers=request_headers),
+            client.post(ANALYSIS, headers=request_headers),
+        )
+    assert ordinary.status_code == anomalous.status_code == 200
+    assert ordinary.json()["ticket_id"] == "TKT-101" and ordinary.json()["amount"] == "100.00"
+    assert "gps_review" not in ordinary.json()
+    assert anomalous.json()["ticket_id"] == "TKT-301" and "amount" not in anomalous.json()
+    assert anomalous.json()["gps_review"]["uncertainty"] == "unexplained_jump"
+    assert handed_off == ["TKT-301"]
+    with Session(engine) as db:
+        assert db.scalars(select(GPSReview.ticket_id)).all() == ["TKT-301"]
 
 
 @pytest.mark.parametrize("failure", ["ticket_id", "trip_id", "evidence_version", "late", "revoked",

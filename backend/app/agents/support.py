@@ -1,6 +1,7 @@
 """Support can recommend a refund only from authorised, consistent reads."""
 
 import asyncio
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from decimal import Decimal
 from time import monotonic
@@ -8,8 +9,13 @@ from typing import Literal
 
 from fastapi import HTTPException
 from fastapi.concurrency import run_in_threadpool
+from langgraph.graph import END, START, StateGraph
+from langgraph.runtime import Runtime
+from langsmith import tracing_context
+from sqlalchemy.engine import Engine
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
+from typing_extensions import NotRequired, TypedDict
 
 from . import fraud
 from ..models import GPSReview, StoredTrip
@@ -25,6 +31,76 @@ from ..tools.mcp_server import binding, connect
 
 FareFollowUp = Literal["higher_fare", "refund", "refund_reason", "policy"]
 CURRENCY_SYMBOLS = {"INR": "₹", "USD": "US$"}
+
+
+class EvidenceState(TypedDict):
+    ticket_id: str
+    trip_id: NotRequired[str]
+    evidence_version: NotRequired[str]
+    records: NotRequired[dict[str, dict] | None]
+    handoff: NotRequired[fraud.GPSRequest]
+    finding: NotRequired[fraud.GPSFinding | None]
+
+
+@dataclass
+class EvidenceContext:
+    # The token and route cache belong to one request and stay outside graph state.
+    engine: Engine = field(repr=False)
+    token: str = field(repr=False)
+    routes: dict[tuple[str, str, str, str], Route] = field(default_factory=dict, repr=False)
+
+
+async def read_support_evidence(state: EvidenceState, runtime: Runtime[EvidenceContext]) -> dict:
+    context = runtime.context
+    ticket_id = state["ticket_id"]
+    async with connect(context.engine, context.token, agent="support", task="fare_dispute",
+                       ticket_id=ticket_id, routes=context.routes) as (client, args):
+        records = {}
+        for name in ("route_summary", "trip_summary", "fare_breakdown", "payment_status", "policy_search"):
+            inputs = args if name != "policy_search" else {
+                "ticket_id": ticket_id, "evidence_version": args["evidence_version"],
+            }
+            result = await client.call_tool(name, inputs)
+            if result.isError or not result.structuredContent:
+                return {"records": None}
+            # An unreliable route stops Support reads before fare, payment and policy evidence.
+            if name == "route_summary" and result.structuredContent.get("gps_jump") is True:
+                return {"handoff": fraud.GPSRequest(**args)}
+            records[name] = result.structuredContent
+        return {"records": records, "trip_id": args["trip_id"], "evidence_version": args["evidence_version"]}
+
+
+def route_after_support(state: EvidenceState) -> str:
+    return "investigate_gps" if "handoff" in state else END
+
+
+async def investigate_gps(state: EvidenceState, runtime: Runtime[EvidenceContext]) -> dict:
+    context = runtime.context
+    request = state["handoff"]
+    try:
+        # Start the separate Fraud graph after Support has closed its MCP session.
+        async with asyncio.timeout(5):
+            tools = connect(context.engine, context.token, agent="fraud", task="gps_investigation",
+                            ticket_id=request.ticket_id, routes=context.routes)
+            return {"finding": await fraud.investigate(tools, request)}
+    except Exception:
+        # Preserve manual review without returning transport errors.
+        return {"finding": None}
+
+
+builder = StateGraph(EvidenceState, context_schema=EvidenceContext)
+builder.add_node(read_support_evidence)
+builder.add_node(investigate_gps)
+builder.add_edge(START, "read_support_evidence")
+builder.add_conditional_edges("read_support_evidence", route_after_support, ["investigate_gps", END])
+builder.add_edge("investigate_gps", END)
+workflow = builder.compile()
+
+
+async def collect_evidence(engine: Engine, token: str, ticket_id: str) -> EvidenceState:
+    # RideDesk records scoped audit events locally.
+    with tracing_context(enabled=False):
+        return await workflow.ainvoke({"ticket_id": ticket_id}, context=EvidenceContext(engine, token))
 
 
 def trip_map(db, trip_id):
@@ -61,27 +137,13 @@ async def answer_ticket_overview(engine, token, ticket_id, topic):
 async def investigate(engine, token, ticket_id, *, follow_up: FareFollowUp | None = None, use_model: bool = True):
     """Each MCP call rechecks the same assignment and evidence version."""
     deadline = monotonic() + 30
-    # This cache belongs to one analysis. Never share it across requests.
-    routes = {}
     try:
-        async with connect(engine, token, agent="support", task="fare_dispute",
-                           ticket_id=ticket_id, routes=routes) as (client, args):
-            records = {}
-            handoff = None
-            for name in ("route_summary", "trip_summary", "fare_breakdown", "payment_status", "policy_search"):
-                inputs = args if name != "policy_search" else {
-                    "ticket_id": ticket_id, "evidence_version": args["evidence_version"]}
-                result = await client.call_tool(name, inputs)
-                if result.isError or not result.structuredContent:
-                    return needs_review(ticket_id, "Evidence unavailable. Check access and retry.")
-                records[name] = result.structuredContent
-                # Stop before reading payments or policy when distance cannot be trusted.
-                if name == "route_summary" and result.structuredContent.get("gps_jump") is True:
-                    handoff = fraud.GPSRequest(**args)
-                    break
-        # Close Support's tool session before opening the narrower Fraud session.
-        if handoff:
-            return await review_jump(engine, token, handoff, routes)
+        evidence = await collect_evidence(engine, token, ticket_id)
+        if handoff := evidence.get("handoff"):
+            return record_gps_review(engine, token, handoff, evidence.get("finding"))
+        if not (records := evidence.get("records")):
+            return needs_review(ticket_id, "Evidence unavailable. Check access and retry.")
+        trip_id, evidence_version = evidence["trip_id"], evidence["evidence_version"]
         route = Route.from_summary(records["route_summary"])
         if route.issue:
             return needs_review(ticket_id, route.issue)
@@ -90,11 +152,10 @@ async def investigate(engine, token, ticket_id, *, follow_up: FareFollowUp | Non
         policy = records["policy_search"]
         if not policy.get("policy") or policy["policy"] != records["fare_breakdown"].get("policy"):
             return needs_review(ticket_id, "The applicable policy is missing or ambiguous.")
-        fare = calculate(args["trip_id"], records["trip_summary"], route,
-                         records["fare_breakdown"], records["payment_status"])
+        fare = calculate(trip_id, records["trip_summary"], route, records["fare_breakdown"], records["payment_status"])
     except (PermissionError, ValueError, KeyError):
         return needs_review(ticket_id, "Check the trip link, GPS, fare policy and settlement for conflicts.")
-    result = analyse_dispute(ticket_id, fare, trip_id=args["trip_id"], policy=policy["policy"])
+    result = analyse_dispute(ticket_id, fare, trip_id=trip_id, policy=policy["policy"])
     result["retrieval_mode"] = policy["mode"]
     if result["evidence"]:
         result["policy_clauses"] = policy["citations"]
@@ -108,7 +169,7 @@ async def investigate(engine, token, ticket_id, *, follow_up: FareFollowUp | Non
             with Session(engine) as db:
                 account = session_account(db, digest(token))
                 current = binding(db, account, "support", "fare_dispute", ticket_id)
-                if (current.trip_id, current.evidence_version) != (args["trip_id"], args["evidence_version"]):
+                if (current.trip_id, current.evidence_version) != (trip_id, evidence_version):
                     raise PermissionError
                 source = fare_source(db, current)
                 if not source or source[0] != policy["policy"] or not set(policy["citations"]) <= set(source[1]):
@@ -127,17 +188,8 @@ async def investigate(engine, token, ticket_id, *, follow_up: FareFollowUp | Non
     return result
 
 
-async def review_jump(engine, token, request: fraud.GPSRequest, routes):
-    """A failed or stale handoff must never fall through to a refund."""
-    try:
-        async with asyncio.timeout(5):
-            tools = connect(engine, token, agent="fraud", task="gps_investigation",
-                            ticket_id=request.ticket_id, routes=routes)
-            finding = await fraud.investigate(tools, request)
-    except Exception:
-        # Do not expose transport errors, tokens or rejected evidence to the operator.
-        finding = None
-
+def record_gps_review(engine, token, request: fraud.GPSRequest, finding: fraud.GPSFinding | None):
+    """Recheck the handoff and record a manual-review outcome in the protected audit."""
     reason = "unavailable"
     evidence = []
     route_zones = {}

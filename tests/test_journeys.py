@@ -10,6 +10,7 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.agents import safety
 from app.models import Account, ActionAudit, ActionProposal, AuditEvent, GPSReview, Refund, ToolAudit
 from app.security.access import COOKIE
 from app.services import generation
@@ -118,11 +119,23 @@ async def test_uc03_safety_checklist_and_offline_routing(access, sign_in, reques
         raise RuntimeError("fixture MCP unavailable")
 
     await sign_in()
+    invoke = safety.workflow.ainvoke
+    urgent_invocations = []
+
+    async def graph_unavailable(state, *args, **kwargs):
+        if state["ticket_id"] == "TKT-202":
+            urgent_invocations.append(state["ticket_id"])
+            raise RuntimeError("fixture Safety graph unavailable")
+        return await invoke(state, *args, **kwargs)
+
     with monkeypatch.context() as fixture:
-        fixture.setattr(mcp_server, "connect", offline)
-        # Intake commits the urgent queue receipt even while the advisory tool is unavailable.
+        fixture.setattr(safety.workflow, "ainvoke", graph_unavailable)
         receipt = await client.post("/reports", headers=request_headers, json={"fixture": "TKT-202"})
         assert receipt.status_code == 200 and receipt.json()["ticket_id"] == "TKT-202"
+        assert not urgent_invocations
+    with monkeypatch.context() as fixture:
+        fixture.setattr(mcp_server, "connect", offline)
+        # The stored receipt remains available when optional review guidance fails.
         assert (await client.get(path + "/guidance")).status_code == 403
         await sign_in("ADM-01")
         assert (await client.get(path + "/guidance")).status_code == 503

@@ -24,3 +24,31 @@ The [six questions on page 1 of the assignment](../../../../AI-Powered_Ride-Hail
 - **Untested** · Live model providers, real payment or notification services, general free-text handling of all six questions and production load. The 2,400-ticket fixture verified grouping and reconciliation without load or throughput measurement.
 
 Local environment used Python 3.14.7, SQLite 3.54.1, pytest 9.2.0, MCP 1.30.0 and LiteParse 2.23.4.
+
+## LangGraph pilot replay
+
+14 December 2026 · Baseline `b35da29b` · LangGraph 1.3.3 · LangSmith 0.16.12
+
+- The Support evidence graph, now in [support.py](../../../../backend/app/agents/support.py), branches on the existing GPS jump flag. A normal route completes the Support evidence reads. A flagged route closes the Support session and calls Fraud with the typed ticket, trip and evidence version before any fare or payment read. Support then checks the binding again and records the same manual-review result in the protected audit.
+- **Passed** · `backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/test_journeys.py tests/test_fraud.py -q -W error --tb=short`. All 19 checks passed. This includes the six assignment questions, the four specialist workflows, stale and mismatched findings, revoked access, timeouts and parallel ticket runs. The concurrent replay verified that only TKT-301 invoked Fraud, the ordinary ticket still produced ₹100, and tracing was disabled inside the graph even under a trace-enabled caller.
+- **Passed on rerun** · `COPILOT_VERIFY_LITEPARSE_OCR=1 backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests -q -W error --tb=short`. The full suite passed all 287 tests, including local OCR. The first full run reported an unclosed SQLite connection while running the retrieval tests. The warning did not recur in the standalone rerun. Its source was not established.
+- **Passed** · `npm test` from `frontend/` and `backend/.venv/bin/python ci/smoke.py`. The Chrome and offline smoke workflows passed. The browser retained the Support outcome, Safety workflow and separate approval screens.
+- The replay used the current pilot code and committed sample files in a temporary project copy. The working tree contained an in-progress licence fixture replacement. Its old images were missing, so the replay used the committed PNGs and manifest and left the working copy untouched. The new licence fixture format was outside this pilot.
+
+## Four LangGraph agent replay
+
+14 December 2026 · LangGraph 1.3.3 · LangSmith 0.16.12
+
+| Agent | Graph path and verification |
+| --- | --- |
+| Support | [Support](../../../../backend/app/agents/support.py) reads fare evidence and delegates only on the protected GPS jump signal. The ordinary route still produced ₹100 under rules-only fallback. Parallel ordinary and anomalous tickets kept separate evidence and only the anomalous ticket reached Fraud. |
+| Fraud | [Fraud](../../../../backend/app/agents/fraud.py) verifies the bound request, reduces its scoped GPS reads to a reliability signal, then forms a finding. The replay checked mismatched and stale evidence, denied cross-ticket and out-of-scope tool requests, and preserved manual review during failure. |
+| Safety | [Safety](../../../../backend/app/agents/safety.py) handles committed-report advisory screening and assigned read-only guidance as separate branches in its graph. The urgent report received a durable S1 receipt without invoking the Safety graph while it was unavailable. The replay then checked guidance during an MCP outage, recovery, and separate acknowledgement. |
+| Driver Compliance | [Driver Compliance](../../../../backend/app/agents/compliance.py) compares the protected findings, then rechecks the review binding. The regression revoked the assignment after the comparison and verified that the API withheld the result. Mismatched and unreadable documents still returned manual review when accessed by the assigned reviewer. |
+
+The graphs use local execution without checkpoint storage or LangSmith tracing. MCP sessions and permissions remain under backend control. The RHC-027 suspension replay still required a separate authorised human approval before the simulator could execute it.
+
+- **Passed** · `COPILOT_VERIFY_LITEPARSE_OCR=1 backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/test_journeys.py tests/test_fraud.py tests/test_safety_review.py tests/test_compliance.py tests/test_tools.py -q -W error --tb=short`. All 49 focused checks passed, including the seven RHC-027 journeys and local OCR.
+- **Passed** · `COPILOT_VERIFY_LITEPARSE_OCR=1 backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests -q -W error --tb=short`. All 288 backend tests passed.
+- **Passed** · `npm test` from `frontend/`. Chrome exercised the existing workflows against the new graph paths.
+- The replay used the current application code, isolated databases and the committed licence PNGs and manifest. The in-progress licence sample replacements in the working tree were preserved.

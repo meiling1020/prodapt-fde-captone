@@ -11,6 +11,7 @@
 | [ADR 05](#adr-05--chromadb-bm25-and-reciprocal-rank-fusion) | ChromaDB, BM25 and Reciprocal Rank Fusion |
 | [ADR 06](#adr-06--model-use-and-safety) | Model use and safety |
 | [ADR 07](#adr-07--synthetic-fare-policy-and-deterministic-refunds) | Synthetic fare policy and deterministic refunds |
+| [ADR 08](#adr-08--four-scoped-langgraph-agents) | Four scoped LangGraph agents |
 
 ## ADR 01 · Application stack
 
@@ -105,3 +106,15 @@
 **Alternatives and trade-offs** Commercial policies would require a verified source and applicable version. Model-led eligibility could vary across runs. Synthetic rules make decisions reproducible but require maintenance when policy changes. The chosen thresholds illustrate the workflow and have yet to be calibrated against client data.
 
 **Change process** Record client confirmation in the decision log and update the PRD. Publish a new policy version with an effective date, preserve historical versions and update the [reviewed tariffs](../backend/app/services/evidence/fares.py), [route checks](../backend/app/services/evidence/routes.py) and [refund calculation](../backend/app/agents/support.py) together as applicable. Check boundary tickets and replay labelled disputes before adopting the revision.
+
+## ADR 08 · Four scoped LangGraph agents
+
+**Status** Approved on 14 December 2026. The Support to Fraud pilot preceded the four-agent rollout.
+
+**Context** The four agents already have distinct responsibilities, scoped MCP tools and predictable decision points. The Support to Fraud pilot validated a bounded handoff before the same orchestration approach was applied to Safety and Compliance.
+
+**Decision** Define a separate local LangGraph workflow in each existing agent module. Support collects fare evidence and calls the Fraud graph only for an implausible jump. Fraud uses the authorised ticket, trip and evidence version to check GPS reliability. Safety chooses between post-intake advisory screening and assigned review guidance. Driver Compliance compares protected OCR findings and rechecks assignment and evidence before disclosure. Keep session tokens, tool sessions and the route cache in request context.
+
+**Trade-off** LangGraph adds dependencies and makes specialist routing and verification steps explicit. The OpenAI Agents SDK also supports model-directed handoffs. Here the application chooses which specialist and tool permissions apply.
+
+**Boundary** Use the existing protected audit and compile the graphs without persistence. Disable LangSmith tracing for invocations. S1 routing stays in deterministic intake. Refunds and suspensions continue through the independent human approval service. OpenAI, local SLM and rules-only fallback retain their existing configuration. [LangGraph diagram](ARCHITECTURES.md#langgraph-agent-workflows) · [Replay verification](evidence/tasks/RHC-027/README.md#four-langgraph-agent-replay)

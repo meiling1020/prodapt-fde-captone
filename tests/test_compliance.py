@@ -141,6 +141,24 @@ async def test_mcp_document_binding_and_live_recheck(review_access, offline_ocr,
     assert (await client.get(PREVIEW)).status_code == 404
 
 
+async def test_review_graph_rechecks_assignment_after_comparison(review_access, offline_ocr, monkeypatch):
+    client, engine, login = review_access
+    await login()
+    compare = compliance.compare
+
+    def reassign_after_comparison(findings, *, review_date):
+        result = compare(findings, review_date=review_date)
+        # Access expires after the last document read and before the graph returns its result.
+        with Session(engine) as db, db.begin():
+            db.get(DriverReview, "LC-55120").assigned_to = None
+        return result
+
+    monkeypatch.setattr(compliance, "compare", reassign_after_comparison)
+    response = await client.get(REVIEW)
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Compliance review unavailable"}
+
+
 async def test_uncertain_fields_and_expiry_boundary(monkeypatch):
     raw = (SAMPLE_DIR / "licences" / "LC-55121-matching-prior.png").read_bytes()
     fixture = raw, sha256(raw).hexdigest()
