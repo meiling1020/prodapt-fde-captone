@@ -1,19 +1,11 @@
-"""Provision optional synthetic licence reviews in the restricted local database."""
+"""Generate and seed synthetic licences in the restricted local database."""
 
-import os
-import sys
-from getpass import getpass
 from hashlib import sha256
 from io import BytesIO
 
 from PIL import Image, ImageDraw, ImageFont
-from sqlalchemy.orm import Session
+from ..models import DriverLicence, DriverReview
 
-from .database import open_database
-from .models import Account, DriverLicence, DriverReview, Role
-from .security.access import PASSWORDS, permissions
-
-REVIEWER = "ADM-02"
 DEMOS = (
     ("LC-55120", "D-55120", "DEMO55120A", "DEMO55120B", "2028-12-31"),
     ("LC-55121", "D-55121", "DEMO55121A", "DEMO55121A", "2028-12-31"),
@@ -46,24 +38,16 @@ def licence_image(identifier: str | None, expiry: str) -> bytes:
     return output.getvalue()
 
 
-def seed_compliance(db: Session, *, interactive=False):
-    account = db.get(Account, REVIEWER)
-    if not account:
-        password = os.environ.get("COPILOT_COMPLIANCE_PASSWORD", "")
-        if not password and interactive:
-            password = getpass(f"Set a separate password for {REVIEWER} (12–256 characters): ")
-        if not 12 <= len(password) <= 256:
-            raise SystemExit("Set a 12–256 character COPILOT_COMPLIANCE_PASSWORD.")
-        account = Account(id=REVIEWER, role=Role.ADMIN, grants=["compliance"],
-                          password_hash=PASSWORDS.hash(password))
-        db.add(account)
-        db.flush()
-    if account.role != Role.ADMIN or "compliance" not in permissions(account):
-        raise SystemExit("The existing compliance account is unavailable.")
+def seed_licences(db, reviewer_id):
     for n, (reference, driver, prior, current, expiry) in enumerate(DEMOS, 1):
-        if db.get(DriverReview, reference):
+        previous = db.get(DriverReview, reference)
+        if previous:
+            # Reuse the old synthetic reviews when retiring the separate compliance login.
+            if (previous.driver_id == driver and previous.evidence_version == "synthetic-licence-v2"
+                    and previous.assigned_to in (None, "ADM-02")):
+                previous.assigned_to = reviewer_id
             continue
-        db.add(DriverReview(id=reference, assigned_to=REVIEWER, driver_id=driver,
+        db.add(DriverReview(id=reference, assigned_to=reviewer_id, driver_id=driver,
                             evidence_version="synthetic-licence-v2", document_count=2))
         db.flush()
         # The originals are generated into SQLite and never exposed as static files.
@@ -72,13 +56,3 @@ def seed_compliance(db: Session, *, interactive=False):
             db.add(DriverLicence(id=f"DOC-C{n:02}-{slot}", review_id=reference, slot=slot,
                                  image=image, fingerprint=sha256(image).hexdigest()))
     db.flush()
-
-
-if __name__ == "__main__":
-    engine = open_database()
-    try:
-        with Session(engine) as session, session.begin():
-            seed_compliance(session, interactive=sys.stdin.isatty())
-    finally:
-        engine.dispose()
-    print("Synthetic licence reviews available for ADM-02.")

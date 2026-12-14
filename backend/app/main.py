@@ -6,13 +6,14 @@ from pathlib import Path
 from time import monotonic
 
 from fastapi import FastAPI, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from .agents.safety import worker as safety_worker
 from .database import open_database
 from .services.ingest import drain
-from .routers import auth, cases, compliance, events, incidents, reports, safety
+from .routers import actions, auth, cases, compliance, events, incidents, reports, safety
 
 
 def create_app(database_path: Path | None = None) -> FastAPI:
@@ -39,7 +40,9 @@ def create_app(database_path: Path | None = None) -> FastAPI:
     @api.middleware("http")
     async def protect_session(request: Request, call_next):
         request.state.ingress = monotonic()
-        if request.url.path.startswith(("/auth/", "/cases/", "/chat", "/reports", "/safety", "/events", "/incidents", "/compliance")) and request.url.scheme != "https":
+        protected = ("/auth/", "/cases/", "/chat", "/reports", "/safety", "/events",
+                     "/incidents", "/compliance", "/actions")
+        if request.url.path.startswith(protected) and request.url.scheme != "https":
             return JSONResponse({"detail": "HTTPS required"}, status_code=403,
                                 headers={"Cache-Control": "no-store"})
         response = await call_next(request)
@@ -50,6 +53,8 @@ def create_app(database_path: Path | None = None) -> FastAPI:
     @api.exception_handler(RequestValidationError)
     async def invalid_input(request: Request, exc: RequestValidationError):
         """Keep submitted values such as passwords out of validation errors."""
+        if getattr(request.scope.get("route"), "name", "") in {"submit_proposal", "decide_proposal"}:
+            await run_in_threadpool(actions.audit_invalid_body, request)
         return JSONResponse({"detail": "Invalid input"}, status_code=422)
 
     @api.get("/health")
@@ -64,6 +69,7 @@ def create_app(database_path: Path | None = None) -> FastAPI:
     api.include_router(reports.router)
     api.include_router(safety.router)
     api.include_router(compliance.router)
+    api.include_router(actions.router)
     return api
 
 

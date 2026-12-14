@@ -1,13 +1,13 @@
 import secrets
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
 from app.database import open_database
-from app.models import Account, Case, LoginSession, Role
-from app.security.access import COOKIE, digest, permissions
-from app.seed import DEMO_ACCOUNTS, seed
+from app.models import Account, Case, DriverReview, LoginSession, Role, SafetyQueueItem, SourceEvent, SuspensionReview
+from app.security.access import ADMIN_GRANTS, COOKIE, PASSWORDS, digest, permissions
+from app.seeds.demo import DEMO_ACCOUNTS, SeedPasswords, seed, seed_base
 
 pytestmark = pytest.mark.anyio
 
@@ -92,8 +92,6 @@ async def test_credentials_and_request_validation(access, request_headers):
     with Session(engine) as db:
         assert db.scalar(select(LoginSession)) is None
         assert db.get(Account, "OP-01").password_hash.startswith("$argon2id$")
-        with pytest.raises(SystemExit, match="already exist"):
-            seed(db)
 
 
 async def test_expiry_logout_and_replay(access, sign_in, request_headers):
@@ -126,6 +124,7 @@ async def test_permissions_fail_closed():
 
 
 def test_interactive_seed_prompts_only_for_missing_passwords(tmp_path, monkeypatch):
+    monkeypatch.setitem(SeedPasswords.model_config, "env_file", tmp_path / "missing.env")
     for _, _, variable in DEMO_ACCOUNTS.values():
         monkeypatch.delenv(variable, raising=False)
     monkeypatch.setenv("COPILOT_SUPPORT_PASSWORD", secrets.token_urlsafe())
@@ -135,15 +134,113 @@ def test_interactive_seed_prompts_only_for_missing_passwords(tmp_path, monkeypat
         prompts.append(prompt)
         return secrets.token_urlsafe()
 
-    monkeypatch.setattr("app.seed.getpass", reply)
+    monkeypatch.setattr("app.seeds.demo.getpass", reply)
     engine = open_database(tmp_path / "setup.sqlite3")
     try:
-        with Session(engine) as db:
+        with Session(engine) as db, db.begin():
             seed(db, interactive=True)
-            assert len(prompts) == 3
+            assert len(prompts) == 1
             assert db.get(Case, "C-101").assigned_to == "OP-01"
-            with pytest.raises(SystemExit, match="already exist"):
-                seed(db, interactive=True)
-            assert len(prompts) == 3
+            assert db.get(SuspensionReview, "C-302").reviewed_by == "ADM-01"
+            assert db.get(DriverReview, "LC-55120").assigned_to == "ADM-01"
+            assert {a.id for a in db.scalars(select(Account))} == {"OP-01", "ADM-01"}
+            assert permissions(db.get(Account, "ADM-01")) == ADMIN_GRANTS
+            # Recreate a previous compliance assignment and check migration on rerun.
+            retired = Account(id="ADM-02", role=Role.ADMIN, grants=["compliance"],
+                              password_hash=PASSWORDS.hash(secrets.token_urlsafe()))
+            db.add(retired)
+            db.flush()
+            db.get(DriverReview, "LC-55120").assigned_to = retired.id
+            db.flush()
+            original_hash = db.get(Account, "ADM-01").password_hash
+            seed(db, interactive=True)
+            assert len(prompts) == 1
+            assert db.get(Account, "ADM-01").password_hash == original_hash
+            assert not retired.active
+            assert db.get(DriverReview, "LC-55120").assigned_to == "ADM-01"
     finally:
         engine.dispose()
+
+
+def test_seed_uses_dotenv_for_new_accounts_only(tmp_path, monkeypatch):
+    dotenv = tmp_path / ".env"
+    monkeypatch.setitem(SeedPasswords.model_config, "env_file", dotenv)
+    file_support, file_admin, env_admin = (secrets.token_hex(4) for _ in range(3))
+    monkeypatch.delenv("COPILOT_SUPPORT_PASSWORD", raising=False)
+    monkeypatch.setenv("COPILOT_ADMIN_PASSWORD", env_admin)
+    dotenv.write_text(f'COPILOT_SUPPORT_PASSWORD="{file_support}"\n'
+                      f"COPILOT_ADMIN_PASSWORD={file_admin}\nRHC_SEARCH_TOP_K=4\n")
+    engine = open_database(tmp_path / "setup.sqlite3")
+    try:
+        with Session(engine) as db, db.begin():
+            seed_base(db)
+            support_hash = db.get(Account, "OP-01").password_hash
+            admin_hash = db.get(Account, "ADM-01").password_hash
+            assert PASSWORDS.verify(support_hash, file_support)
+            assert PASSWORDS.verify(admin_hash, env_admin)
+            # New file values apply only when creating an account.
+            monkeypatch.delenv("COPILOT_ADMIN_PASSWORD")
+            dotenv.write_text(f"COPILOT_SUPPORT_PASSWORD={secrets.token_hex(4)}\n"
+                              f"COPILOT_ADMIN_PASSWORD={file_admin}\n")
+            seed_base(db)
+            assert db.get(Account, "OP-01").password_hash == support_hash
+            assert db.get(Account, "ADM-01").password_hash == admin_hash
+    finally:
+        engine.dispose()
+
+
+def test_full_demo_reseed_restores_reviews_without_changing_queue_receipt(tmp_path, monkeypatch):
+    for _, _, variable in DEMO_ACCOUNTS.values():
+        monkeypatch.setenv(variable, secrets.token_hex(4))
+    engine = open_database(tmp_path / "setup.sqlite3")
+    try:
+        with Session(engine) as db, db.begin():
+            seed(db)
+        with Session(engine) as db, db.begin():
+            receipt = db.get(SafetyQueueItem, "C-302").queue_received_at
+            db.execute(update(Case).values(assigned_to=None))
+            db.execute(update(DriverReview).values(assigned_to=None))
+            db.execute(delete(SuspensionReview))
+            db.execute(delete(Account))
+        with Session(engine) as db, db.begin():
+            seed(db)
+            assert db.get(Case, "C-302").assigned_to == "ADM-01"
+            assert db.get(SuspensionReview, "C-302").reference == "E-302"
+            assert db.get(DriverReview, "LC-55120").assigned_to == "ADM-01"
+            assert db.get(SafetyQueueItem, "C-302").queue_received_at == receipt
+    finally:
+        engine.dispose()
+
+
+async def test_reseed_cleared_accounts_with_eight_character_passwords(
+    access, sign_in, request_headers, monkeypatch,
+):
+    client, engine, passwords = access
+    await sign_in()
+    response = await client.post("/reports", headers=request_headers, json={"fixture": "C-202"})
+    assert response.status_code == 200
+    with Session(engine) as db, db.begin():
+        evidence_count = db.scalar(select(func.count()).select_from(SourceEvent))
+        db.execute(update(Case).values(assigned_to=None))
+        db.execute(delete(Account))
+    assert (await client.get("/auth/me")).status_code == 401
+
+    new_passwords = {}
+    for key, (_, _, variable) in DEMO_ACCOUNTS.items():
+        new_passwords[key] = secrets.token_hex(4)
+        monkeypatch.setenv(variable, new_passwords[key])
+    support_variable = DEMO_ACCOUNTS["OP-01"][2]
+    with monkeypatch.context() as invalid:
+        invalid.setenv(support_variable, new_passwords["OP-01"][:7])
+        with Session(engine) as db, pytest.raises(SystemExit, match="8–256"):
+            seed_base(db)
+
+    with Session(engine) as db, db.begin():
+        seed_base(db)
+        assert db.scalar(select(func.count()).select_from(SourceEvent)) == evidence_count
+        assert db.get(Case, "C-101").assigned_to == "OP-01"
+        assert db.get(Case, "C-202").assigned_to == "ADM-01"
+    for value, expected in ((passwords["OP-01"], 401), (new_passwords["OP-01"], 200)):
+        response = await client.post("/auth/login", headers=request_headers,
+                                     json={"account_id": "OP-01", "password": value})
+        assert response.status_code == expected

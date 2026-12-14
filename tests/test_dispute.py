@@ -9,7 +9,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.models import Account, AuditEvent, Case, ReportOriginal, SourceEvent
-from app.seed import seed, seed_evidence
+from app.seeds.demo import seed_base, seed_evidence
 from app.services.intake import SAMPLE_DIR, SAMPLES
 
 pytestmark = pytest.mark.anyio
@@ -161,7 +161,8 @@ async def test_seed_upgrade_preserves_accounts_and_receipt(access):
         db.execute(delete(SourceEvent))
         db.commit()
         passwords = {a.id: a.password_hash for a in db.scalars(select(Account))}
-        seed(db)
+        seed_base(db)
+        db.commit()
         assert passwords == {a.id: a.password_hash for a in db.scalars(select(Account))}
         assert db.scalars(select(AuditEvent.event)).all() == ["report_received"]
         rows = db.scalars(select(SourceEvent)).all()

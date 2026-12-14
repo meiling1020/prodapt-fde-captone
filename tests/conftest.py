@@ -5,7 +5,15 @@ import pytest
 from sqlalchemy.orm import Session
 
 from app.main import create_app
-from app.seed import DEMO_ACCOUNTS, seed
+from app.models import Account, Role
+from app.security.access import PASSWORDS
+from app.seeds.demo import DEMO_ACCOUNTS, seed_base
+
+TEST_ACCOUNTS = {
+    **DEMO_ACCOUNTS,
+    "OP-02": (Role.SUPPORT, [], "COPILOT_SECOND_SUPPORT_PASSWORD"),
+    "D-100": (Role.DRIVER, [], "COPILOT_DRIVER_PASSWORD"),
+}
 
 
 @pytest.fixture(autouse=True)
@@ -32,11 +40,16 @@ def seed_database():
     """Seed a fresh database without leaving credentials in the process environment."""
     def provision(engine):
         passwords = {}
-        with pytest.MonkeyPatch.context() as env, Session(engine) as db:
-            for key, (_, _, variable) in DEMO_ACCOUNTS.items():
+        with pytest.MonkeyPatch.context() as env, Session(engine) as db, db.begin():
+            for key, (_, _, variable) in TEST_ACCOUNTS.items():
                 passwords[key] = secrets.token_urlsafe()
                 env.setenv(variable, passwords[key])
-            seed(db)
+            seed_base(db)
+            # Exercise narrow access with additional identities in the test database only.
+            db.get(Account, "ADM-01").grants = ["safety_team"]
+            for key in ("OP-02", "D-100"):
+                role, grants, _ = TEST_ACCOUNTS[key]
+                db.add(Account(id=key, role=role, grants=grants, password_hash=PASSWORDS.hash(passwords[key])))
         return passwords
 
     return provision
@@ -66,7 +79,7 @@ def sign_in(access, request_headers):
         response = await client.post("/auth/login", headers=request_headers,
                                      json={"account_id": key, "password": passwords[key]})
         assert response.status_code == 200
-        assert response.json() == {"account_id": key, "role": DEMO_ACCOUNTS[key][0]}
+        assert response.json() == {"account_id": key, "role": TEST_ACCOUNTS[key][0]}
         cookie = response.headers["set-cookie"].lower()
         assert all(flag in cookie for flag in ("secure", "httponly", "samesite=strict"))
         assert response.headers["cache-control"] == "no-store"

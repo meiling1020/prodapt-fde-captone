@@ -39,10 +39,9 @@ test("Protected Support workbench, incident board and role navigation", async t 
   // Start from an empty directory, just like a fresh checkout.
   process.env.COPILOT_TLS_DIR = dir
   execFileSync(process.execPath, ["scripts/local-tls.mjs"])
-  execFileSync(python, ["-m", "app.seed"], { cwd: "../backend", env: { ...env, ...passwords } })
   // Publish the incident and GPS jump through the normal importer in this database only.
   execFileSync("backend/.venv/bin/python", ["frontend/tests/seed_workbench.py"], {
-    cwd: "..", env: { ...env, PYTHONPATH: ["backend", "."].join(delimiter) },
+    cwd: "..", env: { ...env, ...passwords, PYTHONPATH: ["backend", "."].join(delimiter) },
   })
   // Let the OS pick an unused port. Only connect to our own test server.
   backend = spawn(python, ["-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", "0",

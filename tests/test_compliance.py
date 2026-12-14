@@ -12,9 +12,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.agents import compliance
-from app.models import Account, DriverLicence, DriverReview, ToolAudit
-from app.security.access import COOKIE
-from app.seed_compliance import licence_image, seed_compliance
+from app.models import Account, DriverLicence, DriverReview, Role, ToolAudit
+from app.security.access import COOKIE, PASSWORDS
+from app.seeds.licences import licence_image, seed_licences
 from app.tools import documents
 from app.tools.mcp_server import connect
 
@@ -27,11 +27,13 @@ PREVIEW = REVIEW + "/documents/DOC-C01-current/preview"
 async def review_access(access, monkeypatch, request_headers):
     client, engine, _ = access
     password = secrets.token_urlsafe()
-    monkeypatch.setenv("COPILOT_COMPLIANCE_PASSWORD", password)
     monkeypatch.setattr(compliance, "issuing_date", lambda: date(2026, 12, 13))
     with Session(engine) as db, db.begin():
-        seed_compliance(db)
-        seed_compliance(db)
+        db.add(Account(id="ADM-02", role=Role.ADMIN, grants=["compliance"],
+                       password_hash=PASSWORDS.hash(password)))
+        db.flush()
+        seed_licences(db, "ADM-02")
+        seed_licences(db, "ADM-02")
 
     async def login():
         response = await client.post("/auth/login", headers=request_headers,

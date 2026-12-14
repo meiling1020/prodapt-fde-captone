@@ -1,8 +1,14 @@
 """Publish synthetic evidence for the browser checks in its temporary database."""
 
+import os
 from datetime import timedelta
 
+from sqlalchemy.orm import Session
+
 from app.database import open_database
+from app.models import Account, Role
+from app.security.access import PASSWORDS
+from app.seeds.demo import seed_base
 from app.services.ingest import Importer, drain
 from scripts.generate_data import START, bengaluru
 
@@ -10,6 +16,15 @@ from scripts.generate_data import START, bengaluru
 def main():
     engine = open_database()
     try:
+        with Session(engine) as db, db.begin():
+            seed_base(db)
+            db.get(Account, "ADM-01").grants = ["safety_team"]
+            for key, role, variable in (
+                ("OP-02", Role.SUPPORT, "COPILOT_SECOND_SUPPORT_PASSWORD"),
+                ("D-100", Role.DRIVER, "COPILOT_DRIVER_PASSWORD"),
+            ):
+                db.add(Account(id=key, role=role, grants=[],
+                               password_hash=PASSWORDS.hash(os.environ[variable])))
         trip = next(bengaluru())
         loader = Importer(engine, {"A": (12.95, 77.58), "B": (12.97, 77.59)})
         trace = dict(trip_id=trip.trip_id, interval_seconds=60, expected=11,

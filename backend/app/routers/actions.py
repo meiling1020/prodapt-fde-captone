@@ -1,0 +1,83 @@
+"""Review proposed actions over the authenticated, same-origin API."""
+
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from sqlalchemy import and_, or_, select
+from sqlalchemy.orm import Session
+
+from ..database import get_db
+from ..models import Account, ActionProposal, Case
+from ..security.access import COOKIE, current_account, digest, permissions, session_account
+from ..services import approvals
+from .auth import require_same_origin
+
+router = APIRouter(prefix="/actions")
+
+
+def attempt_event(request):
+    return "proposal_denied" if request.scope["route"].name == "submit_proposal" else "decision_denied"
+
+
+def protect_action_write(request: Request, db: Session = Depends(get_db)):
+    try:
+        require_same_origin(request)
+    except HTTPException:
+        with db.begin():
+            approvals.audit(db, attempt_event(request), "origin_denied")
+        raise
+
+
+def audit_invalid_body(request):
+    """Record a malformed attempt without copying rejected request fields."""
+    with Session(request.app.state.engine) as db, db.begin():
+        db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+        actor = None
+        try:
+            require_same_origin(request)
+            actor = session_account(db, digest(request.cookies.get(COOKIE, "")))
+        except HTTPException:
+            pass
+        approvals.audit(db, attempt_event(request), "invalid_input", actor=actor)
+
+
+@router.get("/draft/{case_id}")
+def action_draft(case_id: str, action_type: approvals.ActionType,
+                 actor: Account = Depends(current_account), db: Session = Depends(get_db)):
+    return approvals.draft(db, actor, case_id, action_type)
+
+
+@router.get("")
+def action_queue(actor: Account = Depends(current_account), db: Session = Depends(get_db)):
+    # Review grants reveal limited proposal summaries. They do not grant access to reports.
+    grants = permissions(actor)
+    allowed = []
+    for action_type, label, request_grant in (
+        ("refund", "support", "support"), ("deactivate_driver", "safety", "safety_team"),
+    ):
+        eligible = []
+        if approvals.may_decide(actor, action_type):
+            eligible.append(ActionProposal.requested_by != actor.id)
+        if request_grant in grants:
+            eligible.append(and_(ActionProposal.requested_by == actor.id, Case.assigned_to == actor.id))
+        if eligible:
+            allowed.append(and_(ActionProposal.action_type == action_type,
+                                Case.access_label == label, or_(*eligible)))
+    if not allowed:
+        raise HTTPException(403, "action_access_required")
+    actions = db.scalars(select(ActionProposal).join(Case, Case.id == ActionProposal.case_id)
+                         .where(or_(*allowed)).order_by(ActionProposal.created_at.desc(), ActionProposal.id)
+                         .limit(100))
+    return {"items": [approvals.view(item) for item in actions]}
+
+
+@router.post("", dependencies=[Depends(protect_action_write)])
+def submit_proposal(body: approvals.Proposal, request: Request, db: Session = Depends(get_db)):
+    with approvals.record_attempt(db, request.cookies.get(COOKIE, ""), "proposal") as actor:
+        return approvals.submit(db, actor, body)
+
+
+@router.post("/{action_id}/decision", dependencies=[Depends(protect_action_write)])
+def decide_proposal(action_id: UUID, body: approvals.Decision, request: Request, db: Session = Depends(get_db)):
+    with approvals.record_attempt(db, request.cookies.get(COOKIE, ""), "decision") as actor:
+        return approvals.decide(db, actor, db.get(ActionProposal, str(action_id)), body)

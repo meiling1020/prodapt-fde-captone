@@ -2,7 +2,7 @@
 
 from enum import StrEnum
 
-from sqlalchemy import JSON, ForeignKey, UniqueConstraint
+from sqlalchemy import JSON, CheckConstraint, ForeignKey, UniqueConstraint
 from sqlalchemy.ext.mutable import MutableList
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -177,3 +177,47 @@ class GPSReview(Base):
     request: Mapped[dict] = mapped_column(JSON)
     finding: Mapped[dict] = mapped_column(JSON)
     disposition: Mapped[str]
+
+
+class SuspensionReview(Base):
+    """A documented Safety review binds the driver to the restricted case."""
+    __tablename__ = "restricted_suspension_reviews"
+
+    case_id: Mapped[str] = mapped_column(ForeignKey("cases.id"), primary_key=True)
+    reference: Mapped[str] = mapped_column(unique=True)
+    driver_id: Mapped[str]
+    reviewed_by: Mapped[str] = mapped_column(ForeignKey("accounts.id"))
+    reviewed_at: Mapped[str]
+
+
+class ActionProposal(Base):
+    """An immutable proposal snapshot with a separate human decision."""
+    __tablename__ = "action_proposals"
+    __table_args__ = (
+        UniqueConstraint("requested_by", "version"),
+        CheckConstraint("decision_by IS NULL OR decision_by <> requested_by"),
+    )
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    case_id: Mapped[str] = mapped_column(ForeignKey("cases.id"))
+    action_type: Mapped[str]
+    requested_by: Mapped[str] = mapped_column(ForeignKey("accounts.id"))
+    version: Mapped[str]
+    snapshot: Mapped[dict] = mapped_column(JSON)
+    status: Mapped[str]
+    created_at: Mapped[str]
+    decision_by: Mapped[str | None] = mapped_column(ForeignKey("accounts.id"))
+    decision_reason: Mapped[str | None]
+    decided_at: Mapped[str | None]
+
+
+class ActionAudit(Base):
+    """Audit known IDs and reason codes, even if no action or actor exists."""
+    __tablename__ = "action_audit"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    action_id: Mapped[str | None] = mapped_column(ForeignKey("action_proposals.id"))
+    actor_id: Mapped[str | None] = mapped_column(ForeignKey("accounts.id"))
+    event: Mapped[str]
+    reason: Mapped[str]
+    occurred_at: Mapped[str]

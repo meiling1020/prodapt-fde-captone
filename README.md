@@ -16,7 +16,7 @@ npm run seed
 npm run api
 ```
 
-On first setup, `npm run seed` creates the accounts and SQLite evidence. Choose four distinct passwords of at least 12 characters and remember the one for **OP-01**. For later starts, [check whether to skip seeding](docs/DEVELOPER_GUIDE.md#try-the-protected-case).
+On first setup, `npm run seed` creates **OP-01** (Support), **ADM-01** (Admin with all Admin grants), and the synthetic evidence. Choose two distinct passwords of at least 8 characters. For later starts, [check whether to skip seeding](docs/DEVELOPER_GUIDE.md#try-the-protected-case).
 
 **Terminal 2 · Start the web app**
 
@@ -36,6 +36,8 @@ By default, fare analysis shows up to two relevant policy clauses. [Tune search 
 **Review Safety.** Sign in as **ADM-01** to open the restricted, read-only Safety queue. It shows S1–S4, routing and review times, acknowledgement status and the local checklist. S1 routing works independently of optional advisory screening and MCP guidance. [Try the Safety queue](docs/DEVELOPER_GUIDE.md#try-the-admin-safety-view).
 
 **Review synthetic licences.** An optional macOS OCR dependency enables the local Compliance Agent. [Set up the compliance demo](docs/DEVELOPER_GUIDE.md#try-driver-licence-review).
+
+**Review sensitive actions.** A separate Admin can approve or reject the ₹100 refund and the proposed D-55120 suspension through the local API. [Try the approval demo](docs/DEVELOPER_GUIDE.md#try-sensitive-action-approval).
 
 ## Design diagrams
 
@@ -72,8 +74,11 @@ These diagrams include planned features. See [implementation progress](docs/TASK
 │   ├── database.py                SQLite connection and setup
 │   ├── settings.py                Backend settings from .env
 │   ├── models.py                  Database records
-│   ├── seed.py                    Demo accounts and SQLite evidence
+│   ├── seeds/                     Local demo provisioning
+│   │   ├── demo.py                Accounts, fare and Safety evidence
+│   │   └── licences.py             Synthetic licence reviews
 │   ├── routers/                   HTTP endpoints
+│   │   ├── actions.py             Proposals, approval queue and decisions
 │   │   ├── auth.py                Sign-in and sessions
 │   │   ├── reports.py             Simulated Rider reports
 │   │   ├── cases.py               Case summaries, analysis and chat
@@ -86,6 +91,7 @@ These diagrams include planned features. See [implementation progress](docs/TASK
 │   ├── tools/
 │   │   └── mcp_server.py          Read-only tools and access checks
 │   ├── services/                  Business rules
+│   │   ├── approvals.py           Versioned proposals and separate approval checks
 │   │   ├── intake.py              Report and case creation
 │   │   ├── triage.py              Deterministic safety routing
 │   │   ├── ingest.py              Event validation and replay

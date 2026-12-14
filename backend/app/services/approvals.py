@@ -1,0 +1,223 @@
+"""Prepare sensitive actions and save independent decisions before any effect."""
+
+import json
+from contextlib import contextmanager
+from datetime import datetime, timezone
+from typing import Literal, Self
+from uuid import uuid4
+
+from fastapi import HTTPException
+from pydantic import Field, model_validator
+from sqlalchemy import select
+
+from ..agents.support import analyse_dispute
+from ..contracts import Contract, Currency, Money
+from ..models import (
+    Account, ActionAudit, ActionProposal, Case, ReportOriginal, Role,
+    SafetyQueueItem, SourceEvent, SuspensionReview,
+)
+from ..security.access import digest, permissions, session_account
+from ..tools.mcp_server import binding, project
+from ..tools.safety import evidence_version
+from .fares import calculate
+from .routes import Route
+from .search import fare_source
+
+ActionType = Literal["refund", "deactivate_driver"]
+APPROVAL_GRANTS = {"refund": "refund_approval", "deactivate_driver": "trust_and_safety_lead"}
+
+SUSPENSION_POLICY = "DEMO-SUSPENSION-v1 §3"
+SUSPENSION_IMPACT = "Block new trips and retain trip history"
+VERSION_PATTERN = r"^[0-9a-f]{64}$"
+
+
+class Proposal(Contract):
+    case_id: str = Field(pattern=r"^C-[A-Za-z0-9_-]{1,48}$")
+    action_type: ActionType
+    target: str = Field(min_length=1, max_length=96)
+    reason: Literal["verified_route_overcharge", "safety_investigation_pending"]
+    evidence: tuple[str, ...] = Field(min_length=1, max_length=4)
+    evidence_version: str = Field(pattern=VERSION_PATTERN)
+    impact: str = Field(min_length=1, max_length=120)
+    policy: str = Field(min_length=1, max_length=96)
+    policy_version: str = Field(min_length=1, max_length=32)
+    amount: Money | None = None
+    currency: Currency | None = None
+
+    @model_validator(mode="after")
+    def check_amount(self) -> Self:
+        if self.action_type == "refund":
+            if not self.amount or not self.currency:
+                raise ValueError("Refund requires a positive amount and currency")
+        elif self.amount is not None or self.currency is not None:
+            raise ValueError("Only refunds have an amount and currency")
+        return self
+
+
+class Decision(Contract):
+    version: str = Field(pattern=VERSION_PATTERN)
+    decision: Literal["approve", "reject"]
+    # Reviewers choose a reason code. Free text could expose a restricted report.
+    reason: Literal["evidence_and_policy_verified", "evidence_insufficient", "policy_not_applicable"]
+
+
+def now():
+    return datetime.now(timezone.utc).isoformat()
+
+
+def audit(db, event, reason, *, actor=None, action=None):
+    db.add(ActionAudit(actor_id=actor.id if actor else None,
+                       action_id=action.id if action else None,
+                       event=event, reason=reason, occurred_at=now()))
+
+
+@contextmanager
+def record_attempt(db, token, event):
+    """Serialize the permission, evidence and decision checks with the write."""
+    actor = None
+    denial = None
+    with db.begin():
+        db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+        try:
+            actor = session_account(db, digest(token))
+            # Roll back a denied operation before writing its audit record.
+            with db.begin_nested():
+                yield actor
+        except HTTPException as exc:
+            denial = exc
+            audit(db, event + "_denied", exc.detail, actor=actor,
+                  action=getattr(exc, "action", None))
+    if denial is not None:
+        raise denial
+
+
+def refund_draft(db, actor, case_id):
+    if "support" not in permissions(actor):
+        raise HTTPException(403, "request_grant_required")
+    scope = binding(db, actor, "support", "fare_dispute", case_id)
+    routes = {}
+    # Reuse Support's deterministic reads and calculation. No model or index can set the amount.
+    route = Route.from_summary(project(db, scope, "route_summary", routes))
+    source = fare_source(db, scope)
+    if route.issue or not source:
+        raise ValueError
+    fare = calculate(scope.trip_id, project(db, scope, "trip_summary", routes), route,
+                     project(db, scope, "fare_breakdown", routes),
+                     project(db, scope, "payment_status", routes))
+    result = analyse_dispute(case_id, fare, trip_id=scope.trip_id, policy=source[0])
+    if result["recommendation"] != "refund":
+        raise ValueError
+    meter = db.get(SourceEvent, ("fares", scope.trip_id)).payload
+    policy = db.get(SourceEvent, ("policies", meter["policy_id"])).payload
+    # The public payment reference is scoped to the trip's reconciled settlement.
+    target = "PAY-" + scope.trip_id.removeprefix("T-")
+    return Proposal(case_id=case_id, action_type="refund", target=target,
+                    reason="verified_route_overcharge", evidence=(scope.trip_id, target),
+                    evidence_version=scope.evidence_version,
+                    impact=f"Return {result['amount']} {result['currency']} to the rider",
+                    policy=result["evidence"][1], policy_version=str(policy["version"]),
+                    amount=result["amount"], currency=result["currency"])
+
+
+def suspension_draft(db, actor, case_id):
+    if actor.role != Role.ADMIN or "safety_team" not in permissions(actor):
+        raise HTTPException(403, "request_grant_required")
+    case = db.get(Case, case_id)
+    if not case or case.access_label != "safety" or case.assigned_to != actor.id:
+        raise PermissionError
+    review = db.get(SuspensionReview, case_id)
+    original = db.get(ReportOriginal, case_id)
+    queued = db.get(SafetyQueueItem, case_id)
+    # A Rider report, a licence mismatch or a Fraud flag alone cannot justify this proposal.
+    if not review or not original or not queued:
+        raise ValueError
+    version = digest(json.dumps([review.reference, review.driver_id, review.reviewed_by,
+                                 review.reviewed_at, evidence_version(queued, original)]))
+    return Proposal(case_id=case_id, action_type="deactivate_driver", target=review.driver_id,
+                    reason="safety_investigation_pending", evidence=(review.reference,),
+                    evidence_version=version, impact=SUSPENSION_IMPACT,
+                    policy=SUSPENSION_POLICY, policy_version="1")
+
+
+def draft(db, actor, case_id, action_type):
+    try:
+        prepare = refund_draft if action_type == "refund" else suspension_draft
+        return prepare(db, actor, case_id)
+    except PermissionError:
+        raise HTTPException(404, "record_unavailable") from None
+    except (ValueError, KeyError, TypeError, ArithmeticError):
+        raise HTTPException(409, "proposal_evidence_unavailable") from None
+
+
+def submit(db, actor, proposal):
+    current = draft(db, actor, proposal.case_id, proposal.action_type)
+    if proposal != current:
+        raise HTTPException(409, "proposal_changed")
+    version = snapshot_version(current)
+    # A retry of the same reviewed content returns its existing record.
+    record = db.scalar(select(ActionProposal).where(
+        ActionProposal.requested_by == actor.id, ActionProposal.version == version))
+    if record is None:
+        record = ActionProposal(id=str(uuid4()), case_id=current.case_id,
+                                action_type=current.action_type, requested_by=actor.id,
+                                version=version, snapshot=current.model_dump(mode="json"),
+                                status="proposed", created_at=now())
+        db.add(record)
+        db.flush()
+        audit(db, "proposed", current.reason, actor=actor, action=record)
+    return view(record)
+
+
+def snapshot_version(proposal):
+    return digest(json.dumps(proposal.model_dump(mode="json"), sort_keys=True))
+
+
+def view(record):
+    return {**record.snapshot, "action_id": record.id, "version": record.version,
+            "status": record.status, "requested_by": record.requested_by,
+            "decision_by": record.decision_by, "decision_reason": record.decision_reason,
+            "approved_by": record.decision_by if record.status == "approved" else None,
+            "created_at": record.created_at, "decided_at": record.decided_at}
+
+
+def may_decide(actor, action_type):
+    return actor.role == Role.ADMIN and APPROVAL_GRANTS[action_type] in permissions(actor)
+
+
+def decide(db, actor, record, decision):
+    def deny(status, reason):
+        error = HTTPException(status, reason)
+        error.action = record
+        raise error
+
+    if record is None:
+        deny(404, "record_unavailable")
+    if record.requested_by == actor.id:
+        deny(403, "independent_approver_required")
+    if not may_decide(actor, record.action_type):
+        deny(403, "approval_grant_required")
+    if decision.version != record.version:
+        deny(409, "stale_proposal")
+    approved = decision.decision == "approve"
+    if approved != (decision.reason == "evidence_and_policy_verified"):
+        deny(422, "decision_reason_mismatch")
+
+    requester = db.get(Account, record.requested_by)
+    try:
+        current = draft(db, requester, record.case_id, record.action_type)
+    except HTTPException:
+        deny(409, "stale_proposal")
+    if record.version != snapshot_version(current) or record.snapshot != current.model_dump(mode="json"):
+        deny(409, "stale_proposal")
+
+    final_status = "approved" if approved else "rejected"
+    if record.status != "proposed":
+        if (record.status, record.decision_by, record.decision_reason) == (final_status, actor.id, decision.reason):
+            return view(record)
+        deny(409, "already_decided")
+    record.status = final_status
+    record.decision_by = actor.id
+    record.decision_reason = decision.reason
+    record.decided_at = now()
+    audit(db, final_status, decision.reason, actor=actor, action=record)
+    return view(record)

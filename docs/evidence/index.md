@@ -31,6 +31,7 @@ Use the [task list](../TASKS.md) and [PRD](../PRD.md) to trace each entry. Outco
 | RHC-023 | FR-09, FR-10, BR-10, NEG-01, NFR-04 | Model status, incident board, coarse trip map and scoped chat | Passed locally | [Browser evidence](tasks/RHC-023/README.md) |
 | RHC-018 | FR-05, FR-15, FR-20, BR-08, BR-14, SEC-01, SEC-09 | S1–S4, post-commit advisory screening and assigned MCP guidance | Passed offline. Live providers and holdout untested | [Safety evidence](tasks/RHC-018/README.md) |
 | RHC-019 | FR-06, FR-20, BR-11, SEC-02, SEC-04 | Scoped local licence OCR, expiry, identifier checks and portrait masking | Passed locally on synthetic fixtures | [Licence verification](tasks/RHC-019/README.md) |
+| RHC-020 | FR-08, BR-01, BR-09, BR-15, SEC-10 | Both proposals, separate grants, stale evidence, replay, concurrent decisions and safe denial audits | Passed locally on synthetic fixtures | [Approval decisions](tasks/RHC-020/README.md) |
 | RHC-022 | FR-09, FR-12, FR-13, SEC-04 | Browser receipts, login, role navigation and protected fare recommendation | Passed locally | [React workflow](tasks/RHC-022/README.md) |
 | RHC-030 | EV-03 | Functional, security and AI promotion gates | Untested | Scheduled in [M6](../TASKS.md#m6--evaluation-and-release-gates) |
 | RHC-031 | EV-02 | Panel issue remediation and verification | Blocked | Awaiting panel pack under PRD Q-01 |

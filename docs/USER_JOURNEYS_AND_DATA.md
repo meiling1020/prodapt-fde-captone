@@ -358,6 +358,8 @@ In a separate run with OpenAI unavailable and MCP working, show local SLM backup
 
 ## 5. A different Admin reviews a sensitive action
 
+The local API demo supports proposing and deciding both actions. Follow the [approval walkthrough](DEVELOPER_GUIDE.md#try-sensitive-action-approval) for the exact request fields. The examples below also show the planned simulator results.
+
 | Action | Who proposes it | Who decides | What the simulator verifies |
 | --- | --- | --- | --- |
 | Refund, including corrective refunds | Support operator or Admin with assigned support access | Different Admin with refund authority | Approved amount and currency applied once to the correct payment |
@@ -417,7 +419,7 @@ PDF p. 1 supplies the driver and request. The approval below is a separate human
     "policy": "DEMO-SUSPENSION-v1 §3"
   },
   "requester_session": {"account": "ADM-01", "grant": "safety_team"},
-  "later_review": {"account": "ADM-02", "grant": "trust_and_safety_lead",
+  "later_review": {"account": "ADM-03", "grant": "trust_and_safety_lead",
                    "decision": "approve", "reason": "Reviewed evidence and policy"}
 }
 ```
@@ -428,7 +430,7 @@ PDF p. 1 supplies the driver and request. The approval below is a separate human
 {
   "action_id": "e80b5c45-3c42-44db-9bfe-abd015e80151",
   "requested_by": "ADM-01",
-  "approved_by": "ADM-02",
+  "approved_by": "ADM-03",
   "status_history": ["proposed", "approved", "executed", "verified"],
   "status": "verified",
   "simulator": {"driver_id": "D-55120", "accepts_new_trips": false,

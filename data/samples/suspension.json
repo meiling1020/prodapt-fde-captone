@@ -1,0 +1,15 @@
+{
+  "case_id": "C-302",
+  "report": {
+    "rider_id": "R-302",
+    "type": "safety",
+    "description": "The driver hit me on a completed ride. I am safe now.",
+    "reported_at": "2026-12-12T12:45:00Z"
+  },
+  "review": {
+    "reference": "E-302",
+    "driver_id": "D-55120",
+    "reviewed_by": "ADM-01",
+    "reviewed_at": "2026-12-12T13:00:00Z"
+  }
+}

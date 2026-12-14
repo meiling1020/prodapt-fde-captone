@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "seed": "cd ../backend && .venv/bin/python -m app.seed",
+    "seed": "cd ../backend && .venv/bin/python -m app.seeds.demo",
     "api": "node scripts/local-tls.mjs && ../backend/.venv/bin/python -m uvicorn app.main:app --app-dir ../backend --host 127.0.0.1 --port 8765 --ssl-keyfile \"${COPILOT_TLS_DIR:-../.runtime}/local.key\" --ssl-certfile \"${COPILOT_TLS_DIR:-../.runtime}/local.crt\" --no-access-log",
     "dev": "node scripts/local-tls.mjs && vite",
     "typecheck": "tsc --noEmit",

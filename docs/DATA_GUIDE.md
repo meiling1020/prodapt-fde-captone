@@ -15,8 +15,9 @@ The seeded demo runs without these downloads. For incident analysis, build [v3](
 
 - [reports.json](../data/samples/reports.json) holds the synthetic Rider reports for C-101 and C-202. Intake validates these examples at startup. C-202 enters the restricted queue only when submitted.
 - [fare.json](../data/samples/fare.json) links C-101 to its trip, sampling plan, 97 GPS observations, policy, tariff and payment events. Four missing observations are intentional. The recommendation is calculated from the evidence.
+- [suspension.json](../data/samples/suspension.json) supplies the restricted C-302 Safety review for D-55120. The seed also generates four synthetic licence reviews assigned to ADM-01.
 
-Keep both JSON files with the project. Run the [one-command setup](DEVELOPER_GUIDE.md#try-the-protected-case) from `frontend/`. To try changed inputs, use a fresh SQLite path and restart the API with the same path. Existing evidence is never overwritten. Policy wording must still pass the reviewed clause checks.
+Run the [one-command setup](DEVELOPER_GUIDE.md#try-the-protected-case) from `frontend/`. To try changed inputs, use a fresh SQLite path and restart the API with the same path. Existing evidence is never overwritten. Policy wording must still pass the reviewed clause checks.
 
 ## Generate the local dataset
 

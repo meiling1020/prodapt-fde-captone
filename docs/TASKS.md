@@ -62,6 +62,8 @@ For each ticket, update EV-01 with its requirement IDs, changed files, replay st
 
 **RHC-019 checkpoint · 13 December 2026.** [Licence verification](evidence/tasks/RHC-019/README.md) covers local Python OCR, masked synthetic previews and assignment checks. The dedicated review screen remains in RHC-024. Remaining baseline effort is 19.5 hours plus two provisional panel hours. At eight hours per day allow three working days, subject to capacity. Next is RHC-020.
 
+**RHC-020 checkpoint · 13 December 2026.** [API verification](evidence/tasks/RHC-020/README.md) covers the ₹100 refund and D-55120 suspension proposals, separate approvals, refusal audits and stale evidence. Remaining baseline effort is 18.5 hours plus two provisional panel hours. At eight hours per day allow three working days, subject to capacity. Next is RHC-021.
+
 ## M0 · First protected case
 
 | Ticket | Block | Hours | After | PRD references | Objective and likely files | Acceptance test and evidence | Status |
@@ -167,7 +169,7 @@ RHC-010 closed the deterministic and import portions of A, C and G locally. See 
 | --- | --- | ---: | --- | --- | --- | --- | --- |
 | RHC-018 | D | 1 | 004, 013, 017 | FR-05 FR-15 FR-20 BR-08 BR-14 SEC-01 SEC-09 | Complete S1–S4 deadlines, LLM-assisted safety detection after routing and read-only guidance for the next 15 minutes. `agents/safety.py`, `tools/safety.py` | Verify four severities, uncertainty, grant denial and the [detection checks](#rhc-018-detection-checks). Cover [safety wording regressions](#a-missed-and-overstated-safety-signals). | [Done locally with offline providers](evidence/tasks/RHC-018/README.md). Q-03 policy and Q-06 live providers remain open. |
 | RHC-019 | D | 1.5 | 009, 013 | FR-06 FR-20 BR-11 SEC-02 | Address finding F. Run local OCR on synthetic licences and compare protected prior findings through Driver Compliance. `agents/compliance.py`, `tools/documents.py` | Cover consistent, expired, changed D-55120 and unreadable inputs. Escalate uncertainty without asserting fraud or suspending. | [Done locally](evidence/tasks/RHC-019/README.md). Native macOS OCR and protected API verified. |
-| RHC-020 | D | 1 | 007, 014 | FR-08 BR-01 BR-09 BR-15 SEC-10 | Validate and persist refund and suspension proposals. Bind evidence, impact and policy to a separate approver. `routers/actions.py`, `services/approvals.py` | Reject each missing field, self-approval, stale versions and wrong grants. Audit rejections before any effect. | Todo |
+| RHC-020 | D | 1 | 007, 014 | FR-08 BR-01 BR-09 BR-15 SEC-10 | Validate and persist refund and suspension proposals. Bind evidence, impact and policy to a separate approver. `routers/actions.py`, `services/approvals.py` | Reject each missing field, self-approval, stale versions and wrong grants. Audit rejections before any effect. | [Done locally](evidence/tasks/RHC-020/README.md). Execution and React review remain scheduled. |
 | RHC-021 | D | 1.5 | 020, 018 | FR-08 BR-09 NFR-03 SEC-08 | Simulate approved actions, verify effects, notify and reverse with audit records. `services/simulator.py`, `tests/test_actions.py` | One effect per approved action on retry. Verify ₹100 refund and blocked new trips for D-55120 with retained history. Test reversal and failed verification. | Todo |
 
 ## M5 · Console and agent integration
