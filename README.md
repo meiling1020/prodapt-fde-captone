@@ -103,7 +103,7 @@ See the [target entity relationships](docs/ENTITY_RELATIONSHIPS.md) for the inte
 
 | Folder | Where to start |
 | --- | --- |
-| [Backend](backend/app) | `main.py` starts FastAPI. `routers/` handles HTTP, `services/` holds business rules, `agents/` and `tools/` run scoped tasks. |
+| [Backend](backend/app) | `main.py` starts FastAPI. [Routers and services](docs/ARCHITECTURES.md#backend-workflow-packages) are grouped by workflow. `agents/` and `tools/` run scoped tasks. |
 | [Frontend](frontend/src) | `App.tsx` handles sign-in and navigation. `Workbench.tsx` and `Safety.tsx` contain the two ticket queues. |
 | [Data](data) and [scripts](scripts) | `data/samples/` supplies demo fixtures. `scripts/generate_data.py` and `scripts/ingest_data.py` prepare and load development data. |
 | [Tests](tests) and [CI](ci) | `frontend/tests/` holds browser checks. `ci/smoke.py` runs the backend smoke suite. |

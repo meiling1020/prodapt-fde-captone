@@ -5,7 +5,7 @@ from datetime import datetime
 from decimal import Decimal
 from hashlib import sha256
 
-from ..security.privacy import FARE_SUMMARY
+from ...security.privacy import FARE_SUMMARY
 from .routes import Route
 
 # Both frozen NYC PDFs have the same reviewed clauses after their title line.

@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.exc import SQLAlchemyError
 
-from ..services.ingest import Importer, drain
+from ...services.operations.ingest import Importer, drain
 
 router = APIRouter()
 

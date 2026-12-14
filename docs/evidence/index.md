@@ -2,11 +2,9 @@
 
 Use the [task list](../TASKS.md) and [PRD](../PRD.md) to trace each entry. Outcomes apply only to the listed scope and environment. Keep exact replay steps, input versions, limitations and sanitised records in each task directory. Add new suites and evidence as their tasks land.
 
-See the [documentation review log](documentation-review.md) for editorial checks and the [delivery checkpoint history](delivery-checkpoints.md) for earlier forecasts and test results.
+See the [documentation review log](documentation-review.md) for editorial checks, the [backend workflow package verification](documentation-review.md#backend-workflow-packages--14-december-2026) for the router and service reorganisation, and the [delivery checkpoint history](delivery-checkpoints.md) for earlier forecasts and test results.
 
-See the [assignment alignment review](assignment-alignment.md) for the requirements cross-check and open release gaps.
-
-See the [current assignment and code review](current-alignment-review.md) for the two-way alignment check and current runtime differences.
+See the [assignment alignment review](assignment-alignment.md) for requirements coverage, the dated docs-to-code comparison and verification records.
 
 | Task | Requirements | Check | Result | Record |
 | --- | --- | --- | --- | --- |

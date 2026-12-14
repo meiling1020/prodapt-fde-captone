@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.models import Account, ActionAudit, ActionProposal, Ticket, Role, SourceEvent, SuspensionReview
 from app.security.access import PASSWORDS
 from app.seeds.demo import seed_suspension
-from app.services.approvals import APPROVAL_GRANTS
+from app.services.actions.approvals import APPROVAL_GRANTS
 
 pytestmark = pytest.mark.anyio
 
@@ -252,7 +252,7 @@ async def test_refund_cannot_be_approved_after_case_promotion(action_access):
 @pytest.mark.parametrize("example", [REFUND, SUSPENSION])
 async def test_simulated_effect_requires_approval_and_can_reverse(action_access, request_headers, example):
     from app.models import Refund, SuspensionEffect
-    from app.services.simulator import accepts_new_trips
+    from app.services.actions.simulator import accepts_new_trips
 
     client, engine, login, get_draft, submit, decide = action_access
     fields = await get_draft(example)
@@ -306,7 +306,7 @@ async def test_simulated_effect_requires_approval_and_can_reverse(action_access,
 
 async def test_simulator_rolls_back_failed_verification(action_access, request_headers, monkeypatch):
     from app.models import SuspensionEffect
-    from app.services import simulator
+    from app.services.actions import simulator
 
     client, engine, login, get_draft, submit, decide = action_access
     fields = await get_draft(SUSPENSION)

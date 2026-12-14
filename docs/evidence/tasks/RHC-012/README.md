@@ -14,8 +14,8 @@ All 17 input events reconciled to 16 distinct published events and one replay. T
 
 ## Implementation and limits
 
-- [Reconciliation](../../../../backend/app/services/payments.py) uses trip provenance, pickup zone and the extra transaction's first settlement time. It includes earlier original settlements and later corrections. [Intake](../../../../backend/app/services/ingest.py) recognises failed attempts. Equal positive amounts are a prototype assumption. Ambiguous evidence is withheld for review.
-- [The endpoint](../../../../backend/app/routers/incidents.py) uses [HTTPS enforcement](../../../../backend/app/main.py), a current Support session and server-resolved incident scope. Tests cover missing configuration, anonymous requests, Admin and Driver denial, unrelated zones, the end boundary, stable aliases, masked payment references and late credits. See [setup](../../../DEVELOPER_GUIDE.md#check-affected-riders).
+- [Reconciliation](../../../../backend/app/services/operations/payments.py) uses trip provenance, pickup zone and the extra transaction's first settlement time. It includes earlier original settlements and later corrections. [Intake](../../../../backend/app/services/operations/ingest.py) recognises failed attempts. Equal positive amounts are a prototype assumption. Ambiguous evidence is withheld for review.
+- [The endpoint](../../../../backend/app/routers/operations/incidents.py) uses [HTTPS enforcement](../../../../backend/app/main.py), a current Support session and server-resolved incident scope. Tests cover missing configuration, anonymous requests, Admin and Driver denial, unrelated zones, the end boundary, stable aliases, masked payment references and late credits. See [setup](../../../DEVELOPER_GUIDE.md#check-affected-riders).
 - This is identification only. No refund, notification or live payment call ran. Future proposals must check remaining funds and avoid overlapping compensation with fare corrections. Admin assignment, the browser workflow, hosted CI and external providers remain untested.
 
 ## Replay

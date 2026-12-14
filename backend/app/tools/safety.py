@@ -6,8 +6,8 @@ from datetime import datetime
 
 from ..ticket_ids import legacy_ticket_id
 from ..models import Ticket, ReportOriginal, SafetyQueueItem
-from ..services.intake import SafetyIndicators
-from ..services.triage import POLICY, REASON_SEVERITY, assess_signals, deadline_for, policy_steps
+from ..services.tickets.intake import SafetyIndicators
+from ..services.tickets.triage import POLICY, REASON_SEVERITY, assess_signals, deadline_for, policy_steps
 
 
 def evidence_version(item, original):

@@ -4,12 +4,12 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..agents.compliance import review
-from ..database import get_db
-from ..models import Account, DriverReview, Role
-from ..security.access import COOKIE, current_account, digest, permissions, session_account
-from ..security.privacy import PrivacyError
-from ..tools.documents import load_document, preview
+from ...agents.compliance import review
+from ...database import get_db
+from ...models import Account, DriverReview, Role
+from ...security.access import COOKIE, current_account, digest, permissions, session_account
+from ...security.privacy import PrivacyError
+from ...tools.documents import load_document, preview
 
 router = APIRouter(prefix="/compliance")
 

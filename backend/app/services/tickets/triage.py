@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 from sqlalchemy.orm import Session
 
-from ..models import AuditEvent, SafetyQueueItem
+from ...models import AuditEvent, SafetyQueueItem
 
 if TYPE_CHECKING:
     from .intake import RiderReport

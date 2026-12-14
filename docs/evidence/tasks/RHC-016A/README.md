@@ -2,7 +2,7 @@
 
 13 December 2026 · FR-03, FR-04, FR-07, SEC-04 and EV-01 · Passed locally
 
-The [seed command](../../../../backend/app/seeds/demo.py) creates the accounts and publishes 104 validated records in SQLite. These include one trip, one trace plan, 97 GPS observations, one policy, one tariff, two payment events and one dispute link. [MCP](../../../../backend/app/tools/mcp_server.py) checks the same published evidence and permissions for every case. [Search](../../../../backend/app/services/search.py) resolves the reviewed policy at pickup. The [meter](../../../../backend/app/services/fares.py) reads rate and distance units from verified evidence.
+The [seed command](../../../../backend/app/seeds/demo.py) creates the accounts and publishes 104 validated records in SQLite. These include one trip, one trace plan, 97 GPS observations, one policy, one tariff, two payment events and one dispute link. [MCP](../../../../backend/app/tools/mcp_server.py) checks the same published evidence and permissions for every case. [Search](../../../../backend/app/services/evidence/search.py) resolves the reviewed policy at pickup. The [meter](../../../../backend/app/services/evidence/fares.py) reads rate and distance units from verified evidence.
 
 ## Observations
 

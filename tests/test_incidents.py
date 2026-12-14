@@ -7,8 +7,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import IncidentRevision
-from app.services.incidents import correlate, rank
-from app.services.ingest import Importer, drain
+from app.services.operations.incidents import correlate, rank
+from app.services.operations.ingest import Importer, drain
 from scripts.generate_data import bengaluru
 
 pytestmark = pytest.mark.anyio

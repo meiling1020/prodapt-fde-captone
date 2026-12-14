@@ -13,8 +13,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import Account, AuditEvent, Ticket, ReportOriginal, RiderAlias, SafetyQueueItem
-from app.routers import reports
-from app.services.intake import SAMPLES, RiderReport, record_report
+from app.routers.tickets import intake_reports
+from app.services.tickets.intake import SAMPLES, RiderReport, record_report
 
 pytestmark = pytest.mark.anyio
 FIXTURE = {"fixture": "TKT-202"}
@@ -250,7 +250,7 @@ async def test_s1_offline_once_with_durable_deadline(access, monkeypatch, caplog
 
     # Block outbound connections while HTTPX calls the app in-process.
     monkeypatch.setattr(socket.socket, "connect", offline)
-    caplog.set_level(logging.INFO, logger=reports.__name__)
+    caplog.set_level(logging.INFO, logger=intake_reports.__name__)
     before = datetime.now(timezone.utc)
     started = monotonic()
     response = await client.post("/reports", headers=request_headers, json=FIXTURE)
@@ -383,7 +383,7 @@ async def test_delayed_commit_alert_keeps_urgent_case(access, monkeypatch, caplo
     await sign_in()
     # Simulate a slow commit without sleeping or changing the wall clock.
     delays = iter([0, 61])
-    monkeypatch.setattr(reports, "monotonic", lambda: monotonic() + next(delays))
+    monkeypatch.setattr(intake_reports, "monotonic", lambda: monotonic() + next(delays))
     assert (await client.post("/reports", headers=request_headers, json=FIXTURE)).status_code == 200
     assert "deadline_missed=True" in caplog.text
     with Session(engine) as db:

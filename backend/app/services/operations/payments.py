@@ -5,8 +5,8 @@ from collections import defaultdict
 from sqlalchemy import select
 from sqlalchemy.orm import Session, aliased
 
-from ..models import SourceEvent
-from ..security.privacy import rider_alias, token
+from ...models import SourceEvent
+from ...security.privacy import rider_alias, token
 from .incidents import Incident
 from .ingest import Payment
 

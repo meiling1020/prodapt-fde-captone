@@ -82,3 +82,12 @@
 
 - Recorded the user's approval and made the completed model the sole diagram in the entity relationship document. Consolidated unique Safety, incident, assessment, approval and storage details into short notes.
 - **Passed** · The retained Mermaid source matches the reviewed diagram exactly. The existing `#data-model-sketch` link remains valid. `git diff --check` passed.
+
+## Backend workflow packages · 14 December 2026
+
+- Moved 18 modules into [workflow packages](../ARCHITECTURES.md#backend-workflow-packages) and updated imports, fixture paths and documentation links. Auth and model generation stay at the top level of their respective directories.
+- **Passed** · Compared all 29 router declarations and their prefixes with commit `a3556adc`. Checked 26 workflow documentation links and `git diff --check`.
+- **Passed** · `COPILOT_VERIFY_LITEPARSE_OCR=1 backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests -q -W error --tb=short` passed all 271 tests. `backend/.venv/bin/python ci/smoke.py` passed.
+- **Passed** · `npm run build` and `npm test` from `frontend/`. The browser test used a temporary backend and database for sign-in, durable Rider intake and protected Workbenches.
+- **Passed** · Renamed the [Rider intake router](../../backend/app/routers/tickets/intake_reports.py) to `intake_reports.py`. All 21 intake tests passed, and the old module references were removed.
+- **Passed** · Before committing, reran all 271 backend tests with local OCR enabled after the rename. Verified the README and evidence links and confirmed the dated docs-to-code review is indexed once under [assignment alignment](assignment-alignment.md).

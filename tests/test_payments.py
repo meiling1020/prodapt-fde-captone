@@ -8,9 +8,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import RiderAlias
-from app.services.incidents import correlate
-from app.services.ingest import Importer, drain
-from app.services.payments import reconcile
+from app.services.operations.incidents import correlate
+from app.services.operations.ingest import Importer, drain
+from app.services.operations.payments import reconcile
 from scripts.generate_data import START, bengaluru
 
 pytestmark = pytest.mark.anyio

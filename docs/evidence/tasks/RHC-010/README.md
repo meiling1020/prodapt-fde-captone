@@ -47,7 +47,7 @@ git diff --check
 
 ## Implementation references
 
-- [Development adapter](../../../../scripts/ingest_data.py), [event validation and replay](../../../../backend/app/services/ingest.py), [stream endpoint](../../../../backend/app/routers/events.py), [startup](../../../../backend/app/main.py), [database migration](../../../../backend/app/database.py) and [ledger](../../../../backend/app/models.py)
-- [Intake](../../../../backend/app/services/intake.py), [triage](../../../../backend/app/services/triage.py) and [queue visibility](../../../../backend/app/routers/safety.py)
+- [Development adapter](../../../../scripts/ingest_data.py), [event validation and replay](../../../../backend/app/services/operations/ingest.py), [stream endpoint](../../../../backend/app/routers/operations/events.py), [startup](../../../../backend/app/main.py), [database migration](../../../../backend/app/database.py) and [ledger](../../../../backend/app/models.py)
+- [Intake](../../../../backend/app/services/tickets/intake.py), [triage](../../../../backend/app/services/tickets/triage.py) and [queue visibility](../../../../backend/app/routers/tickets/safety.py)
 - [Ingestion tests](../../../../tests/test_ingest.py), [full replay](../../../../tests/verify_pipeline.py), [intake and safety checks](../../../../tests/test_intake.py)
 - [Dependency manifest](../../../../backend/pyproject.toml) and [lockfile](../../../../backend/uv.lock) add pypdf for offline text extraction. [Smoke](../../../../ci/smoke.py) and [failure drill](../../../../ci/verify_smoke.py) include the adapter.

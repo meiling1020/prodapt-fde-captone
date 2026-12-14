@@ -17,7 +17,7 @@ from starlette.concurrency import run_in_threadpool
 from ..models import Account, AuditEvent, Ticket, ReportOriginal, Role, SafetyAdvisory, SafetyQueueItem
 from ..security.access import permissions
 from ..services import generation
-from ..services.triage import enqueue
+from ..services.tickets.triage import enqueue
 
 LOG = logging.getLogger(__name__)
 REVIEW_TOOLS = ("classify_safety_report", "get_safety_policy", "get_safety_case_status")

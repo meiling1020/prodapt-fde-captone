@@ -15,14 +15,14 @@ from rank_bm25 import BM25Plus
 from sqlalchemy import select
 from sqlalchemy.orm import Session, aliased
 
-from ..models import Account, Ticket, Role, SourceEvent
-from ..security.access import permissions
-from ..settings import settings
+from ...models import Account, Ticket, Role, SourceEvent
+from ...security.access import permissions
+from ...settings import settings
 from .fares import tariff
-from .incidents import correlate
+from ..operations.incidents import correlate
 
 LOG = logging.getLogger(__name__)
-MODEL = Path(__file__).resolve().parents[3] / ".runtime" / "minilm"
+MODEL = Path(__file__).resolve().parents[4] / ".runtime" / "minilm"
 MODEL_FILES = ("config.json", "model.onnx", "special_tokens_map.json",
                  "tokenizer_config.json", "tokenizer.json", "vocab.txt")
 WORKER = ThreadPoolExecutor(max_workers=1)

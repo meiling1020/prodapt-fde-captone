@@ -13,9 +13,9 @@ from sqlalchemy.orm import Session
 from ..database import open_database
 from ..models import Account, Ticket, ReportOriginal, Role, SourceEvent, SuspensionReview
 from ..security.access import ADMIN_GRANTS, PASSWORDS
-from ..services.ingest import Importer
+from ..services.operations.ingest import Importer
 from ..ticket_ids import canonical_ticket_id
-from ..services.intake import RiderReport, SAMPLE_DIR, SAMPLES, record_report
+from ..services.tickets.intake import RiderReport, SAMPLE_DIR, SAMPLES, record_report
 from .licences import seed_licences
 
 MIN_DEMO_PASSWORD_LENGTH = 8

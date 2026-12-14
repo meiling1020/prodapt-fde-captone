@@ -10,8 +10,8 @@ from sqlalchemy import select
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.orm import Session
 
-from ..database import open_database
-from ..models import IncidentRevision, SourceEvent
+from ...database import open_database
+from ...models import IncidentRevision, SourceEvent
 
 EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 BOUNDARY = timedelta(minutes=5)

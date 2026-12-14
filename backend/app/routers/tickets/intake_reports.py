@@ -11,13 +11,13 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from ..database import get_db
-from ..models import SourceEvent
-from ..security.access import current_account, permissions
-from ..services.intake import (
+from ...database import get_db
+from ...models import SourceEvent
+from ...security.access import current_account, permissions
+from ...services.tickets.intake import (
     SAMPLES, IntakeUnavailable, ReplayConflict, ReportForm, RiderReport, record_report, sample_id,
 )
-from .auth import require_same_origin
+from ..auth import require_same_origin
 
 router = APIRouter()
 logger = logging.getLogger(__name__)

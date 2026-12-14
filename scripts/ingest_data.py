@@ -6,7 +6,7 @@ import json
 from pypdf import PdfReader
 
 from app.database import open_database
-from app.services.ingest import Importer, drain
+from app.services.operations.ingest import Importer, drain
 from scripts.generate_data import DATA_DIR, digest, zones
 
 V4 = DATA_DIR / "generated/v4"

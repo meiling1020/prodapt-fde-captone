@@ -26,6 +26,6 @@ The focused run passed. All 21 tests passed, including six [queue tests](../../.
 
 ## Scope
 
-Under `backend/app/`, changed `main.py`, `models.py`, `routers/reports.py` and `services/intake.py`. Added `routers/safety.py` and `services/triage.py`. Updated the report tests to count the intake event separately, added the S1 checks (now combined in `tests/test_intake.py`) and updated the README, task list and evidence index.
+Under `backend/app/`, changed `main.py`, `models.py`, `routers/tickets/intake_reports.py` and `services/tickets/intake.py`. Added `routers/tickets/safety.py` and `services/tickets/triage.py`. Updated the report tests to count the intake event separately, added the S1 checks (now combined in `tests/test_intake.py`) and updated the README, task list and evidence index.
 
 The timing sample covers local SQLite only. It does not establish load performance or 25/25 S1 recognition. Live OpenAI, local SLM, MCP, retrieval outages in an integrated system, external alert delivery and hosted CI were untested. Recovery requires replay from the source. Full severity policy and Safety Agent review remain in RHC-018.

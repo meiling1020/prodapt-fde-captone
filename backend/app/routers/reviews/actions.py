@@ -6,11 +6,11 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
-from ..database import get_db
-from ..models import Account, ActionProposal, Ticket
-from ..security.access import COOKIE, current_account, digest, permissions, session_account
-from ..services import approvals, simulator
-from .auth import require_same_origin
+from ...database import get_db
+from ...models import Account, ActionProposal, Ticket
+from ...security.access import COOKIE, current_account, digest, permissions, session_account
+from ...services.actions import approvals, simulator
+from ..auth import require_same_origin
 
 router = APIRouter(prefix="/actions")
 

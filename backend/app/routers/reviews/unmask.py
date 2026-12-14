@@ -9,12 +9,12 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, StrictBool
 from sqlalchemy.orm import Session
 
-from ..models import DriverReview, ReportOriginal, RevealAudit, Role, Ticket
-from ..security.access import COOKIE, digest, permissions, session_account
-from ..security.privacy import PrivacyError
-from ..tools.documents import evidence_records, load_document, read_fields
-from ..seeds.licences import SYNTHETIC_LICENCE_VERSION
-from .auth import require_same_origin
+from ...models import DriverReview, ReportOriginal, RevealAudit, Role, Ticket
+from ...security.access import COOKIE, digest, permissions, session_account
+from ...security.privacy import PrivacyError
+from ...tools.documents import evidence_records, load_document, read_fields
+from ...seeds.licences import SYNTHETIC_LICENCE_VERSION
+from ..auth import require_same_origin
 
 router = APIRouter()
 

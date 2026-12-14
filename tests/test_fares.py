@@ -7,8 +7,8 @@ from decimal import Decimal
 import pytest
 
 from app.agents.support import analyse_dispute
-from app.services.fares import balance, calculate
-from app.services.routes import Route, reconstruct
+from app.services.evidence.fares import balance, calculate
+from app.services.evidence.routes import Route, reconstruct
 
 # Independent inputs for the arithmetic tests. Integration tests read real SQLite rows.
 TRIP = dict(currency="INR", final_fare="640.00")

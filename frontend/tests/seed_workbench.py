@@ -9,7 +9,7 @@ from app.database import open_database
 from app.models import Account, Role
 from app.security.access import PASSWORDS
 from app.seeds.demo import seed
-from app.services.ingest import Importer, drain
+from app.services.operations.ingest import Importer, drain
 from scripts.generate_data import START, bengaluru
 
 

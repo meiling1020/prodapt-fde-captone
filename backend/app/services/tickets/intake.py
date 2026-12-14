@@ -11,11 +11,11 @@ from sqlalchemy import select
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.orm import Session
 
-from ..contracts import CaseType
-from ..ticket_ids import TICKET_ID_PATTERN, canonical_ticket_id, legacy_ticket_id
-from ..models import Account, AuditEvent, IntakeTicketNumber, Ticket, ReportOriginal, Role, SafetyAdvisory
-from ..security.access import permissions
-from ..security.privacy import rider_alias
+from ...contracts import CaseType
+from ...ticket_ids import TICKET_ID_PATTERN, canonical_ticket_id, legacy_ticket_id
+from ...models import Account, AuditEvent, IntakeTicketNumber, Ticket, ReportOriginal, Role, SafetyAdvisory
+from ...security.access import permissions
+from ...security.privacy import rider_alias
 from .triage import REASON_SEVERITY, assess, enqueue
 
 
@@ -50,7 +50,7 @@ class RiderReport(ReportForm):
 
 
 # Resolve bundled samples from the project root, regardless of the startup directory.
-SAMPLE_DIR = Path(__file__).resolve().parents[3] / "data" / "samples"
+SAMPLE_DIR = Path(__file__).resolve().parents[4] / "data" / "samples"
 SAMPLES = {
     canonical_ticket_id(key): RiderReport.model_validate(report)
     for key, report in json.loads((SAMPLE_DIR / "reports.json").read_text(encoding="utf-8")).items()

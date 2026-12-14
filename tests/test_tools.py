@@ -118,7 +118,7 @@ async def test_compliance_assignment_and_version(access, sign_in):
 
 
 async def test_late_published_payment_invalidates_read(access, sign_in):
-    from app.services.ingest import Importer, drain
+    from app.services.operations.ingest import Importer, drain
     from scripts.generate_data import bengaluru
 
     client, engine, _ = access

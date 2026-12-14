@@ -2,7 +2,7 @@
 
 13 December 2026 · FR-07, BR-04 and SEC-09 · Passed locally
 
-[Support](../../../../backend/app/agents/support.py) uses the [scoped MCP server](../../../../backend/app/tools/mcp_server.py) to [retrieve reviewed clauses](../../../../backend/app/services/search.py). ChromaDB 1.5.9 stores local vectors and rank-bm25 0.2.2 provides independent keyword retrieval. Both are locked in the [backend environment](../../../../backend/uv.lock).
+[Support](../../../../backend/app/agents/support.py) uses the [scoped MCP server](../../../../backend/app/tools/mcp_server.py) to [retrieve reviewed clauses](../../../../backend/app/services/evidence/search.py). ChromaDB 1.5.9 stores local vectors and rank-bm25 0.2.2 provides independent keyword retrieval. Both are locked in the [backend environment](../../../../backend/uv.lock).
 
 ## Results
 
@@ -20,7 +20,7 @@ Follow the [setup guide](../../../DEVELOPER_GUIDE.md#hybrid-policy-search) and p
 
 ```sh
 uv sync --project backend --locked
-PYTHONPATH=backend backend/.venv/bin/python -m app.services.search
+PYTHONPATH=backend backend/.venv/bin/python -m app.services.evidence.search
 backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/test_search.py tests/test_tools.py tests/test_dispute.py tests/verify_pipeline.py -q -W error --tb=short --log-cli-level=INFO
 backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests -q -W error --tb=short
 backend/.venv/bin/python ci/smoke.py

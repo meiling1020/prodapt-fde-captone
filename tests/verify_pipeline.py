@@ -13,8 +13,8 @@ from sqlalchemy.orm import Session
 
 from app.database import open_database
 from app.models import AuditEvent, Ticket, IncidentRevision, RiderAlias, SafetyQueueItem, SourceEvent
-from app.services.incidents import correlate
-from app.services.payments import reconcile
+from app.services.operations.incidents import correlate
+from app.services.operations.payments import reconcile
 from app.ticket_ids import canonical_ticket_id
 from scripts.ingest_data import V4, import_v4
 
@@ -159,7 +159,7 @@ async def test_v4_tool_reads(pipeline):
 async def test_development_fares(pipeline, offline, monkeypatch, tmp_path):
     import time
     from app.agents.support import investigate
-    from app.services import search
+    from app.services.evidence import search
     from app.models import LoginSession
     from app.security.access import digest
 
@@ -197,7 +197,7 @@ async def test_development_fares(pipeline, offline, monkeypatch, tmp_path):
 
 
 def test_unverified_fare_policy(pipeline):
-    from app.services.fares import tariff
+    from app.services.evidence.fares import tariff
 
     engine, _ = pipeline
     with Session(engine) as db:
@@ -214,7 +214,7 @@ def test_unverified_fare_policy(pipeline):
 
 def test_scoped_related_evidence(pipeline):
     from datetime import datetime, timezone
-    from app.services.search import similar
+    from app.services.evidence.search import similar
 
     engine, _ = pipeline
     start = datetime(2025, 1, 1, tzinfo=timezone.utc)
@@ -222,7 +222,7 @@ def test_scoped_related_evidence(pipeline):
     with Session(engine) as db:
         allowed = development_cases()
         allowed.update(i.incident_id for i in correlate(db, record=False))
-    with patch("app.services.search.correlate", wraps=correlate) as rebuild:
+    with patch("app.services.evidence.search.correlate", wraps=correlate) as rebuild:
         hits = similar(engine, "OP-01", "NYC", "fare", start, end)
         assert rebuild.call_count == 1
     assert hits and set(hits) <= allowed

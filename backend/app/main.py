@@ -12,8 +12,11 @@ from fastapi.responses import JSONResponse
 
 from .agents.safety import worker as safety_worker
 from .database import open_database
-from .services.ingest import drain
-from .routers import actions, auth, tickets, compliance, events, incidents, reports, safety, unmask
+from .routers import auth
+from .routers.operations import events, incidents
+from .routers.reviews import actions, compliance, unmask
+from .routers.tickets import intake_reports, safety, workbench
+from .services.operations.ingest import drain
 
 
 def create_app(database_path: Path | None = None) -> FastAPI:
@@ -65,8 +68,8 @@ def create_app(database_path: Path | None = None) -> FastAPI:
     api.include_router(events.router)
     api.include_router(incidents.router)
     api.include_router(auth.router)
-    api.include_router(tickets.router)
-    api.include_router(reports.router)
+    api.include_router(workbench.router)
+    api.include_router(intake_reports.router)
     api.include_router(safety.router)
     api.include_router(unmask.router)
     api.include_router(compliance.router)

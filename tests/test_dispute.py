@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.models import Account, AuditEvent, Ticket, ReportOriginal, SourceEvent
 from app.seeds.demo import seed_base, seed_evidence
-from app.services.intake import SAMPLE_DIR, SAMPLES
+from app.services.tickets.intake import SAMPLE_DIR, SAMPLES
 
 pytestmark = pytest.mark.anyio
 ANALYSIS = "/tickets/TKT-101/analysis"

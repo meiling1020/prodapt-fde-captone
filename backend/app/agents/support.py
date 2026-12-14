@@ -15,9 +15,9 @@ from ..models import GPSReview, SourceEvent
 from ..security.access import digest, session_account
 from ..security.privacy import coarse_zone
 from ..services import generation
-from ..services.fares import FareEvidence, calculate
-from ..services.routes import Route
-from ..services.search import fare_source
+from ..services.evidence.fares import FareEvidence, calculate
+from ..services.evidence.routes import Route
+from ..services.evidence.search import fare_source
 from ..tools.mcp_server import binding, connect
 
 

@@ -15,8 +15,8 @@ from app.agents import safety
 from app.models import Account, AuditEvent, Ticket, ReportOriginal, SafetyAdvisory, SafetyQueueItem, ToolAudit
 from app.security.access import COOKIE
 from app.services import generation
-from app.services.intake import SAMPLES
-from app.services.triage import enqueue
+from app.services.tickets.intake import SAMPLES
+from app.services.tickets.triage import enqueue
 from app.settings import Settings
 from app.tools import mcp_server
 

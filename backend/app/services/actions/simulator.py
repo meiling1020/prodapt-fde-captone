@@ -7,9 +7,9 @@ from fastapi import HTTPException
 from pydantic import Field
 from sqlalchemy import select
 
-from ..models import Account, ActionProposal, Refund, ReportOriginal, SuspensionEffect, Ticket
+from ...models import Account, ActionProposal, Refund, ReportOriginal, SuspensionEffect, Ticket
 from . import approvals
-from .ingest import evidence
+from ..operations.ingest import evidence
 
 
 class EffectRequest(approvals.Contract):

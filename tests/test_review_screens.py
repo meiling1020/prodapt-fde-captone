@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import Account, AuditEvent, DriverLicence, DriverReview, RevealAudit, Role, SafetyQueueItem, Ticket
-from app.routers import unmask
+from app.routers.reviews import unmask
 from app.seeds.licences import seed_licences
 
 pytestmark = pytest.mark.anyio

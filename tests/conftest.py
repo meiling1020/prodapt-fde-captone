@@ -18,7 +18,8 @@ TEST_ACCOUNTS = {
 @pytest.fixture(autouse=True)
 def default_backend_settings(monkeypatch):
     # Keep fixture expectations stable when a developer tunes their local demo.
-    from app.services import generation, search
+    from app.services import generation
+    from app.services.evidence import search
     from app.settings import Settings
 
     for field in Settings.model_fields:

@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.models import Account, Ticket, SourceEvent
 from app.security.access import COOKIE
 from app.security.privacy import FARE_SUMMARY
-from app.services import search
+from app.services.evidence import search
 from app.settings import Settings
 from app.tools.mcp_server import connect
 

@@ -14,7 +14,7 @@ from app.security.images import protected_png
 from app.security.privacy import (
     FARE_SUMMARY, PrivacyError, protected_payload, protected_text, protected_trip, token,
 )
-from app.services.intake import SAMPLES
+from app.services.tickets.intake import SAMPLES
 
 
 def assert_clean(data, markers):

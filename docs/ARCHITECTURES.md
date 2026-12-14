@@ -132,6 +132,20 @@ The backend locations below are under `backend/app/`. See the [project map](../R
 | `data/` | Local fixtures and generated data. Exclude restricted originals, runtime databases and indexes from version control. |
 | `tests/`, `docs/` | Isolated tests, design decisions, verification instructions and evidence. |
 
+#### Backend workflow packages
+
+| Package under `backend/app/` | Files and responsibilities |
+| --- | --- |
+| `routers/tickets/` | `intake_reports.py` for Rider intake, `safety.py` for the restricted queue and `workbench.py` for ticket views and chat. |
+| `routers/reviews/` | `actions.py` for approvals, `compliance.py` for licence review and `unmask.py` for controlled reveals. |
+| `routers/operations/` | `events.py` for event intake and `incidents.py` for the incident board. |
+| `services/tickets/` | `intake.py` to create and route tickets and `triage.py` for deterministic safety screening. |
+| `services/evidence/` | Fare calculation, route reconstruction and policy search. |
+| `services/operations/` | Event ingestion and replay, incident correlation and payment reconciliation. |
+| `services/actions/` | Approval rules and simulated execution. |
+
+The shared sign-in router is `routers/auth.py`. Model selection and fallback live in `services/generation.py`.
+
 ### Production target
 
 [ADR 02](ADR.md#adr-02--sqlite-with-sqlalchemy-locally-and-postgresql-in-production)

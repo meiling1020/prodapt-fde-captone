@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.database import open_database
 from app.models import AuditEvent, Ticket, ReportOriginal, SafetyQueueItem, SourceEvent
-from app.services.ingest import Importer, drain, evidence
+from app.services.operations.ingest import Importer, drain, evidence
 from scripts.generate_data import bengaluru
 from scripts.ingest_data import csv_trips
 

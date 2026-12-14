@@ -2,7 +2,7 @@
 
 12 December 2026 · Passed locally · FR-02 and BR-05 · Deterministic rules on v4 development data
 
-The [service](../../../../backend/app/services/incidents.py) used published records in a temporary seeded SQLite database. The [offline verifier](../../../../tests/verify_pipeline.py) compared exact alert membership and leading hypotheses to the evaluation file after correlation. All five matched. These are synthetic development examples. They do not establish predictive accuracy on unseen incidents.
+The [service](../../../../backend/app/services/operations/incidents.py) used published records in a temporary seeded SQLite database. The [offline verifier](../../../../tests/verify_pipeline.py) compared exact alert membership and leading hypotheses to the evaluation file after correlation. All five matched. These are synthetic development examples. They do not establish predictive accuracy on unseen incidents.
 
 | Service | Leading hypothesis | Alerts | Tickets |
 | --- | --- | ---: | ---: |
@@ -32,7 +32,7 @@ backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests -q -W error -
 backend/.venv/bin/python ci/smoke.py
 backend/.venv/bin/python ci/verify_smoke.py
 git diff --check
-PYTHONPATH=backend backend/.venv/bin/python -m app.services.incidents
+PYTHONPATH=backend backend/.venv/bin/python -m app.services.operations.incidents
 ```
 
 Eight focused checks and 137 regression tests passed, with overlapping coverage. Smoke passed. The temporary drill blocked the intentional failure with exit 1 and passed the corrected build with exit 0. Corrected digest was `9de7d67f8b0f481ada3d5d31eaed63bbcd35f7fffe48f065e7fe7b1fbb5b5a76`. See [the task checkpoint](../../../TASKS.md) and [EV-01](../../index.md).
