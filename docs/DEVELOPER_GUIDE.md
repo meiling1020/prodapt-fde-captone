@@ -25,6 +25,8 @@ If the certificate expired, stop both servers, move `local.crt` and `local.key` 
 
 Run `npm run seed` from `frontend/` with the API stopped. Set a distinct **8–256 character** password for each new account. One command sets up the fare ticket, licence reviews, suspension review and sample Driver records.
 
+The seed reads its records from `data/samples/`. [Demo setup](../data/samples/demo_setup.json) contains account roles, grants, environment variable names and legacy assignments. The [licence manifest](../data/samples/licences/manifest.json) lists the reviewed PNGs and their checksums. Password values come from the environment or the private `.env`.
+
 | Account | Demo access | Password variable for unattended setup |
 | --- | --- | --- |
 | OP-01 | Support, including the assigned TKT-101 fare dispute | `COPILOT_SUPPORT_PASSWORD` |
@@ -32,11 +34,11 @@ Run `npm run seed` from `frontend/` with the API stopped. Set a distinct **8–2
 | R-101 | Rider report submission | `COPILOT_RIDER_PASSWORD` |
 | D-100 | [Own trips and earnings](#try-the-driver-views) | `COPILOT_DRIVER_PASSWORD` |
 
-Rerunning the seed preserves active accounts' passwords and synthetic evidence. It retires the older extra demo accounts and keeps their historical records. Ticket assignment and independent approval checks still apply. Run the seed once to add missing demo accounts. If an older seed retired D-100, the new seed restores it with the supplied password.
+Rerunning the seed preserves active accounts' passwords and synthetic evidence. It retires the older extra demo accounts and keeps their historical records. Ticket assignment and independent approval checks still apply. Run the seed to add missing demo accounts or restore the restricted sample contact used by the Safety reveal. If an older seed retired D-100, the new seed restores it with the supplied password.
 
 For unattended setup, set the password variables in your private capstone `.env`. If needed, copy [`.env.example`](../.env.example) first. Exported variables take precedence. Blank values allow the interactive prompt for accounts that need setup.
 
-SQLite defaults to `.runtime/copilot.sqlite3`. To use a separate database, set the same absolute `COPILOT_DB_PATH` for the seed and the API. See [API sign-in and session checks](DEVELOPER_REFERENCE.md#api-authentication).
+SQLite defaults to `.runtime/copilot.sqlite3`. Set `COPILOT_DB_PATH` in the private `.env` to use a different file. Relative paths start at the capstone folder, and an exported value takes precedence. The seed and API use the same setting. For a fresh setup alongside an older database, choose a new path and run the seed to create the current schema and load the fixtures. See [API sign-in and session checks](DEVELOPER_REFERENCE.md#api-authentication).
 
 <a name="simulate-a-rider-report"></a>
 
@@ -70,7 +72,7 @@ If an older demo is missing tickets, stop the API and rerun the seed to load the
 
 ## Try the Driver views
 
-1. Rerun `npm run seed` with the API stopped if the local database is missing the sample records or the zone catalogue. The seed loads both, and the database upgrade preserves existing records and passwords.
+1. Rerun `npm run seed` with the API stopped if the current local database is missing the sample records or the zone catalogue. The seed loads both and preserves existing passwords.
 2. Sign in as **D-100**. **My trips and earnings** shows trip count, trips with earnings and recorded earnings by currency above the table. The table lists **T-401**, **T-403** and **T-404**, including pickup and drop-off zones and UTC times.
 3. The **Earnings** column shows the matching entries **E-401**, **E-403** and **E-404** for **INR 320.00**, **INR 240.00** and **INR 376.00** respectively. Trips without earnings remain visible. The table displays both IDs as plain text.
 4. To open a detail directly, append `?trip=T-401` or `?earning=E-401` to the RideDesk URL. Changing the reference to **T-402** or **E-402** shows **Record unavailable.**, the same message shown for a missing reference.

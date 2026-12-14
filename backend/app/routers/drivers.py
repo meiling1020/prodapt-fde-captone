@@ -8,20 +8,17 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..database import get_db
-from ..models import AccessAudit, Account, DriverEarning, SourceEvent, StoredTrip
+from ..models import Account, DriverEarning, SourceEvent, StoredTrip
 from ..security.access import current_account, permissions
+from ..services.audit import record_access_denial
 from ..services.evidence.geography import coarse_zone, trip_city
-from ..services.operations.ingest import now
 
 router = APIRouter(prefix="/driver")
 
 
 def deny(db: Session, account: Account, resource: str, *, ownership: bool = False) -> NoReturn:
-    # Record the actor and reason only. The requested reference could be private or untrusted.
-    db.add(AccessAudit(actor_id=account.id, event="access_denied", resource=resource,
-                       reason="ownership_check_failed" if ownership else "permission_required",
-                       occurred_at=now().isoformat()))
-    db.commit()
+    reason = "ownership_check_failed" if ownership else "permission_required"
+    record_access_denial(db, resource, reason, account.id)
     if ownership:
         raise HTTPException(404, "Record unavailable.")
     raise HTTPException(403, "Access denied")
@@ -29,8 +26,10 @@ def deny(db: Session, account: Account, resource: str, *, ownership: bool = Fals
 
 def owned_trips(account: Account):
     # Apply ownership and publication filters in SQLite for both list and detail reads.
-    return (StoredTrip.driver_id == account.id, SourceEvent.source == "trips",
-            SourceEvent.processed_at.is_not(None))
+    return (select(StoredTrip)
+            .join_from(StoredTrip, SourceEvent, StoredTrip.id == SourceEvent.reference)
+            .where(StoredTrip.driver_id == account.id, SourceEvent.source == "trips",
+                   SourceEvent.processed_at.is_not(None)))
 
 
 def trip_summary(db: Session, trip: StoredTrip):
@@ -43,9 +42,8 @@ def trip_summary(db: Session, trip: StoredTrip):
 
 
 def earnings_for(account: Account):
-    return (select(DriverEarning).join(StoredTrip, DriverEarning.trip_id == StoredTrip.id)
-            .join(SourceEvent, StoredTrip.id == SourceEvent.reference)
-            .where(*owned_trips(account)))
+    # An earnings row inherits the same ownership and publication checks as its trip.
+    return owned_trips(account).join_from(StoredTrip, DriverEarning).with_only_columns(DriverEarning)
 
 
 def earning_summary(earning: DriverEarning):
@@ -58,8 +56,7 @@ def earning_summary(earning: DriverEarning):
 def trips(db: Session = Depends(get_db), account: Account = Depends(current_account)):
     if "own_trips" not in permissions(account):
         deny(db, account, "driver_trip")
-    records = db.scalars(select(StoredTrip).join(SourceEvent, StoredTrip.id == SourceEvent.reference)
-                         .where(*owned_trips(account)).order_by(StoredTrip.id))
+    records = db.scalars(owned_trips(account).order_by(StoredTrip.id))
     return {"trips": [trip_summary(db, trip) for trip in records]}
 
 
@@ -67,8 +64,7 @@ def trips(db: Session = Depends(get_db), account: Account = Depends(current_acco
 def trip(trip_id: str, db: Session = Depends(get_db), account: Account = Depends(current_account)):
     if "own_trips" not in permissions(account):
         deny(db, account, "driver_trip")
-    row = db.scalar(select(StoredTrip).join(SourceEvent, StoredTrip.id == SourceEvent.reference)
-                    .where(*owned_trips(account), StoredTrip.id == trip_id))
+    row = db.scalar(owned_trips(account).where(StoredTrip.id == trip_id))
     if row is None:
         deny(db, account, "driver_trip", ownership=True)
     return trip_summary(db, row)

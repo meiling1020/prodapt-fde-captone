@@ -19,7 +19,7 @@ from ...models import (
 )
 from ...security.access import digest, permissions, session_account
 from ...tools.mcp_server import binding, project
-from ...tools.safety import evidence_version
+from ...tools.safety_review import evidence_version
 from ..evidence.fares import calculate
 from ..evidence.routes import Route
 from ..evidence.search import fare_source

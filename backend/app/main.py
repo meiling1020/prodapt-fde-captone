@@ -13,9 +13,9 @@ from fastapi.responses import JSONResponse
 from .agents.safety import worker as safety_worker
 from .database import open_database
 from .routers import auth, drivers
-from .routers.operations import events, incidents
-from .routers.reviews import actions, compliance, unmask
-from .routers.tickets import intake_reports, safety, workbench
+from .routers.operations import audit, incidents
+from .routers.reviews import compliance, sensitive_actions, unmask
+from .routers.tickets import intake_reports, safety, ticket_workbench
 from .services.operations.ingest import drain
 
 
@@ -44,7 +44,7 @@ def create_app(database_path: Path | None = None) -> FastAPI:
     async def protect_session(request: Request, call_next):
         request.state.ingress = monotonic()
         protected = ("/auth/", "/tickets", "/chat", "/reports", "/safety", "/events",
-                     "/incidents", "/compliance", "/actions", "/review", "/driver/")
+                     "/incidents", "/compliance", "/actions", "/review", "/driver/", "/audit")
         if request.url.path.startswith(protected) and request.url.scheme != "https":
             return JSONResponse({"detail": "HTTPS required"}, status_code=403,
                                 headers={"Cache-Control": "no-store"})
@@ -56,8 +56,8 @@ def create_app(database_path: Path | None = None) -> FastAPI:
     @api.exception_handler(RequestValidationError)
     async def invalid_input(request: Request, exc: RequestValidationError):
         """Keep submitted values such as passwords out of validation errors."""
-        if getattr(request.scope.get("route"), "name", "") in {"submit_proposal", "decide_proposal", "execute_proposal", "reverse_proposal"}:
-            await run_in_threadpool(actions.audit_invalid_body, request)
+        if audit_event := sensitive_actions.attempt_event(request):
+            await run_in_threadpool(sensitive_actions.audit_invalid_body, request, audit_event)
         return JSONResponse({"detail": "Invalid input"}, status_code=422)
 
     @api.get("/health")
@@ -65,16 +65,16 @@ def create_app(database_path: Path | None = None) -> FastAPI:
         """Report process liveness without inspecting credentials or external services."""
         return {"status": "ok"}
 
-    api.include_router(events.router)
     api.include_router(incidents.router)
     api.include_router(auth.router)
     api.include_router(drivers.router)
-    api.include_router(workbench.router)
+    api.include_router(ticket_workbench.router)
     api.include_router(intake_reports.router)
     api.include_router(safety.router)
     api.include_router(unmask.router)
     api.include_router(compliance.router)
-    api.include_router(actions.router)
+    api.include_router(sensitive_actions.router)
+    api.include_router(audit.router)
     return api
 
 

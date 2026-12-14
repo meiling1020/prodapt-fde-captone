@@ -27,7 +27,7 @@ Expect `{"status":"ok"}`. Press Ctrl+C in the server terminal to stop it.
 
 ## API authentication
 
-Ticket routes use `/tickets` and return `ticket_id`. Startup upgrades older IDs, for example `C-101` becomes `TKT-101`. For example, use `GET /tickets/TKT-101`. Reports, Safety, chat and approvals use the same ticket reference. Put `follow_up_ticket_id` on a new Safety follow-up submission.
+Ticket routes use `/tickets` and return `ticket_id` with the `TKT-` prefix. For example, use `GET /tickets/TKT-101`. Reports, Safety, chat and approvals use the same ticket reference. Put `follow_up_ticket_id` on a new Safety follow-up submission.
 
 - Start the HTTPS API with `npm run api` from `frontend/`.
 - Use a client that trusts the local certificate and retains cookies at `https://127.0.0.1:8765`.
@@ -45,6 +45,10 @@ Passwords use Argon2id. The server stores session token digests and invalidates 
 - `GET /driver/earnings` lists the signed-in Driver's earnings. `GET /driver/earnings/{earning_id}` returns one entry with its ID, trip ID, exact decimal amount as text and currency. Ownership comes from the linked published trip. The sample uses a recorded amount from [synthetic fixtures](../data/samples/driver_records.json).
 - Use a Driver session over HTTPS. A different Driver's reference and a missing reference both return HTTP 404 with `Record unavailable.`. Each denied lookup records the actor, resource type, reason and timestamp in the protected `access_audit` table. The supplied reference stays out of the audit record. The protected audit UI is RHC-026.
 
+## Read the audit feed
+
+`GET /audit` requires an Admin session with the `audit` grant. Use `limit` to fetch 1–100 recent events. The response projects safe metadata from the existing access, ticket, tool, action and reveal audit tables. The source and ID together identify an event. Test the route from the RideDesk browser origin at `/api/audit` after signing in as an entitled Admin.
+
 ## Simulate a Rider report
 
 Use synthetic data only. Start the [seeded HTTPS service](DEVELOPER_GUIDE.md#run-the-react-console), sign in as R-101 and submit **Rider report**. In an API client, sign in as R-101 and send the [sample report fields](USER_JOURNEYS_AND_DATA.md#report-a-longer-route-and-higher-fare) to `POST /reports` with `X-Copilot-Request: 1`. The session supplies `rider_id`. The server links a trip only when its published record belongs to that Rider. Unverified references stay unlinked for follow-up.
@@ -56,7 +60,7 @@ Sign in as OP-01 to replay the historical fixtures through the same endpoint.
 ```
 
 - Expect ticket TKT-101 and a receipt message. A receipt grants no ticket access.
-- Replay TKT-101 or TKT-202 by fixture ID or exact form content to reuse the ticket and audit event. Replay TKT-101 on older databases to add missing intake details.
+- Replay TKT-101 or TKT-202 by fixture ID or exact form content to reuse the ticket and audit event.
 
 Each custom submission normally creates a new ticket. To retry safely, send a fresh UUID in the `Idempotency-Key` header on the first request and reuse that UUID with the same account and report content. Changing a keyed custom report returns 409 when its stored details differ. Use these fields.
 
@@ -301,7 +305,7 @@ The [RHC-007 contracts](../backend/app/contracts.py) validate internal records b
 | Trip | Supply pseudonymous party IDs, currency, provenance and evidence version. Use offset-aware timestamps and decimal strings for money. Times normalise to UTC. Monetary amounts retain their currency and allow up to two decimal places. Normal exports omit precise coordinate pairs. |
 | Ticket | Use the routed type and access label. Keep the original description restricted. Include assignment, evidence version and an optional policy version. A missing trip needs follow-up. Safety tickets can await severity review or assignment. An unassigned ticket grants no tool access. |
 | Action | Link a UUID to a ticket and include impact, policy clause and version. Refunds require positive money and currency. A temporary suspension uses `deactivate_driver`. Approved and subsequent successful states require a different approver. Only the production disclosure contract requires a legal reference. Validation cannot approve or execute an action. |
-| Denial | Record UTC time, action, resource type and reason code. Omit unknown actors and unauthorised references. An optional opaque resource UUID allows a denial without a ticket. RHC-026 will connect this contract to audit storage. |
+| Denial | Record UTC time, action, resource type and reason code. Leave unknown actors unset and omit unauthorised references. The protected audit feed includes read denials and existing workflow history. |
 
 Use `validate_links` on a complete record set to check unique IDs and trip and ticket references. Keep evaluation answers in separate offline fixtures. Unknown fields are rejected. Keep raw inputs and detailed validation errors out of logs.
 

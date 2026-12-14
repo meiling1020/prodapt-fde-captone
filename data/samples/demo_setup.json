@@ -1,0 +1,42 @@
+{
+  "accounts": {
+    "OP-01": {
+      "role": "Support Agent",
+      "grants": [],
+      "password_env": "COPILOT_SUPPORT_PASSWORD"
+    },
+    "ADM-01": {
+      "role": "Admin",
+      "grants": [
+        "audit",
+        "compliance",
+        "licence_unmask",
+        "phone_unmask",
+        "refund_approval",
+        "safety_team",
+        "support",
+        "trust_and_safety_lead"
+      ],
+      "password_env": "COPILOT_ADMIN_PASSWORD"
+    },
+    "R-101": {
+      "role": "Rider",
+      "grants": [],
+      "password_env": "COPILOT_RIDER_PASSWORD"
+    },
+    "D-100": {
+      "role": "Driver",
+      "grants": [],
+      "password_env": "COPILOT_DRIVER_PASSWORD",
+      "restore_inactive": true
+    }
+  },
+  "retired_accounts": [
+    "OP-02",
+    "ADM-02",
+    "ADM-03"
+  ],
+  "unassigned_safety_reviewers": {
+    "TKT-202": "ADM-01"
+  }
+}

@@ -62,3 +62,8 @@ The checks used local fixtures and made no changes to the running app's database
 
 - The summary shows the number of visible trips, trips with earnings and recorded earnings totals by currency. The existing joined table remains below it. A direct detail URL limits the summary to the records shown on that page.
 - **Passed** · `npm run build` and `npm test`. Chrome verified that the summary sits above the table and that four fixture trips, three with earnings, total INR 948.50. It also verified the trip detail subtotal and that denied detail URLs show neither summary nor table.
+
+## Driver workflow simplification
+
+- Trip and earnings routes share one query for published trips owned by the signed-in Driver. The earnings summary and table share the loading and error status.
+- **Passed** · All five Driver tests in `tests/test_drivers.py`, `npm run build`, `npm test` and `git diff --check`.

@@ -11,20 +11,29 @@ from ...agents.safety import answer_question, review
 from ...database import get_db
 from ...models import Account, AuditEvent, Ticket, ReportOriginal, Role, SafetyAdvisory, SafetyQueueItem
 from ...security.access import COOKIE, current_account, digest, permissions, session_account
+from ...services.audit import record_access_denial
 from ..auth import require_same_origin
 from ...services.tickets.triage import POLICY, deadline_for, policy_steps
 
 router = APIRouter()
 
 
-def safety_admin(account: Account = Depends(current_account)) -> Account:
+def safety_admin(account: Account) -> Account:
     if account.role != Role.ADMIN or "safety_team" not in permissions(account):
         raise HTTPException(403, "Access denied")
     return account
 
 
+def safety_reader(account: Account = Depends(current_account), db: Session = Depends(get_db)) -> Account:
+    try:
+        return safety_admin(account)
+    except HTTPException:
+        record_access_denial(db, "safety_queue", "permission_required", account.id)
+        raise
+
+
 @router.get("/safety")
-def safety_queue(account: Account = Depends(safety_admin), db: Session = Depends(get_db)):
+def safety_queue(account: Account = Depends(safety_reader), db: Session = Depends(get_db)):
     """Show urgent cases first. A read never acknowledges or changes a case."""
     return {"items": visible_safety_items(account, db)}
 
@@ -66,7 +75,7 @@ def visible_safety_items(account: Account, db: Session):
     return items
 
 
-@router.get("/safety/{ticket_id}/guidance", dependencies=[Depends(safety_admin)])
+@router.get("/safety/{ticket_id}/guidance", dependencies=[Depends(safety_reader)])
 async def safety_guidance(ticket_id: str, request: Request):
     """Use the optional MCP review without making the queue itself depend on it."""
     return await review(request.app.state.engine, request.cookies[COOKIE], ticket_id)
@@ -77,7 +86,7 @@ class SafetyQuestion(BaseModel):
     question: str = Field(min_length=1, max_length=1000, repr=False)
 
 
-@router.post("/safety/{ticket_id}/chat", dependencies=[Depends(require_same_origin), Depends(safety_admin)])
+@router.post("/safety/{ticket_id}/chat", dependencies=[Depends(require_same_origin), Depends(safety_reader)])
 async def safety_chat(ticket_id: str, body: SafetyQuestion, request: Request):
     # The Safety Agent verifies assignment through its read-only tool binding.
     return await answer_question(request.app.state.engine, request.cookies[COOKIE], ticket_id, body.question)

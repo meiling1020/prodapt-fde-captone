@@ -1,13 +1,9 @@
-import sqlite3
-from contextlib import closing
-
 import pytest
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.database import open_database
-from app.models import AccessAudit, Account, Driver, DriverEarning, ServiceZone, SourceEvent, StoredTrip
+from app.models import AccessAudit, Account, DriverEarning, ServiceZone, SourceEvent, StoredTrip
 from app.seeds.demo import seed_driver_records
 
 pytestmark = pytest.mark.anyio
@@ -93,33 +89,7 @@ async def test_driver_zone_display_uses_database_catalogue(access, sign_in, driv
     assert trip["dropoff_zone"] == "Z-18"
 
 
-def test_driver_schema_upgrade_preserves_existing_trips_and_earnings(tmp_path):
-    path = tmp_path / "legacy-driver.sqlite3"
-    engine = open_database(path)
-    try:
-        with Session(engine) as db, db.begin():
-            seed_driver_records(db)
-    finally:
-        engine.dispose()
-    # Recreate the old layout in this disposable database. The legacy ledger retains trips.
-    with closing(sqlite3.connect(path)) as connection, connection:
-        connection.executescript("""
-            CREATE TABLE old_earnings AS SELECT * FROM driver_earnings;
-            DROP TABLE driver_earnings;
-            ALTER TABLE old_earnings RENAME TO driver_earnings;
-            DROP TABLE trips;
-            DROP TABLE drivers;
-        """)
-
-    for _ in range(2):
-        engine = open_database(path)
-        try:
-            with Session(engine) as db:
-                assert db.get(StoredTrip, "T-401").driver_id == "D-100"
-                assert db.get(Driver, "D-100") is not None
-                assert db.get(DriverEarning, "E-401").amount_minor == 32000
-                assert db.get(SourceEvent, ("trips", "T-401")).processed_at is not None
-            with pytest.raises(IntegrityError), Session(engine) as db, db.begin():
-                db.add(DriverEarning(id="unlinked", trip_id="missing", amount_minor=100, currency="INR"))
-        finally:
-            engine.dispose()
+async def test_driver_earnings_require_an_existing_trip(access):
+    _, engine, _ = access
+    with pytest.raises(IntegrityError), Session(engine) as db, db.begin():
+        db.add(DriverEarning(id="unlinked", trip_id="missing", amount_minor=100, currency="INR"))

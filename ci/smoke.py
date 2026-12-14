@@ -15,12 +15,9 @@ def build_inputs():
     yield ROOT / "backend/uv.lock"
     yield Path(__file__).resolve()
     # Include the bundled smoke fixtures without any downloaded or generated datasets.
-    yield ROOT / "data/samples/reports.json"
-    yield ROOT / "data/samples/fare.json"
-    yield ROOT / "data/samples/suspension.json"
-    yield ROOT / "data/samples/workbench.json"
-    yield ROOT / "data/samples/driver_records.json"
-    yield ROOT / "data/samples/geography.json"
+    sample_dir = ROOT / "data/samples"
+    yield from sorted(sample_dir.rglob("*.json"))
+    yield from sorted((sample_dir / "licences").glob("*.png"))
     for directory in ("scripts", "backend/app", "tests"):
         yield from sorted((ROOT / directory).rglob("*.py"))
 

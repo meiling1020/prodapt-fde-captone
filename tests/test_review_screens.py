@@ -6,7 +6,7 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import Account, AuditEvent, DriverLicence, DriverReview, RevealAudit, Role, SafetyQueueItem, Ticket
+from app.models import Account, AuditEvent, DriverLicence, DriverReview, RestrictedSampleContact, RevealAudit, Role, SafetyQueueItem, Ticket
 from app.routers.reviews import unmask
 from app.seeds.licences import seed_licences
 
@@ -81,6 +81,25 @@ async def test_reveal_requires_presence_grant_and_ui_context(access, sign_in, re
         assert [event.outcome for event in records] == ["denied", "denied", "revealed", "denied", "revealed"]
         assert [event.resource_ref for event in records] == [None, None, "TKT-202", None, "LC-55120"]
         assert all(marker not in str(vars(event)) for event in records)
+
+
+async def test_phone_reveal_requires_the_stored_contact(access, sign_in, request_headers):
+    client, engine, _ = access
+    await sign_in()
+    await client.post("/reports", json={"fixture": "TKT-202"}, headers=request_headers)
+    with Session(engine) as db, db.begin():
+        admin = db.get(Account, "ADM-01")
+        admin.grants.append("phone_unmask")
+        contact = db.get(RestrictedSampleContact, "TKT-202")
+        assert contact is not None
+        db.delete(contact)
+    await sign_in("ADM-01")
+    response = await client.post("/review/TKT-202/reveal", json={"field": "phone", "purpose": "verify_contact"},
+                                 headers={**request_headers, "Sec-Fetch-Site": "same-origin"})
+    assert response.status_code == 404
+    with Session(engine) as db:
+        audit = db.scalar(select(RevealAudit))
+        assert audit.outcome == "denied" and audit.resource_ref == "TKT-202"
 
 
 async def test_image_reveal_is_current_synthetic_only_and_audited(access, sign_in, request_headers, monkeypatch):

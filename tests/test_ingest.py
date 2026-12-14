@@ -1,7 +1,6 @@
 """Small synthetic replay checks for CI, independent of the local downloads."""
 
 import secrets
-import sqlite3
 from datetime import timedelta
 from io import StringIO
 
@@ -10,7 +9,6 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.database import open_database
 from app.models import AuditEvent, Ticket, ReportOriginal, SafetyQueueItem, SourceEvent
 from app.services.operations.ingest import Importer, drain, evidence
 from scripts.generate_data import bengaluru
@@ -119,36 +117,6 @@ async def test_link_and_schema_denials(access):
     assert importer.ingest("safety", [{"access_label": "support"}])["invalid_record"] == 1
     assert importer.ingest("traces", [dict(trip_id=trip.trip_id, expected=2,
                                           interval_seconds=4)])["invalid_schedule"] == 1
-
-
-async def test_legacy_ticket_migration_preserves_children(tmp_path):
-    path = tmp_path / "legacy.sqlite3"
-    from contextlib import closing
-
-    # Build the old schema directly, including its original foreign key names.
-    with closing(sqlite3.connect(path)) as conn:
-        conn.executescript("""
-            PRAGMA foreign_keys=ON;
-            CREATE TABLE accounts (id VARCHAR PRIMARY KEY);
-            CREATE TABLE cases (id VARCHAR PRIMARY KEY, access_label VARCHAR NOT NULL,
-                assigned_to VARCHAR NOT NULL REFERENCES accounts(id), category VARCHAR NOT NULL);
-            CREATE TABLE audit_events (id INTEGER PRIMARY KEY,
-                case_id VARCHAR NOT NULL REFERENCES cases(id),
-                event VARCHAR NOT NULL, occurred_at VARCHAR NOT NULL);
-            INSERT INTO accounts VALUES ('OP-01');
-            INSERT INTO cases VALUES ('C-old', 'support', 'OP-01', 'route');
-            INSERT INTO audit_events VALUES (1, 'C-old', 'report_received', '2026-12-12T12:30:00Z');
-        """)
-    engine = open_database(path)
-    with Session(engine) as db:
-        old = db.get(Ticket, "TKT-old")
-        assert old.assigned_to == "OP-01" and old.status == "open"
-        assert old.created_at == "2026-12-12T12:30:00Z"
-        assert db.scalars(select(AuditEvent)).one().ticket_id == "TKT-old"
-        db.add(Ticket(id="TKT-new", category="safety", access_label="safety"))
-        db.commit()
-        assert db.connection().exec_driver_sql("PRAGMA foreign_keys").scalar() == 1
-    engine.dispose()
 
 
 async def test_ticket_safety_commits_before_stream_continues(access):

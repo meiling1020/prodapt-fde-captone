@@ -40,6 +40,7 @@ See the [assignment alignment review](assignment-alignment.md) for requirements 
 | RHC-022 | FR-09, FR-12, FR-13, SEC-04 | Browser receipts, login, role navigation and protected fare recommendation | Passed locally | [React workflow](tasks/RHC-022/README.md) |
 | RHC-024 | FR-09, FR-10, SEC-05, SEC-09 | Restricted Safety, licence and approval screens, reviewer switching, LiteParse OCR and audited synthetic image reveals | Passed locally with OCRia-nano and Chrome | [Review screen evidence](tasks/RHC-024/README.md) |
 | RHC-025 | FR-14, NEG-02, SEC-04 | Driver-owned trips and earnings, cross-driver concealment and denial audit | Passed locally through the API, SQLite and Chrome | [Driver records verification](tasks/RHC-025/README.md) |
+| RHC-026 | NFR-09, EV-01, SEC-08 | Shared read-denial recording and protected audit feed | Partial. API and legacy migration verified locally. React view and end-to-end traces remain open. | [Audit foundation and simplification checks](tasks/RHC-026/README.md) |
 | RHC-030 | EV-03 | Functional, security and AI promotion gates | Untested | Scheduled in [M6](../TASKS.md#m6--evaluation-and-release-gates) |
 | RHC-032 | EV-04, NFR-04 | Full dependency-outage and recovery drill | Partial. Ingestion replay and reviewer-unavailability checks passed locally. | [Replay evidence](tasks/RHC-010/README.md) and [remaining recovery tasks](../TASKS.md#m7--recovery-release-and-demonstration) |
 | RHC-031 | EV-02 | Panel issue remediation and verification | Blocked | Awaiting panel pack under PRD Q-01 |

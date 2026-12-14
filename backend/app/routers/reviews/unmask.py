@@ -9,18 +9,13 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, StrictBool
 from sqlalchemy.orm import Session
 
-from ...models import DriverReview, ReportOriginal, RevealAudit, Role, Ticket
+from ...models import DriverReview, ReportOriginal, RestrictedSampleContact, RevealAudit, Role, Ticket
 from ...security.access import COOKIE, digest, permissions, session_account
 from ...security.privacy import PrivacyError
-from ...tools.documents import evidence_records, load_document, read_fields
-from ...seeds.licences import SYNTHETIC_LICENCE_VERSION
+from ...tools.licence_documents import SYNTHETIC_LICENCE_VERSION, evidence_records, load_document, read_fields
 from ..auth import require_same_origin
 
 router = APIRouter()
-
-# Demo contact only. Never derive a phone number from IDs or report text.
-DEMO_CONTACTS = {"TKT-202": "+1 202-555-0142"}
-
 
 class Reveal(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -66,10 +61,6 @@ async def reveal(ref: str, body: Reveal, request: Request, response: Response):
             if body.field == "licence":
                 document_id = current_document(db, ref)
                 document = load_document(db, ref, document_id)
-            else:
-                value = DEMO_CONTACTS.get(ref)
-                if value is None:
-                    raise HTTPException(404, "Reveal unavailable")
         if body.field == "licence":
             fields = await to_thread.run_sync(read_fields, document)
             value = fields.get("identifier")
@@ -79,7 +70,13 @@ async def reveal(ref: str, body: Reveal, request: Request, response: Response):
             db.connection().exec_driver_sql("BEGIN IMMEDIATE")
             # Recheck grants and evidence after OCR. Commit the audit before returning the value.
             authorised(db, token, ref, body.field, body.include_image)
-            if body.field == "licence" and (
+            if body.field == "phone":
+                # Read the restricted fixture only after confirming live access, in the audit transaction.
+                contact = db.get(RestrictedSampleContact, ref)
+                if contact is None:
+                    raise HTTPException(404, "Reveal unavailable")
+                value = contact.phone
+            elif (
                 current_document(db, ref) != document_id or load_document(db, ref, document_id)[1] != document[1]
             ):
                 raise HTTPException(404, "Reveal unavailable")

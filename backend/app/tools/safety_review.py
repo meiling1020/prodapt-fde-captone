@@ -1,4 +1,4 @@
-"""Protected read-only projections used by the Safety Agent's MCP tools."""
+"""Protected read-only Safety review projections for MCP."""
 
 import hashlib
 import json

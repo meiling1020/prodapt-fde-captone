@@ -1,7 +1,7 @@
 import { ProposalButton } from "./Review"
 import { useEffect, useState } from "react"
 import { AdminTickets } from "./Safety"
-import { TicketCategoryTabs, TicketTableHead, TicketTimestamp } from "./TicketTable"
+import { TicketCategoryTabs, TicketTableHead, TicketTableRow } from "./TicketTable"
 import { TicketChat } from "./TicketChat"
 import { api, RequestError } from "./api"
 
@@ -79,17 +79,10 @@ function SupportCases() {
       {visible.length ? <div className="table-scroll">
         <table aria-label="Assigned Support tickets">
           <TicketTableHead />
-          <tbody>{visible.map(item =>
-            <tr key={item.ticket_id} className={caseRef === item.ticket_id ? "selected" : ""}
-              onClick={() => setCaseRef(previous => previous === item.ticket_id ? null : item.ticket_id)}>
-              <td><button aria-expanded={caseRef === item.ticket_id}>{item.ticket_id}</button></td>
-              <td>{item.title}</td>
-              <td>—</td>
-              <td className="category">{item.status.replaceAll("_", " ")}</td>
-              {/* Queue receipt is the server's creation time, independent of the Rider's report time. */}
-              <td><TicketTimestamp value={item.created_at} /></td>
-              <td>Me</td>
-            </tr>)}</tbody>
+          <tbody>{visible.map(item => <TicketTableRow key={item.ticket_id} id={item.ticket_id}
+            title={item.title} status={item.status} receipt={item.created_at} assignment="Me"
+            selected={caseRef === item.ticket_id}
+            onToggle={() => setCaseRef(previous => previous === item.ticket_id ? null : item.ticket_id)} />)}</tbody>
         </table>
       </div> : <p>No Support tickets assigned.</p>}
     </section>

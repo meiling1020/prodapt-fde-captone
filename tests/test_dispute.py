@@ -10,7 +10,8 @@ from sqlalchemy.orm import Session
 
 from app.models import Account, AuditEvent, Ticket, ReportOriginal, SourceEvent
 from app.seeds.demo import seed_base, seed_evidence
-from app.services.tickets.intake import SAMPLE_DIR, SAMPLES
+from app.services.tickets.intake import SAMPLES
+from app.settings import SAMPLE_DIR
 
 pytestmark = pytest.mark.anyio
 ANALYSIS = "/tickets/TKT-101/analysis"
@@ -186,10 +187,10 @@ async def test_restricted_location_denials_are_audited_without_question(access, 
         assert sum(event.event == "access_denied:unsupported_question" for event in events) == 1
 
 
-async def test_seed_upgrade_preserves_accounts_and_receipt(access):
+async def test_reseed_preserves_accounts_and_receipt_when_evidence_is_missing(access):
     _, engine, _ = access
     with Session(engine) as db:
-        # Reproduce a database set up before the ledger existed.
+        # Simulate missing source events while keeping the account and ticket records.
         db.execute(delete(SourceEvent))
         db.commit()
         passwords = {a.id: a.password_hash for a in db.scalars(select(Account))}

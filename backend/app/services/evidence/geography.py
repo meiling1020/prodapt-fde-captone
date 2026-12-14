@@ -2,15 +2,15 @@
 
 import json
 import re
-from pathlib import Path
 
 from sqlalchemy import func, select
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.orm import Session
 
 from ...models import ServiceZone, TripSource
+from ...settings import SAMPLE_DIR
 
-CATALOGUE = Path(__file__).resolve().parents[4] / "data" / "samples" / "geography.json"
+CATALOGUE = SAMPLE_DIR / "geography.json"
 
 
 def seed_geography(db: Session) -> dict[str, tuple[float, float]]:

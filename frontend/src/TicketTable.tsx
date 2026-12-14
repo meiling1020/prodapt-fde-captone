@@ -24,6 +24,20 @@ export function TicketCategoryTabs({ categories, current, onSelect }: {
   </div>
 }
 
+export function TicketTableRow({ id, title, severity = "—", status, receipt, assignment, selected, onToggle }: {
+  id: string; title: string; severity?: ReactNode; status: string; receipt: string | null
+  assignment: string; selected: boolean; onToggle: () => void
+}) {
+  return <tr className={selected ? "selected" : ""} onClick={onToggle}>
+    <td><button aria-expanded={selected}>{id}</button></td>
+    <td>{title}</td>
+    <td>{severity}</td>
+    <td className="category">{status.replaceAll("_", " ")}</td>
+    <td><TicketTimestamp value={receipt} /></td>
+    <td>{assignment}</td>
+  </tr>
+}
+
 export function TicketTimestamp({ value, fallback = "Unavailable" }: { value: string | null; fallback?: string }) {
   if (!value) return fallback
   const date = new Date(value)

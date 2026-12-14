@@ -136,15 +136,16 @@ The backend locations below are under `backend/app/`. See the [project map](../R
 
 | Package under `backend/app/` | Files and responsibilities |
 | --- | --- |
-| `routers/tickets/` | `intake_reports.py` for Rider intake, `safety.py` for the restricted queue and `workbench.py` for ticket views and chat. |
-| `routers/reviews/` | `actions.py` for approvals, `compliance.py` for licence review and `unmask.py` for controlled reveals. |
-| `routers/operations/` | `events.py` for event intake and `incidents.py` for the incident board. |
+| `routers/tickets/` | `intake_reports.py` for Rider intake, `safety.py` for the restricted queue and `ticket_workbench.py` for ticket views, analysis and chat. |
+| `routers/reviews/` | `sensitive_actions.py` for refund and suspension proposals, approvals and simulated effects, `compliance.py` for licence review, and `unmask.py` for controlled reveals. |
+| `routers/operations/` | `incidents.py` for event intake, incident reads and payment evidence. `audit.py` for the protected audit feed. |
 | `services/tickets/` | `intake.py` to create and route tickets and `triage.py` for deterministic safety screening. |
 | `services/evidence/` | Fare calculation, route reconstruction and policy search. |
 | `services/operations/` | Event ingestion and replay, incident correlation and payment reconciliation. |
 | `services/actions/` | Approval rules and simulated execution. |
+| `tools/` | `mcp_server.py` exposes the shared tools. `licence_documents.py` handles protected driver licence documents, and `safety_review.py` provides read-only Safety guidance. |
 
-The shared sign-in router is `routers/auth.py`. Model selection and fallback live in `services/generation.py`.
+The shared sign-in router is `routers/auth.py`. Model selection and fallback live in `services/generation.py`. Seed, ticket intake and geography share the sample directory defined in `settings.py`.
 
 ### Production target
 
@@ -314,7 +315,7 @@ The table describes target coverage. For the current authenticated walkthrough, 
 | POST /actions | Authorised requester, complete proposal and idempotency key. Return action ID and state. |
 | POST /actions/{id}/decision, /actions/{id}/execute, /actions/{id}/reverse | Independent matching grant and proposal version. The decision takes a reason code. The simulator applies and verifies approved effects and returns existing effects on retry. |
 | POST /unmask | UI session, ticket, field, purpose and explicit grant. Return transient no-store display after audit. |
-| GET /audit | Audit grant. Filtered protected events only. |
+| GET /audit | Admin with the audit grant. Returns a bounded list of recent protected event summaries from the existing audit tables. |
 
 The [local Support board](DEVELOPER_GUIDE.md#try-the-support-views) reads up to 50 recent published incidents and can filter by city. Map labels come from the same ticket binding as fare analysis. Scoped chat reuses the fare-analysis permissions. It matches a limited set of fare questions and renders deterministic answers from the verified result. The submitted question stays out of retrieval and model inputs.
 

@@ -1,5 +1,5 @@
 import { ProposalButton, Reveal } from "./Review"
-import { TicketCategoryTabs, TicketTableHead, TicketTimestamp } from "./TicketTable"
+import { TicketCategoryTabs, TicketTableHead, TicketTableRow, TicketTimestamp } from "./TicketTable"
 import { TicketChat } from "./TicketChat"
 import { useEffect, useState } from "react"
 import { api, RequestError } from "./api"
@@ -146,16 +146,13 @@ export function AdminTickets({ canRevealPhone }: { canRevealPhone: boolean }) {
             <td><ColumnSelect label="Filter by assignment" value={filters.assignment} options={options(items.map(item => item.assignment))}
               onChange={value => changeFilter("assignment", value)} /></td>
           </>} />
-          <tbody>{visible.map(item => <tr key={item.ticket_id}
-            className={item.ticket_id === current?.ticket_id ? "selected" : ""}
-            onClick={() => setSelected(item.ticket_id === current?.ticket_id ? null : item.ticket_id)}>
-            <td><button aria-expanded={item.ticket_id === current?.ticket_id}>{item.ticket_id}</button></td>
-            <td>{item.title}</td>
-            <td>{item.kind === "support" ? "—" : <span className={item.severity === "S1" ? "badge critical" : "badge"}>{severityLabel(item)}</span>}</td>
-            <td className="category">{item.status.replaceAll("_", " ")}</td>
-            <td><TicketTimestamp value={item.queue_received_at} /></td>
-            <td>{item.assignment}</td>
-          </tr>)}
+          <tbody>{visible.map(item => <TicketTableRow key={item.ticket_id} id={item.ticket_id}
+            title={item.title} status={item.status} receipt={item.queue_received_at} assignment={item.assignment}
+            selected={item.ticket_id === current?.ticket_id}
+            severity={item.kind === "safety"
+              ? <span className={item.severity === "S1" ? "badge critical" : "badge"}>{severityLabel(item)}</span>
+              : undefined}
+            onToggle={() => setSelected(item.ticket_id === current?.ticket_id ? null : item.ticket_id)} />)}
           {!visible.length && <tr><td colSpan={6}><p role="status">No tickets match the current filters.</p></td></tr>}
           </tbody>
         </table>

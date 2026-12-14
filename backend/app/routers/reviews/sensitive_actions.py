@@ -1,4 +1,4 @@
-"""Review proposed actions over the authenticated, same-origin API."""
+"""Propose, approve, execute and reverse sensitive actions over the same-origin API."""
 
 from uuid import UUID
 
@@ -14,26 +14,29 @@ from ..auth import require_same_origin
 
 router = APIRouter(prefix="/actions")
 
+ACTION_ATTEMPTS = {
+    "submit_proposal": "proposal_denied",
+    "decide_proposal": "decision_denied",
+    "execute_proposal": "execution_denied",
+    "reverse_proposal": "reversal_denied",
+}
 
-def attempt_event(request):
-    return {
-        "submit_proposal": "proposal_denied",
-        "decide_proposal": "decision_denied",
-        "execute_proposal": "execution_denied",
-        "reverse_proposal": "reversal_denied",
-    }[request.scope["route"].name]
+
+def attempt_event(request: Request) -> str | None:
+    return ACTION_ATTEMPTS.get(getattr(request.scope.get("route"), "name", ""))
 
 
 def protect_action_write(request: Request, db: Session = Depends(get_db)):
     try:
         require_same_origin(request)
     except HTTPException:
-        with db.begin():
-            approvals.audit(db, attempt_event(request), "origin_denied")
+        if event := attempt_event(request):
+            with db.begin():
+                approvals.audit(db, event, "origin_denied")
         raise
 
 
-def audit_invalid_body(request):
+def audit_invalid_body(request: Request, event: str):
     """Record a malformed attempt without copying rejected request fields."""
     with Session(request.app.state.engine) as db, db.begin():
         db.connection().exec_driver_sql("BEGIN IMMEDIATE")
@@ -43,7 +46,7 @@ def audit_invalid_body(request):
             actor = session_account(db, digest(request.cookies.get(COOKIE, "")))
         except HTTPException:
             pass
-        approvals.audit(db, attempt_event(request), "invalid_input", actor=actor)
+        approvals.audit(db, event, "invalid_input", actor=actor)
 
 
 @router.get("/draft/{ticket_id}")

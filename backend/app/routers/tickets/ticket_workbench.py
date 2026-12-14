@@ -1,4 +1,4 @@
-"""Ticket-bound Support analysis and a limited question interface."""
+"""Ticket views, Support analysis and chat, and Admin ticket deletion."""
 
 from datetime import datetime, timezone
 from typing import Literal

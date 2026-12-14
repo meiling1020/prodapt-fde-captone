@@ -24,7 +24,7 @@ LITEPARSE_MODEL_DIR="$PWD/.runtime/liteparse-models" backend/.venv/bin/lit model
 
 Licence reviews can still show masked evidence while the OCR model is unavailable.
 
-On first setup, `npm run seed` creates **OP-01** (Support), **ADM-01** (Admin), **R-101** (Rider), **D-100** (Driver), the synthetic evidence and the coarse zone catalogue. Choose distinct passwords of at least 8 characters. For later starts, [check whether to skip seeding](docs/DEVELOPER_GUIDE.md#try-the-protected-case).
+On first setup, `npm run seed` loads `data/samples/` and creates **OP-01** (Support), **ADM-01** (Admin), **R-101** (Rider), **D-100** (Driver), the synthetic evidence and the coarse zone catalogue. Choose distinct passwords of at least 8 characters. For later starts, [check whether to skip seeding](docs/DEVELOPER_GUIDE.md#try-the-protected-case).
 
 **Terminal 2 · Start the web app**
 

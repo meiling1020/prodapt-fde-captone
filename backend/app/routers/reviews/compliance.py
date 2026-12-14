@@ -9,7 +9,7 @@ from ...database import get_db
 from ...models import Account, DriverReview, Role
 from ...security.access import COOKIE, current_account, digest, permissions, session_account
 from ...security.privacy import PrivacyError
-from ...tools.documents import load_document, preview
+from ...tools.licence_documents import load_document, preview
 
 router = APIRouter(prefix="/compliance")
 

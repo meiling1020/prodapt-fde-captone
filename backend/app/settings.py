@@ -6,11 +6,14 @@ from pathlib import Path
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+CAPSTONE_DIR = Path(__file__).resolve().parents[2]
+SAMPLE_DIR = CAPSTONE_DIR / "data" / "samples"
+
 
 class Settings(BaseSettings):
     # Resolve from this file so starting the API from frontend/ works too.
     model_config = SettingsConfigDict(
-        env_file=Path(__file__).resolve().parents[2] / ".env",
+        env_file=CAPSTONE_DIR / ".env",
         env_file_encoding="utf-8",
         env_prefix="RHC_",
         extra="ignore",
@@ -42,3 +45,27 @@ class Settings(BaseSettings):
 
 # Environment variables take precedence over the optional local file.
 settings = Settings()
+
+
+class DatabaseSettings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=CAPSTONE_DIR / ".env", env_file_encoding="utf-8",
+                                      case_sensitive=True, env_ignore_empty=True, extra="ignore")
+
+    database_path: Path = Field(Path(".runtime/copilot.sqlite3"), validation_alias="COPILOT_DB_PATH")
+
+
+class SeedPasswords(BaseSettings):
+    """The setup command reads credentials from the environment or the private local file."""
+
+    model_config = SettingsConfigDict(
+        env_file=CAPSTONE_DIR / ".env",
+        env_file_encoding="utf-8",
+        case_sensitive=True,
+        extra="ignore",
+        hide_input_in_errors=True,
+    )
+
+    support: SecretStr = Field(default=SecretStr(""), alias="COPILOT_SUPPORT_PASSWORD", repr=False)
+    admin: SecretStr = Field(default=SecretStr(""), alias="COPILOT_ADMIN_PASSWORD", repr=False)
+    rider: SecretStr = Field(default=SecretStr(""), alias="COPILOT_RIDER_PASSWORD", repr=False)
+    driver: SecretStr = Field(default=SecretStr(""), alias="COPILOT_DRIVER_PASSWORD", repr=False)

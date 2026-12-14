@@ -14,7 +14,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from . import documents, safety
+from . import licence_documents, safety_review
 from ..services.evidence.fares import balance, tariff
 from ..services.evidence.geography import coarse_zone, trip_city
 from ..services.evidence.routes import reconstruct
@@ -52,7 +52,7 @@ def binding(db, account, agent, task, ticket_id):
         review = db.get(DriverReview, ticket_id)
         if account.role != Role.ADMIN or not review or review.assigned_to != account.id:
             raise PermissionError
-        records = [tuple(row) for row in documents.evidence_records(db, ticket_id)]
+        records = [tuple(row) for row in licence_documents.evidence_records(db, ticket_id)]
         version = digest(json.dumps([review.driver_id, review.evidence_version, review.document_count, records]))
         return ToolScope(ticket_id=ticket_id, task=task, assigned_to=account.id, workspace="compliance",
                          driver_id=review.driver_id, evidence_version=version,
@@ -76,7 +76,7 @@ def binding(db, account, agent, task, ticket_id):
         if not queued or not original:
             raise PermissionError
         return ToolScope(ticket_id=ticket_id, task=task, assigned_to=account.id, workspace="safety",
-                         evidence_version=safety.evidence_version(queued, original))
+                         evidence_version=safety_review.evidence_version(queued, original))
     if (task not in ("fare_dispute", "gps_investigation")
             or case.assigned_to != account.id or case.access_label != "support"
             or case.category != "fare_dispute"):
@@ -122,12 +122,12 @@ def project(db, scope, name, routes):
     if name == "policy_search":
         return policy_search(db, scope, route)
     if scope.task == "safety_review":
-        return safety.projection(db, scope.ticket_id, name)
+        return safety_review.projection(db, scope.ticket_id, name)
     if name == "driver_profile":
         result = {"document_count": db.get(DriverReview, scope.ticket_id).document_count}
         if scope.document_ids:
             result["documents"] = [{"document_id": ref, "slot": slot}
-                                   for ref, slot, _ in documents.evidence_records(db, scope.ticket_id)]
+                                   for ref, slot, _ in licence_documents.evidence_records(db, scope.ticket_id)]
         return result
     trip = db.get(SourceEvent, ("trips", scope.trip_id)).payload
     if name == "trip_summary":
@@ -219,14 +219,14 @@ async def connect(engine, session_token, *, agent, task, ticket_id, routes=None)
                 if not permits_read(user, agent, current, request):
                     raise PermissionError
                 if name == "licence_ocr":
-                    original = documents.load_document(db, current.ticket_id, request.document_id)
+                    original = licence_documents.load_document(db, current.ticket_id, request.document_id)
                     # Close the read transaction before the local OCR process runs.
                     db.rollback()
-                    candidate = documents.evaluate(original)
+                    candidate = licence_documents.evaluate(original)
                     live = session_account(db, token_hash)
                     if binding(db, live, agent, task, ticket_id) != scope:
                         raise PermissionError
-                    documents.load_document(db, current.ticket_id, request.document_id)
+                    licence_documents.load_document(db, current.ticket_id, request.document_id)
                 else:
                     candidate = project(db, current, name, routes)
                 if name == "policy_search" and "policy" in candidate:

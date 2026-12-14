@@ -22,6 +22,7 @@ export function DriverTrips({ canReadEarnings }: { canReadEarnings: boolean }) {
     earningRef === null || linkedTrip !== undefined)
   const earningDetailError = canReadEarnings ? earnings.error : "Record unavailable."
   const error = trips.error || (earningRef !== null ? earningDetailError : "")
+  const earningsStatus = earnings.error ? "Unavailable" : earnings.rows === null ? "Loading…" : ""
   const title = canReadEarnings ? "My trips and earnings" : "My trips"
 
   // Use trip IDs to attach recorded earnings and keep trips with no matching entry.
@@ -36,7 +37,7 @@ export function DriverTrips({ canReadEarnings }: { canReadEarnings: boolean }) {
     <h1 id="driver-trips-title">{title}</h1>
     {(tripRef !== null || earningRef !== null) && <p><a href={window.location.pathname}>Back to all trips</a></p>}
     {!error && trips.rows && <DriverSummary trips={trips.rows} earningsByTrip={byTrip}
-      showEarnings={canReadEarnings} earningsStatus={earnings.error ? "Unavailable" : earnings.rows === null ? "Loading…" : ""} />}
+      showEarnings={canReadEarnings} earningsStatus={earningsStatus} />}
     {error ? <p role="alert">{error}</p> : !trips.rows ? <p role="status">Loading records…</p>
       : !trips.rows.length ? <p>No trips recorded.</p>
       : <div className="table-scroll"><table className="evidence-table" aria-label={title}>
@@ -48,10 +49,10 @@ export function DriverTrips({ canReadEarnings }: { canReadEarnings: boolean }) {
           <td>{trip.trip_id}</td>
           <td>{trip.pickup_zone ?? "Unavailable"}</td><td>{trip.dropoff_zone ?? "Unavailable"}</td>
           <td><TicketTimestamp value={trip.pickup_time} /></td><td><TicketTimestamp value={trip.dropoff_time} /></td>
-          {canReadEarnings && <td>{earnings.error ? "Unavailable" : earnings.rows === null ? "Loading…"
-            : byTrip.get(trip.trip_id)?.map(earning => <div key={earning.earning_id}>
+          {canReadEarnings && <td>{earningsStatus || (
+            byTrip.get(trip.trip_id)?.map(earning => <div key={earning.earning_id}>
               <span>{earning.earning_id}</span> · <span>{earning.currency} {earning.amount}</span>
-            </div>) ?? "No earnings recorded"}</td>}
+            </div>) ?? "No earnings recorded")}</td>}
         </tr>)}</tbody>
       </table></div>}
   </section>

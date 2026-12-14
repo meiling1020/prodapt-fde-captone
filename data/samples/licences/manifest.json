@@ -1,0 +1,81 @@
+{
+  "evidence_version": "synthetic-licence-v2",
+  "reviewer": "ADM-01",
+  "legacy_reviewers": [
+    "ADM-02"
+  ],
+  "reviews": [
+    {
+      "id": "LC-55120",
+      "driver_id": "D-55120",
+      "documents": [
+        {
+          "id": "DOC-C01-prior",
+          "slot": "prior",
+          "file": "LC-55120-changed-prior.png",
+          "sha256": "774dbe2afdaf81c2ae826c1faf1f95c6d5a76fc70dcacc90e89dafa7cb6d8132"
+        },
+        {
+          "id": "DOC-C01-current",
+          "slot": "current",
+          "file": "LC-55120-changed-current.png",
+          "sha256": "69f02f8f29b7a977da9786fee522ae8611ee71025fa67d72001daa88ce6ca406"
+        }
+      ]
+    },
+    {
+      "id": "LC-55121",
+      "driver_id": "D-55121",
+      "documents": [
+        {
+          "id": "DOC-C02-prior",
+          "slot": "prior",
+          "file": "LC-55121-matching-prior.png",
+          "sha256": "d8eecbe57d042ee6e88deb87c25a4ea32d7a54d139e862f925cc95f55dc062eb"
+        },
+        {
+          "id": "DOC-C02-current",
+          "slot": "current",
+          "file": "LC-55121-matching-current.png",
+          "sha256": "f515ab05a575eaded6959462341f45d5e1397b720b528c1fcc3dd9e41c6b2d9f"
+        }
+      ]
+    },
+    {
+      "id": "LC-55122",
+      "driver_id": "D-55122",
+      "documents": [
+        {
+          "id": "DOC-C03-prior",
+          "slot": "prior",
+          "file": "LC-55122-expired-prior.png",
+          "sha256": "bb56c7db10112d144987e9a563732d60570759759f21406ffafbcdb6ff3df78c"
+        },
+        {
+          "id": "DOC-C03-current",
+          "slot": "current",
+          "file": "LC-55122-expired-current.png",
+          "sha256": "70b37d4a7ead85e31b52d5bfb8db4792b94bfa69e5765b35fa429347872c4ec4"
+        }
+      ]
+    },
+    {
+      "id": "LC-55123",
+      "driver_id": "D-55123",
+      "documents": [
+        {
+          "id": "DOC-C04-prior",
+          "slot": "prior",
+          "file": "LC-55123-unreadable-prior.png",
+          "sha256": "8b50e84dc50162e3e25e2f649d0b2be5caa9b6613fb9a7b5bcda59eda41eba0d"
+        },
+        {
+          "id": "DOC-C04-current",
+          "slot": "current",
+          "file": "LC-55123-unreadable-current.png",
+          "sha256": "4141d8341a0f8287e8e25423f523aec46ae8261e60c738749adb8df0264ee9d4"
+        }
+      ]
+    }
+  ]
+}

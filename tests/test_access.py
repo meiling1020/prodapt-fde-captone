@@ -5,11 +5,49 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
 from app.database import open_database
-from app.models import Account, AuditEvent, DriverReview, LoginSession, ReportOriginal, Role, SafetyQueueItem, SourceEvent, SuspensionReview, Ticket
+from app.models import AccessAudit, Account, ActionAudit, AuditEvent, DriverReview, LoginSession, ReportOriginal, RevealAudit, Role, SafetyQueueItem, SourceEvent, SuspensionReview, Ticket, ToolAudit
 from app.security.access import ADMIN_GRANTS, COOKIE, PASSWORDS, digest, permissions
-from app.seeds.demo import DEMO_ACCOUNTS, SeedPasswords, seed, seed_base
+from app.seeds.demo import DEMO_ACCOUNTS, seed, seed_base
+from app.settings import DatabaseSettings, SeedPasswords
 
 pytestmark = pytest.mark.anyio
+
+
+async def test_protected_audit_feed_uses_existing_history_and_logs_read_denials(access, sign_in):
+    client, engine, _ = access
+    # The ordinary sign-in page's anonymous probe should not create a denial.
+    assert (await client.get("/auth/me")).status_code == 401
+    await sign_in("OP-02")
+    assert (await client.get("/safety")).status_code == 403
+    assert (await client.get("/tickets/TKT-101")).status_code == 404
+    assert (await client.get("/audit")).status_code == 403
+    with Session(engine) as db, db.begin():
+        assert db.scalars(select(AccessAudit.resource).order_by(AccessAudit.id)).all() == [
+            "safety_queue", "support_ticket", "audit",
+        ]
+        db.get(Account, "OP-02").active = False
+        admin = db.get(Account, "ADM-01")
+        admin.grants.append("audit")
+        at = "2026-12-14T00:00:00+00:00"
+        db.add_all([
+            AuditEvent(ticket_id="TKT-101", actor_id="OP-01",
+                       event="access_denied:restricted_location", occurred_at=at),
+            ActionAudit(event="proposal_denied", reason="invalid_input", occurred_at=at),
+            ToolAudit(tool="trip_summary", allowed=False, occurred_at=at),
+            RevealAudit(field="phone", purpose="verify_contact", outcome="denied", occurred_at=at),
+        ])
+    assert (await client.get("/auth/me")).status_code == 401
+    await sign_in("ADM-01")
+    response = await client.get("/audit")
+    assert response.status_code == 200 and response.headers["cache-control"] == "no-store"
+    entries = response.json()["items"]
+    denials = [row for row in entries if row["outcome"] == "denied"]
+    assert {row["source"] for row in denials} == {"access", "ticket", "action", "tool", "reveal"}
+    assert any(row["resource"] == "session" and row["actor_id"] is None for row in denials)
+    assert any(row["source"] == "ticket" and row["reason"] == "restricted_location" for row in denials)
+    assert len((await client.get("/audit?limit=1")).json()["items"]) == 1
+    assert (await client.get("/audit?limit=101")).status_code == 422
+    assert (await client.get("http://test/audit")).status_code == 403
 
 
 async def test_case_visibility_and_role_boundaries(access, sign_in):
@@ -128,8 +166,8 @@ async def test_permissions_fail_closed():
 
 def test_interactive_seed_prompts_only_for_missing_passwords(tmp_path, monkeypatch):
     monkeypatch.setitem(SeedPasswords.model_config, "env_file", tmp_path / "missing.env")
-    for _, _, variable in DEMO_ACCOUNTS.values():
-        monkeypatch.delenv(variable, raising=False)
+    for account in DEMO_ACCOUNTS.values():
+        monkeypatch.delenv(account["password_env"], raising=False)
     monkeypatch.setenv("COPILOT_SUPPORT_PASSWORD", secrets.token_urlsafe())
     prompts = []
 
@@ -163,6 +201,35 @@ def test_interactive_seed_prompts_only_for_missing_passwords(tmp_path, monkeypat
             assert db.get(DriverReview, "LC-55120").assigned_to == "ADM-01"
     finally:
         engine.dispose()
+
+
+def test_database_path_is_shared_by_different_working_directories(tmp_path, monkeypatch):
+    dotenv = tmp_path / ".env"
+    working_dir = tmp_path / "frontend"
+    working_dir.mkdir()
+    monkeypatch.setattr("app.database.CAPSTONE_DIR", tmp_path)
+    monkeypatch.setitem(DatabaseSettings.model_config, "env_file", dotenv)
+    monkeypatch.delenv("COPILOT_DB_PATH", raising=False)
+    monkeypatch.chdir(working_dir)
+
+    def check_database(expected, explicit=None):
+        engine = open_database(explicit)
+        try:
+            assert engine.url.database == str(expected)
+            assert expected.is_file()
+        finally:
+            engine.dispose()
+
+    check_database(tmp_path / ".runtime/copilot.sqlite3")
+    dotenv.write_text("COPILOT_DB_PATH=state/from-dotenv.sqlite3\n", encoding="utf-8")
+    check_database(tmp_path / "state/from-dotenv.sqlite3")
+    monkeypatch.chdir(tmp_path)
+    check_database(tmp_path / "state/from-dotenv.sqlite3")
+    override = tmp_path / "exported.sqlite3"
+    monkeypatch.setenv("COPILOT_DB_PATH", str(override))
+    check_database(override)
+    explicit = tmp_path / "explicit.sqlite3"
+    check_database(explicit, explicit)
 
 
 def test_seed_uses_dotenv_for_new_accounts_only(tmp_path, monkeypatch):
@@ -218,8 +285,8 @@ async def test_seed_restores_previously_retired_demo_driver(access, sign_in, req
 
 
 def test_full_demo_reseed_restores_reviews_without_changing_queue_receipt(tmp_path, monkeypatch):
-    for _, _, variable in DEMO_ACCOUNTS.values():
-        monkeypatch.setenv(variable, secrets.token_hex(4))
+    for account in DEMO_ACCOUNTS.values():
+        monkeypatch.setenv(account["password_env"], secrets.token_hex(4))
     engine = open_database(tmp_path / "setup.sqlite3")
     try:
         with Session(engine) as db, db.begin():
@@ -254,10 +321,10 @@ async def test_reseed_cleared_accounts_with_eight_character_passwords(
     assert (await client.get("/auth/me")).status_code == 401
 
     new_passwords = {}
-    for key, (_, _, variable) in DEMO_ACCOUNTS.items():
+    for key, account in DEMO_ACCOUNTS.items():
         new_passwords[key] = secrets.token_hex(4)
-        monkeypatch.setenv(variable, new_passwords[key])
-    support_variable = DEMO_ACCOUNTS["OP-01"][2]
+        monkeypatch.setenv(account["password_env"], new_passwords[key])
+    support_variable = DEMO_ACCOUNTS["OP-01"]["password_env"]
     with monkeypatch.context() as invalid:
         invalid.setenv(support_variable, new_passwords["OP-01"][:7])
         with Session(engine) as db, pytest.raises(SystemExit, match="8–256"):

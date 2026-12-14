@@ -1,4 +1,4 @@
-"""Local OCR and masking for digest-bound synthetic licences."""
+"""Load, mask and read digest-bound synthetic driver licences."""
 
 import json
 import re
@@ -21,6 +21,7 @@ OCR_SCRIPT = Path(__file__).with_name("liteparse_ocr.py")
 TOKEN_KEY = secrets.token_bytes(32)
 OCR_MODEL_DIR = Path(__file__).resolve().parents[3] / ".runtime" / "liteparse-models"
 TEXT_REGION = (0, 80, 560, 275)
+SYNTHETIC_LICENCE_VERSION = "synthetic-licence-v2"
 
 
 def evidence_records(db, review_id):

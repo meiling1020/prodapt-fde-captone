@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..models import Account, Ticket, LoginSession, Role
+from ..services.audit import record_access_denial
 
 COOKIE = "__Host-copilot"
 SESSION_SECONDS = 3600
@@ -70,7 +71,13 @@ def digest(token: str) -> str:
 def current_account(request: Request, db: Session = Depends(get_db)) -> Account:
     """Resolve the cookie on every request so a revoked session stops working immediately."""
     token = request.cookies.get(COOKIE, "")
-    return session_account(db, digest(token))
+    try:
+        return session_account(db, digest(token))
+    except HTTPException:
+        # The sign-in page probes /auth/me without a cookie on normal visits.
+        if token or request.url.path != "/auth/me":
+            record_access_denial(db, "session", "invalid_session")
+        raise
 
 
 def session_account(db: Session, token_hash: str) -> Account:
@@ -88,6 +95,7 @@ def session_account(db: Session, token_hash: str) -> Account:
 def assigned_case(db: Session, account: Account, ticket_id: str) -> Ticket:
     """Require both support access and assignment to this specific support case."""
     if "support" not in permissions(account):
+        record_access_denial(db, "support_ticket", "permission_required", account.id)
         raise HTTPException(403, "Access denied")
     case = db.scalar(select(Ticket).where(
         Ticket.id == ticket_id, Ticket.access_label == "support", Ticket.assigned_to == account.id,
@@ -95,5 +103,6 @@ def assigned_case(db: Session, account: Account, ticket_id: str) -> Ticket:
     ))
     # Use the same 404 for missing and hidden cases so their existence stays private.
     if case is None:
+        record_access_denial(db, "support_ticket", "assignment_check_failed", account.id)
         raise HTTPException(404, "Record unavailable")
     return case

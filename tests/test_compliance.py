@@ -14,8 +14,9 @@ from sqlalchemy.orm import Session
 from app.agents import compliance
 from app.models import Account, DriverLicence, DriverReview, Role, ToolAudit
 from app.security.access import COOKIE, PASSWORDS
-from app.seeds.licences import licence_image, seed_licences
-from app.tools import documents
+from app.seeds.licences import seed_licences
+from app.settings import SAMPLE_DIR
+from app.tools import licence_documents
 from app.tools.mcp_server import connect
 
 pytestmark = pytest.mark.anyio
@@ -52,7 +53,7 @@ def offline_ocr(review_access, monkeypatch):
         for item in db.scalars(select(DriverLicence)):
             with Image.open(BytesIO(item.image)) as image:
                 crop = BytesIO()
-                image.crop(documents.TEXT_REGION).save(crop, format="PNG")
+                image.crop(licence_documents.TEXT_REGION).save(crop, format="PNG")
             digests[sha256(crop.getvalue()).hexdigest()] = item.id
 
     def recognize(crop):
@@ -63,7 +64,7 @@ def offline_ocr(review_access, monkeypatch):
         expiry = "2020-01-01" if ref == "DOC-C03-current" else "2028-12-31"
         return [f"## LICENCE: DEMOFIXTURE{slot} **EXPIRES: {expiry}**"]
 
-    monkeypatch.setattr(documents, "recognize", recognize)
+    monkeypatch.setattr(licence_documents, "recognize", recognize)
 
 
 async def test_assigned_ocr_findings_and_no_enforcement(review_access, offline_ocr, caplog):
@@ -112,7 +113,7 @@ async def test_masked_preview_permissions_and_portrait(review_access, sign_in):
         original.paste("blue", (0, 80, 560, 320))
         original.save(changed, format="PNG")
         source = changed.getvalue()
-        assert documents.preview((source, sha256(source).hexdigest())) == response.content
+        assert licence_documents.preview((source, sha256(source).hexdigest())) == response.content
         assert not masked.info
 
 
@@ -125,14 +126,14 @@ async def test_mcp_document_binding_and_live_recheck(review_access, offline_ocr,
         assert (await tools.call_tool("licence_ocr", {**args, "document_id": "DOC-C02-current"})).isError
         assert (await tools.call_tool("licence_ocr", args)).isError
 
-    original = documents.evaluate
+    original = licence_documents.evaluate
 
     def change_assignment(document):
         with Session(engine) as db, db.begin():
             db.get(DriverReview, "LC-55120").assigned_to = None
         return original(document)
 
-    monkeypatch.setattr(documents, "evaluate", change_assignment)
+    monkeypatch.setattr(licence_documents, "evaluate", change_assignment)
     response = await client.get(REVIEW)
     assert response.status_code == 404 and "LICENCE-" not in response.text
     with Session(engine) as db:
@@ -141,15 +142,15 @@ async def test_mcp_document_binding_and_live_recheck(review_access, offline_ocr,
 
 
 async def test_uncertain_fields_and_expiry_boundary(monkeypatch):
-    raw = licence_image("DEMOBOUNDARY", "2026-12-31")
+    raw = (SAMPLE_DIR / "licences" / "LC-55121-matching-prior.png").read_bytes()
     fixture = raw, sha256(raw).hexdigest()
     for lines in ([], ["LICENCE: DEMOBOUNDARY"],
                   ["LICENCE: DEMOBOUNDARY", "EXPIRES: 2026-02-30"],
                   ["LICENCE: DEMOBOUNDARY", "LICENCE: DEMOAMBIGUOUS", "EXPIRES: 2026-12-31"]):
-        monkeypatch.setattr(documents, "recognize", lambda _: lines)
-        assert documents.evaluate(fixture) == {"status": "unreadable"}
-    monkeypatch.setattr(documents, "recognize", lambda _: None)
-    assert documents.evaluate(fixture) == {"status": "ocr_unavailable"}
+        monkeypatch.setattr(licence_documents, "recognize", lambda _: lines)
+        assert licence_documents.evaluate(fixture) == {"status": "unreadable"}
+    monkeypatch.setattr(licence_documents, "recognize", lambda _: None)
+    assert licence_documents.evaluate(fixture) == {"status": "ocr_unavailable"}
     same = {"status": "readable", "licence_token": "fixture", "expiry": "2026-12-31"}
     findings = {"current": same, "prior": same}
     assert compliance.compare(findings, review_date=date(2026, 12, 31))["expired"] is False

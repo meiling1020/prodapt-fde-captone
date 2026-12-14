@@ -11,7 +11,7 @@ from app.models import Account, DriverEarning, Role
 from app.security.access import PASSWORDS
 from app.seeds.demo import seed
 from app.services.operations.ingest import Importer, drain
-from app.services.tickets.intake import SAMPLE_DIR
+from app.settings import SAMPLE_DIR
 from scripts.generate_data import START, bengaluru
 
 

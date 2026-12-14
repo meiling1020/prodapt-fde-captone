@@ -3,7 +3,6 @@
 import json
 import logging
 from datetime import datetime, timezone
-from pathlib import Path
 from uuid import NAMESPACE_URL, uuid5
 
 from pydantic import AliasChoices, AwareDatetime, BaseModel, ConfigDict, Field, StrictBool, field_validator
@@ -16,6 +15,7 @@ from ...ticket_ids import TICKET_ID_PATTERN, canonical_ticket_id, legacy_ticket_
 from ...models import Account, AuditEvent, IntakeTicketNumber, Ticket, ReportOriginal, Role, SafetyAdvisory
 from ...security.access import permissions
 from ...security.privacy import rider_alias
+from ...settings import SAMPLE_DIR
 from .triage import REASON_SEVERITY, assess, enqueue
 
 
@@ -49,8 +49,6 @@ class RiderReport(ReportForm):
     rider_id: str = Field(pattern=r"^R-[A-Za-z0-9_-]{1,48}$")
 
 
-# Resolve bundled samples from the project root, regardless of the startup directory.
-SAMPLE_DIR = Path(__file__).resolve().parents[4] / "data" / "samples"
 SAMPLES = {
     canonical_ticket_id(key): RiderReport.model_validate(report)
     for key, report in json.loads((SAMPLE_DIR / "reports.json").read_text(encoding="utf-8")).items()

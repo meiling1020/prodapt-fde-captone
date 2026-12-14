@@ -1,5 +1,6 @@
 {
   "case_id": "C-101",
+  "assigned_to": "OP-01",
   "anchors": {
     "DEMO-A": [
       0.0,
