@@ -157,6 +157,10 @@ backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests -q -W error -
 
 ## Admin ticket assignment
 
+**Passed** · The inline **Assignment** dropdown covers FR-09 and FR-13. From `frontend/`, `npm run build` passed and `npm test` passed in Chrome with temporary SQLite data. The browser check covered immediate Support reassignment, the prior value after a simulated 409, the updated list and loss of the previous reviewer's report view. It also verified that the Safety dropdown excludes Support-only reviewers. An initial sandboxed run failed to start the local HTTPS API. The rerun with localhost and Chrome access passed.
+
+**Passed** · From `capstone/`, `backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/test_access.py -k 'admin_assigns_only_eligible_reviewers_and_hands_off_access or admin_workbench' -q -W error` passed both tests. The backend checks used synthetic fixtures for Support and Safety transfers and verified scope, reviewer eligibility, stale writes and the persisted audit.
+
 **Passed** · FR-09 and FR-13. Chrome transferred an ordinary ticket from an Admin to a Support Agent and verified that the former reviewer lost the report view. API tests checked Support and Safety reviewer eligibility, stale assignments, replay, audit history, recipient access and preserved Safety receipt and deadline. Transfers with a pending sensitive action were blocked.
 
 **Passed** · Frontend build, Chrome workflow and 305 backend checks. The live API listed the new Support Agent accounts as eligible reviewers and concealed assignment options for a Safety ticket owned by another Admin. The optional OCR case was skipped because the local model was unavailable.

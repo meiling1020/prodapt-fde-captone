@@ -45,7 +45,7 @@ Open [RideDesk](https://127.0.0.1:5173/). If your browser warns about HTTPS, [ve
 
 Use the category tabs above either Workbench list. On an assigned **Route complaint**, ask the Support Agent **“Did the trip take a detour?”** to see the measured distance and verified baseline with their source. Support Agent chat also answers ticket summary, status and assignment questions for ordinary categories. An authorised Admin can select **Delete ticket** and confirm to remove a ticket from active views while preserving its audit history.
 
-In the Admin Workbench, select **Change assignment** to hand a ticket to an eligible reviewer. [Assignment walkthrough](docs/DEVELOPER_GUIDE.md#change-a-ticket-assignment)
+In the Admin Workbench, choose an eligible reviewer from the **Assignment** dropdown in the ticket details. The selection saves immediately. [Assignment walkthrough](docs/DEVELOPER_GUIDE.md#change-a-ticket-assignment)
 
 Assigned reviewers see **Rider report** on fare, route, payment and lost-item tickets, with the original statement, report time, trip reference and submitted answers.
 

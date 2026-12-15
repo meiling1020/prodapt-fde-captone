@@ -109,6 +109,7 @@ ul { padding-left: 20px }
 .facts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 10px; border: 0; padding: 0 }
 .facts dt, .facts dd { padding: 8px 0; border-bottom: 1px solid var(--line); min-width: 0 }
 .facts dd { text-align: right }
+.ticket-assignment select { margin: 0; padding: 6px 8px }
 .incident-details { margin-top: 14px }
 .incident-details h3 { margin-bottom: 8px }
 .evidence-table { width: 100%; border-collapse: collapse; margin-top: 12px; table-layout: fixed }

@@ -65,7 +65,7 @@ For older demos, rerun `npm run seed` from `frontend/` with the API stopped to l
 
 ### Change a ticket assignment
 
-In the Admin Workbench, open the ticket, select **Change assignment**, choose a reviewer, then select **Save assignment**. A Support-authorised Admin can assign ordinary tickets to another active Support reviewer. A Safety Admin can hand off a Safety ticket they own or assign a report awaiting a reviewer to another Safety Admin. The new reviewer can open the report as soon as the change is saved.
+In the Admin Workbench, open the ticket and choose a reviewer from the **Assignment** dropdown in the details. On Safety tickets, the dropdown is under **Response timeline**. The selection saves immediately. A Support-authorised Admin can assign ordinary tickets to another active Support reviewer. A Safety Admin can hand off a Safety ticket they own or assign a report awaiting a reviewer to another Safety Admin. The new reviewer can open the report as soon as the change is saved.
 
 Finish any pending approval or approved simulation before transferring its ticket. The Audit view records the change and both reviewer IDs.
 

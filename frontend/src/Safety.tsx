@@ -4,7 +4,7 @@ import { SupportTicketDetails } from "./SupportTicketDetails"
 import { TicketCategoryTabs, TicketTableHead, TicketTableRow, TicketTimestamp } from "./TicketTable"
 import { TicketChat } from "./TicketChat"
 import { TicketPolicy } from "./TicketPolicy"
-import { useEffect, useState } from "react"
+import { useEffect, useId, useState } from "react"
 import { api, RequestError } from "./api"
 
 type Severity = "S1" | "S2" | "S3" | "S4"
@@ -86,57 +86,51 @@ function SafetyReportDetails({ ticketId }: { ticketId: string }) {
 type AssignmentOptions = { assigned_to: string | null; reviewers: string[] }
 type AssignmentChange = { ticket_id: string; assigned_to: string; assigned_to_me: boolean }
 
-function TicketAssignment({ ticketId, writing, onSave }: {
+function TicketAssignment({ ticketId, assignment, writing, onSave }: {
   ticketId: string
+  assignment: string
   writing: boolean
   onSave: (ticketId: string, assignedTo: string, expectedAssignee: string | null) => Promise<void>
 }) {
+  const selectId = useId()
   const [choices, setChoices] = useState<AssignmentOptions>()
-  const [selected, setSelected] = useState("")
-  const [loading, setLoading] = useState(false)
   const [error, setError] = useState("")
 
-  async function loadChoices() {
-    setLoading(true)
-    setError("")
-    try {
-      setChoices(await api<AssignmentOptions>(`/tickets/${encodeURIComponent(ticketId)}/assignment`))
-    } catch {
-      setError("Assignment options unavailable. Refresh the queue and try again.")
-    } finally {
-      setLoading(false)
-    }
-  }
+  useEffect(() => {
+    let active = true
+    api<AssignmentOptions>(`/tickets/${encodeURIComponent(ticketId)}/assignment`)
+      .then(data => { if (active) setChoices(data) })
+      .catch(() => {
+        if (active) setError("Assignment options unavailable. Refresh the queue and try again.")
+      })
+    return () => { active = false }
+  }, [ticketId])
 
-  async function save() {
-    if (!choices || !selected) return
+  async function save(reviewer: string) {
+    if (!choices || !reviewer || reviewer === choices.assigned_to || writing) return
     setError("")
     try {
-      await onSave(ticketId, selected, choices.assigned_to)
-      setChoices(undefined)
-      setSelected("")
+      await onSave(ticketId, reviewer, choices.assigned_to)
+      setChoices({ ...choices, assigned_to: reviewer })
     } catch (err) {
       setError(err instanceof RequestError && err.status === 409 && err.detail
         ? err.detail : "Assignment unavailable. Refresh the queue and try again.")
     }
   }
 
-  return <section className="ticket-assignment" aria-label="Ticket assignment">
-    {choices ? <form onSubmit={event => { event.preventDefault(); void save() }}>
-      <label>New assignee<select value={selected} disabled={writing}
-        onChange={event => setSelected(event.currentTarget.value)}>
-        <option value="">Choose a reviewer</option>
-        {choices.reviewers.filter(reviewer => reviewer !== choices.assigned_to).map(reviewer =>
-          <option key={reviewer}>{reviewer}</option>)}
-      </select></label>
-      <button className="outline ticket-review-button" disabled={writing || !selected}>Save assignment</button>
-      <button type="button" className="ticket-review-button" disabled={writing}
-        onClick={() => { setChoices(undefined); setSelected(""); setError("") }}>Cancel</button>
-    </form> : <button className="outline ticket-review-button" disabled={writing || loading} onClick={loadChoices}>
-      {loading ? "Loading reviewers…" : "Change assignment"}
-    </button>}
-    {error && <p role="alert">{error}</p>}
-  </section>
+  const assignee = choices?.assigned_to ?? ""
+  return <>
+    <dt id={selectId}>Assignment</dt>
+    <dd className="ticket-assignment">
+      <select aria-labelledby={selectId} value={assignee} disabled={writing || !choices}
+        onChange={event => void save(event.currentTarget.value)}>
+        {!choices?.reviewers.includes(assignee) &&
+          <option value={assignee} disabled>{choices ? assignee || "Unassigned" : assignment}</option>}
+        {choices?.reviewers.map(reviewer => <option key={reviewer} value={reviewer}>{reviewer}</option>)}
+      </select>
+      {error && <p role="alert">{error}</p>}
+    </dd>
+  </>
 }
 
 export function AdminTickets({ canRevealPhone }: { canRevealPhone: boolean }) {
@@ -291,10 +285,9 @@ export function AdminTickets({ canRevealPhone }: { canRevealPhone: boolean }) {
         <dt>Category</dt><dd>{readable(current.category)}</dd>
         <dt>Status</dt><dd>{readable(current.status)}</dd>
         <dt>Queue receipt</dt><dd><TicketTimestamp value={current.queue_received_at} /></dd>
-        <dt>Assignment</dt><dd>{current.assignment}</dd>
+        <TicketAssignment key={current.ticket_id} ticketId={current.ticket_id} assignment={current.assignment}
+          writing={writing} onSave={saveAssignment} />
       </dl>
-      <TicketAssignment key={`assignment-${current.ticket_id}`} ticketId={current.ticket_id}
-        writing={writing} onSave={saveAssignment} />
       {current.assigned_to_me && <SupportTicketDetails key={current.ticket_id}
         ticketId={current.ticket_id} category={current.category} />}
       {reviewError && <p role="alert">{reviewError}</p>}
@@ -332,6 +325,8 @@ export function AdminTickets({ canRevealPhone }: { canRevealPhone: boolean }) {
           {current.review_target && <><dt>Human review target</dt><dd><TicketTimestamp value={current.review_target} /></dd></>}
           <dt>Human acknowledgement</dt><dd><TicketTimestamp value={current.human_acknowledged_at} fallback="Pending" /></dd>
           {current.follow_up_ticket_id && <><dt>Linked safety case</dt><dd>{current.follow_up_ticket_id}</dd></>}
+          <TicketAssignment key={String(current.claimable)} ticketId={current.ticket_id} assignment={current.assignment}
+            writing={writing} onSave={saveAssignment} />
         </dl>
       </section>
       {current.assigned_to_me ? <TicketPolicy key={current.ticket_id} ticketId={current.ticket_id}
@@ -345,7 +340,6 @@ export function AdminTickets({ canRevealPhone }: { canRevealPhone: boolean }) {
         </section>}
       {current.advisory === "flagged" && <p><strong>Advisory flag · human review requested</strong></p>}
       {current.advisory === "unavailable" && <p>Advisory screening unavailable. Follow the local checklist.</p>}
-      <TicketAssignment ticketId={current.ticket_id} writing={writing} onSave={saveAssignment} />
       {current.can_propose_suspension && <section className="ticket-detail-section">
         <h3>Driver review</h3>
         <ProposalButton ticketId={current.ticket_id} actionType="deactivate_driver" />
