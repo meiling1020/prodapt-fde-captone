@@ -134,6 +134,17 @@ async def test_refund_traces_link_published_evidence_to_the_verified_action(
     assert all(marker not in response.text + caplog.text for marker in (
         fixture_marker, "fixture-trace-key", ingest_token, "trace-signal", "trace-alert",
     ))
+    draft_path = "/tickets/TKT-101/reply/draft"
+    await login("OP-01")
+    draft = await client.post(draft_path, headers=request_headers)
+    assert draft.status_code == 200 and "A refund has been processed" in draft.json()["message"]
+    await login(APPROVER)
+    reversed_action = await client.post(f"/actions/{proposed['action_id']}/reverse", headers=request_headers,
+                                        json={"version": proposed["version"]})
+    assert reversed_action.json()["status"] == "reversed"
+    await login("OP-01")
+    draft = await client.post(draft_path, headers=request_headers)
+    assert draft.status_code == 200 and "A refund has been processed" not in draft.json()["message"]
 
 
 @pytest.mark.parametrize("example,target", [(REFUND, "PAY-101"), (SUSPENSION, "D-55120")])

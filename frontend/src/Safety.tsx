@@ -4,6 +4,7 @@ import { SupportTicketDetails } from "./SupportTicketDetails"
 import { TicketCategoryTabs, TicketTableHead, TicketTableRow, TicketTimestamp } from "./TicketTable"
 import { TicketChat } from "./TicketChat"
 import { TicketPolicy } from "./TicketPolicy"
+import { TicketReply } from "./TicketReply"
 import { useEffect, useId, useState } from "react"
 import { api, RequestError } from "./api"
 
@@ -289,7 +290,7 @@ export function AdminTickets({ canRevealPhone }: { canRevealPhone: boolean }) {
           writing={writing} onSave={saveAssignment} />
       </dl>
       {current.assigned_to_me && <SupportTicketDetails key={current.ticket_id}
-        ticketId={current.ticket_id} category={current.category} />}
+        ticketId={current.ticket_id} category={current.category} writing={writing} />}
       {reviewError && <p role="alert">{reviewError}</p>}
     </section>}
     {current?.kind === "safety" && <section className="panel workbench-detail ticket-detail" aria-label="Safety ticket details" key={current.ticket_id}>
@@ -344,6 +345,7 @@ export function AdminTickets({ canRevealPhone }: { canRevealPhone: boolean }) {
         <h3>Driver review</h3>
         <ProposalButton ticketId={current.ticket_id} actionType="deactivate_driver" />
       </section>}
+      {current.assigned_to_me && <TicketReply ticketId={current.ticket_id} disabled={writing} />}
       {reviewError && <p role="alert">{reviewError}</p>}
     </section>}
     {current && (current.kind === "support" || current.assigned_to_me) &&

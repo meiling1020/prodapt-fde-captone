@@ -49,6 +49,8 @@ In the Admin Workbench, choose an eligible reviewer from the **Assignment** drop
 
 Assigned reviewers see **Rider report** on fare, route, payment and lost-item tickets, with the original statement, report time, trip reference and submitted answers.
 
+Use **Reply to rider** in an assigned Support or Safety ticket to send one outcome message. Select **Generate reply** for an editable draft. Drafting uses OpenAI when configured, with a Bitext-informed local SLM backup and a template when both model paths are unavailable. The rider can read the sent message under **Ticket replies**. [Outcome reply walkthrough](docs/DEVELOPER_GUIDE.md#send-an-outcome-reply)
+
 Select **Search policy** in the **Applicable policy** section to find the top matching PDF clause, its citation and a relevance score from 0 to 1. Hybrid search displays cosine similarity, and keyword-only search displays the fraction of query terms the clause contains. The ticket’s verified city and event time determine which policy version can appear. Assigned Safety reviewers can search for the reference clause for the recorded severity.
 
 In **Workbench**, open a **Payment issue** and select **Check payments** to see recorded events for a trip verified when the rider submitted the report. For **Lost item**, the assigned reviewer sees the report and trip reference for manual follow-up. S1 safety details put urgent rider follow-up first. The assigned Safety reviewer sees the rider’s statement and answers inline, the applicable local policy, and the suspension proposal action when a verified driver review is available.
@@ -93,6 +95,7 @@ Use the [RHC-029 evaluation command](docs/evidence/tasks/RHC-029/README.md#repla
 | --- | --- |
 | Trip | Add `currency`, `provenance` and `evidence_version`. Keep precise coordinates in the restricted processor. |
 | Ticket | Add optional `assigned_to` and `policy_version`, plus `evidence_version`. A missing trip can still enter Safety review. The intake keeps the submitted type in the restricted report and exposes the effective category as `type`. Safety queue records carry the reason, validation, receipt, deadline, acknowledgement and optional follow-up ticket reference. Keep `gt_decision` in offline evaluation. API responses use `ticket_id` and `/tickets`. Frozen import files retain `case_id`. |
+| Ticket reply | Add a restricted outcome message and send time keyed by the report's ticket ID. The audit event stores the reviewer, ticket and send time. |
 | Sensitive action | Add `ticket_id`, `impact`, `policy` and `policy_version`. Refunds add `amount` and `currency`. The proposal API binds evidence references to an evidence version and uses a proposal version for decisions. |
 | Operations dataset | Contacts carry Bitext row and channel, while incident records carry city, zone, service and time. Trace plans carry expected samples and interval; driver document rows link original and protected preview images. The manifest records the chronological cutoff, source and output digests, seed and counts. |
 

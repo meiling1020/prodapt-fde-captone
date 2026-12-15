@@ -1,5 +1,7 @@
-import { useRef, useState, type FormEvent } from "react"
+import { useEffect, useRef, useState, type FormEvent } from "react"
 import { api, RequestError } from "./api"
+import { TicketTimestamp } from "./TicketTable"
+import type { Reply } from "./TicketReply"
 
 type Receipt = { ticket_id: string; message: string }
 type SubmittedReceipt = Receipt & { submittedCategory: string }
@@ -28,6 +30,48 @@ export const safetyIncidentLabels = {
 }
 
 export function Report() {
+  return <>
+    <ReportForm />
+    <RiderReplies />
+  </>
+}
+
+function RiderReplies() {
+  const [items, setItems] = useState<Reply[]>([])
+  const [revision, setRevision] = useState(0)
+  const [busy, setBusy] = useState(true)
+  const [failed, setFailed] = useState(false)
+
+  useEffect(() => {
+    let active = true
+    api<{ items: Reply[] }>("/reports/replies")
+      .then(result => { if (active) setItems(result.items) })
+      .catch(() => { if (active) setFailed(true) })
+      .finally(() => { if (active) setBusy(false) })
+    return () => { active = false }
+  }, [revision])
+
+  return <section className="report-page" aria-label="Ticket replies">
+    <div className="panel ticket-detail-section">
+      <h2>Ticket replies</h2>
+      {busy && <p role="status">Loading replies…</p>}
+      {failed && <p role="alert">Replies unavailable. Try refreshing.</p>}
+      {!busy && !failed && !items.length && <p>No replies yet.</p>}
+      {items.map(reply => <article key={reply.ticket_id} className="ticket-detail-section">
+        <h3>{reply.ticket_id}</h3>
+        <p><TicketTimestamp value={reply.sent_at} /></p>
+        <p className="report-description">{reply.message}</p>
+      </article>)}
+      <button className="outline ticket-review-button" disabled={busy} onClick={() => {
+        setBusy(true)
+        setFailed(false)
+        setRevision(previous => previous + 1)
+      }}>Refresh replies</button>
+    </div>
+  </section>
+}
+
+function ReportForm() {
   const [category, setCategory] = useState("")
   const [followUp, setFollowUp] = useState(false)
   const [priorTicket, setPriorTicket] = useState("")

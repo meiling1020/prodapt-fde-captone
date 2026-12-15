@@ -46,6 +46,19 @@ SQLite defaults to `.runtime/copilot.sqlite3`. Set `COPILOT_DB_PATH` in the priv
 
 Sign in as **R-101**, open **Rider report**, and enter the issue details. Select **Safety concern** to show **Safety details**, with **Yes**, **No** and **Unknown** for each of the three questions. The receipt shows the ID saved in SQLite as `tickets.id`, for example `TKT-001`. Use the ID in the Support Workbench for an ordinary report. For a safety report, sign in as an authorised Safety Admin, open **Workbench**, and paste the ID into the Ticket ID column filter. Set Severity to **All** or **Review** to include reports awaiting classification. See the [report API and retry rules](DEVELOPER_REFERENCE.md#simulate-a-rider-report).
 
+### Send an outcome reply
+
+1. Submit a report as **R-101** and copy the ticket ID from the receipt.
+2. Sign in as the assigned reviewer and open the ticket in **Workbench**. For a new ordinary report use **OP-01**. For a Safety report use the assigned Safety Admin.
+3. Under **Reply to rider**, select **Generate reply** or type your own **Outcome message**. If a new draft replaces existing text, select **Undo generation** before editing to restore it. Review the message, then select **Send reply** once the outcome is ready. Each ticket accepts one reply. If confirmation is interrupted, retry the same text to recover the existing receipt.
+4. Sign back in as **R-101** and open **Ticket replies** below the report form. The outcome appears under its ticket ID. Select **Refresh replies** to check for updates.
+
+Sending records a simulated in-app notification. Refunds and suspensions follow their own approval workflow.
+
+Drafts use reviewed wording for the report category and mention a refund only when there is a verified credit. Configure OpenAI with the model and spending settings in [the environment example](../.env.example). Configure `RHC_LOCAL_SLM_MODEL` and run its compatible local service on port 11434 for the backup. The backup uses tone counts from the [local Bitext dataset](DATA_GUIDE.md#generate-the-local-dataset). When neither model can prepare a draft, the form offers a template.
+
+If the reply panel says the running API needs an update, restart the local API with `npm run api` from `frontend/`, then select **Retry**. Startup creates the reply table in the configured database.
+
 <a name="analyse-the-sample-fare-dispute"></a>
 
 ## Try the Support views

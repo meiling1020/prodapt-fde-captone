@@ -165,6 +165,22 @@ backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests -q -W error -
 
 **Passed** · Frontend build, Chrome workflow and 305 backend checks. The live API listed the new Support Agent accounts as eligible reviewers and concealed assignment options for a Safety ticket owned by another Admin. The optional OCR case was skipped because the local model was unavailable.
 
+## Rider outcome replies
+
+**Passed** · From `frontend/`, `npm run build` and `npm test` passed after enabling draft generation with existing text. Chrome verified that a failed generation preserved the message, a successful generation replaced it, and **Undo generation** restored the previous text before sending.
+
+**Passed** · Editable reply drafts for PRD §3, FR-09 and FR-13. From `frontend/`, `npm run build` and `npm test` passed. Chrome generated a template draft, edited it and sent the edited message only after the reviewer selected **Send reply**. After restarting the API, the signed-in local demo returned a template draft and the ticket's sent reply remained empty.
+
+**Passed with offline provider fixtures** · From `capstone/`, `backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/test_generation.py tests/test_intake.py tests/test_safety_review.py tests/test_actions.py -q -W error` passed 69 tests. OpenAI and local SLM fixtures verified provider order, Bitext-only tone counts in the local request, denied-provider handling and protected prompt and response data. API tests verified that unassigned reviewers and already-replied tickets cannot draft. A refund appeared in the draft after verification and was omitted after reversal. The first backend run counted a background Safety request as a fare request. The corrected fixture distinguishes the two request types.
+
+**Untested** · Live OpenAI and the local SLM were unconfigured. The local Bitext CSV was read successfully for all six draft categories.
+
+**Passed** · Recovery from an older running API. The original localhost process advertised no reply routes. A graceful restart exposed both routes and created the reply table in the existing SQLite database. A signed-in demo reviewer loaded the reply state through the Workbench proxy with HTTP 200. From `frontend/`, `npm run build` and `npm test` passed, including the older-API message and successful Retry.
+
+**Passed** · PRD §3, FR-09, FR-12 and FR-13. From `frontend/`, `npm run build` and `npm test` passed. In Chrome, the assigned Support Agent and Safety Admin each sent an outcome. After a lost Support response, retrying the same text displayed the committed reply. The Rider saw one message per ticket after signing back in.
+
+**Passed** · From `capstone/`, `backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/test_intake.py tests/test_access.py -q -W error` passed 44 tests. The reply test checked reviewer and Rider scope, invalid input, SQLite persistence, idempotent retry, conflicting replies and the audit event. The same command with `tests/test_safety_review.py tests/test_actions.py` passed 30 tests. The reply workflow used synthetic data and simulated in-app delivery.
+
 ## On-demand policy search
 
 **Passed** · FR-07 and FR-09. Chrome confirmed that opening a ticket does not request its policy. **Search policy** retrieves the cited PDF clause for fare, route, payment, lost-item and assigned Safety reports. Chrome also verified a retry after a simulated failure and the empty result for an unverified payment ticket. The React build and all five policy API and retrieval tests passed.

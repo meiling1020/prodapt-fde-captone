@@ -2,6 +2,7 @@ import { useEffect, useState } from "react"
 import { ProposalButton } from "./Review"
 import { RiderReportFields, type RiderReportMetadata } from "./RiderReportFields"
 import { TicketPolicy } from "./TicketPolicy"
+import { TicketReply } from "./TicketReply"
 import { TicketTimestamp } from "./TicketTable"
 import { api, RequestError } from "./api"
 
@@ -35,7 +36,9 @@ const headings = {
   route_deviation: "Route deviation found", route_consistent: "Route within thresholds",
 }
 
-export function SupportTicketDetails({ ticketId, category }: { ticketId: string; category?: string }) {
+export function SupportTicketDetails({ ticketId, category, writing }: {
+  ticketId: string; category?: string; writing?: boolean
+}) {
   return <>
     {category && <RiderReportDetails ticketId={ticketId} />}
     {(!category || category === "fare_dispute" || category === "route") &&
@@ -54,6 +57,7 @@ export function SupportTicketDetails({ ticketId, category }: { ticketId: string;
       <p>This ticket needs manual review.</p>}
     {category && ["fare_dispute", "route", "payment", "lost_item"].includes(category) &&
       <TicketPolicy key={ticketId} ticketId={ticketId} />}
+    {category && <TicketReply key={ticketId} ticketId={ticketId} disabled={writing} />}
   </>
 }
 

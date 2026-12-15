@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.models import Ticket
 from app.services import generation
+from app.services.tickets import reply_drafts
 from app.settings import Settings
 
 pytestmark = pytest.mark.anyio
@@ -106,6 +107,49 @@ async def test_budget_deadline_and_recovery(monkeypatch):
     assert calls == ["api.openai.com", "127.0.0.1", "api.openai.com", "127.0.0.1"]
 
 
+@pytest.mark.parametrize(("primary_status", "mode", "hosts"), [
+    (200, "openai", ["api.openai.com"]),
+    (503, "local_slm", ["api.openai.com", "127.0.0.1"]),
+    (403, "rules_only", ["api.openai.com"]),
+])
+async def test_reply_draft_uses_only_reviewed_text_and_bitext_signals(
+    monkeypatch, tmp_path, caplog, primary_status, mode, hosts,
+):
+    source = tmp_path / "bitext.csv"
+    source.write_text(f"intent,response\npayment_issue,I'm sorry. {MARKER}\ncomplaint,{MARKER}\n",
+                      encoding="utf-8")
+    monkeypatch.setattr(reply_drafts, "BITEXT", source)
+    reply_drafts.bitext_tone_signals.cache_clear()
+    seen = []
+
+    def endpoint(request):
+        seen.append(request.url.host)
+        assert MARKER not in request.content.decode()
+        payload = json.loads(request.content)
+        context = json.loads(payload["messages"][1]["content"])
+        assert context["facts"] == {"category": "payment", "refund_verified": False}
+        if request.url.host == "127.0.0.1":
+            assert "Authorization" not in request.headers
+            assert context["bitext_tone_counts"] == {"acknowledge": 0, "empathy": 1, "direct": 0}
+        else:
+            assert "bitext_tone_counts" not in context
+            if primary_status != 200:
+                return httpx.Response(primary_status, content=MARKER)
+        return httpx.Response(200, json={"choices": [{
+            "message": {"content": '{"tone":"empathy"}'}, "finish_reason": "stop",
+        }]})
+
+    caplog.set_level("INFO")
+    adapter = generation.Generator(configured(monkeypatch), httpx.MockTransport(endpoint))
+    try:
+        draft = await adapter.reply(reply_drafts.ReplyFacts(category="payment"), monotonic() + 2)
+    finally:
+        reply_drafts.bitext_tone_signals.cache_clear()
+    assert draft.mode == mode and seen == hosts
+    assert "trip payment" in draft.note and "refund has been processed" not in draft.note
+    assert MARKER not in draft.note + caplog.text
+
+
 async def test_analysis_keeps_rules_amount_and_rechecks_access(access, sign_in, request_headers, monkeypatch):
     client, engine, _ = access
     await sign_in()
@@ -116,6 +160,12 @@ async def test_analysis_keeps_rules_amount_and_rechecks_access(access, sign_in, 
     calls = []
 
     def endpoint(request):
+        payload = json.loads(request.content)
+        if "decision" in payload["messages"][0]["content"]:
+            # The app's background Safety worker uses the same adapter.
+            return httpx.Response(200, json={"choices": [{
+                "message": {"content": '{"decision":"clear"}'}, "finish_reason": "stop",
+            }]})
         calls.append(request.url.host)
         content = request.content.decode()
         assert all(marker not in content for marker in ("TKT-101", "T-101", "R-101", MARKER, "100.00"))

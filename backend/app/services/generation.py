@@ -1,6 +1,7 @@
 """Bounded model assistance for a verified Support recommendation."""
 
 import asyncio
+import csv
 import json
 import logging
 from dataclasses import dataclass
@@ -10,9 +11,11 @@ from time import monotonic
 from typing import Literal
 
 import httpx
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict
 
 from ..settings import Settings, settings
+from .tickets.reply_drafts import ReplyFacts, TONE_OPTIONS, bitext_tone_signals, compose_reply
 
 LOG = logging.getLogger(__name__)
 OPENAI_URL = "https://api.openai.com/v1/chat/completions"
@@ -111,7 +114,15 @@ class Generator:
             return Guidance()
         return await self._generate(facts, deadline)
 
-    async def _generate(self, facts: FareFacts | SafetyFacts, deadline: float) -> Guidance:
+    async def reply(self, facts: ReplyFacts, deadline: float) -> Guidance:
+        if type(facts) is not ReplyFacts:
+            return Guidance()
+        result = await self._generate(facts, deadline)
+        if result.mode == "rules_only":
+            return Guidance(note=compose_reply(facts, "acknowledge"), attempts=result.attempts)
+        return result
+
+    async def _generate(self, facts: FareFacts | SafetyFacts | ReplyFacts, deadline: float) -> Guidance:
         deadline = min(deadline, monotonic() + self.config.generation_timeout_seconds)
         config = self.config
         attempts = []
@@ -155,20 +166,34 @@ class Generator:
         return Guidance(attempts=tuple(attempts))
 
     async def request(self, mode, model, url, facts):
-        screening = isinstance(facts, SafetyFacts)
-        field = "decision" if screening else "note"
-        choices = ({"review": "Request human safety review", "clear": "No additional flag"}
-                   if screening else NOTES[facts.recommendation])
-        instruction = ("Review only the supplied protected indicators. An access obstacle or movement control "
-                       "can raise a concern even with no explicit risk word. Choose review for possible danger. "
-                       "Clear only means no additional flag. " if screening else
-                       "Choose one approved note for the verified fare result. ")
+        context = {"facts": facts.model_dump()}
+        if isinstance(facts, ReplyFacts):
+            field, choices = "tone", TONE_OPTIONS
+            instruction = "Choose an appropriate tone for a brief rider reply based on the report category. "
+            if mode == "local_slm":
+                try:
+                    tones = (await run_in_threadpool(bitext_tone_signals)).get(facts.category)
+                except (OSError, UnicodeError, KeyError, AttributeError, csv.Error):
+                    raise ProviderUnavailable() from None
+                if not tones:
+                    raise ProviderUnavailable()
+                context["bitext_tone_counts"] = tones
+                instruction += "Use the Bitext tone counts as examples of common tones for related support replies. "
+        elif isinstance(facts, SafetyFacts):
+            field = "decision"
+            choices = {"review": "Request human safety review", "clear": "No additional flag"}
+            instruction = ("Review only the supplied protected indicators. An access obstacle or movement control "
+                           "can raise a concern even with no explicit risk word. Choose review for possible danger. "
+                           "Clear only means no additional flag. ")
+        else:
+            field, choices = "note", NOTES[facts.recommendation]
+            instruction = "Choose one approved note for the verified fare result. "
         payload = {
             "model": model,
             "messages": [
                 {"role": "system", "content": instruction
                  + f'Return only a JSON object with one key, "{field}", and its option ID.'},
-                {"role": "user", "content": json.dumps({"facts": facts.model_dump(), "options": choices})},
+                {"role": "user", "content": json.dumps({**context, "options": choices})},
             ],
             "response_format": {"type": "json_object"},
         }
@@ -202,7 +227,10 @@ class Generator:
         usage = reply.get("usage") or {}
         tokens = usage.get("total_tokens") if isinstance(usage, dict) else None
         # Render reviewed text only. Never return or log the provider's response body.
-        answer = note[field] if screening else choices[note[field]]
+        if isinstance(facts, ReplyFacts):
+            answer = compose_reply(facts, note[field])
+        else:
+            answer = note[field] if isinstance(facts, SafetyFacts) else choices[note[field]]
         return answer, tokens if type(tokens) is int and tokens >= 0 else "unmeasured"
 
 

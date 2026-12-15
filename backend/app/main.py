@@ -15,7 +15,7 @@ from .database import open_database
 from .routers import auth, drivers
 from .routers.operations import audit, incidents, policies
 from .routers.reviews import compliance, sensitive_actions, unmask
-from .routers.tickets import intake_reports, safety, ticket_workbench
+from .routers.tickets import intake_reports, safety, ticket_replies, ticket_workbench
 from .services.operations.ingest import drain
 
 
@@ -71,6 +71,7 @@ def create_app(database_path: Path | None = None) -> FastAPI:
     api.include_router(drivers.router)
     api.include_router(ticket_workbench.router)
     api.include_router(intake_reports.router)
+    api.include_router(ticket_replies.router)
     api.include_router(safety.router)
     api.include_router(unmask.router)
     api.include_router(compliance.router)

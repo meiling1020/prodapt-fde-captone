@@ -12,7 +12,10 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import Account, AuditEvent, RevealAudit, Ticket, ReportOriginal, RiderAlias, SafetyQueueItem, SourceEvent, ToolAudit
+from app.models import (
+    Account, AuditEvent, ReportOriginal, RevealAudit, RiderAlias, SafetyQueueItem, SourceEvent, Ticket,
+    TicketReply, ToolAudit,
+)
 from app.routers.tickets import intake_reports
 from app.seeds.demo import update_urgent_demo_category
 from app.services.tickets.intake import SAMPLES, RiderReport, record_report
@@ -34,6 +37,70 @@ async def test_form_and_fixtures_require_sign_in(access, sign_in, request_header
     assert (await client.post("/reports", headers=request_headers, json=FIXTURE)).status_code == 401
     await sign_in("D-100")
     assert (await client.post("/reports", headers=request_headers, json=form())).status_code == 403
+
+
+async def test_outcome_replies_are_durable_and_scoped_to_reviewer_and_rider(access, sign_in, request_headers):
+    client, engine, passwords = access
+    await sign_in("R-101")
+    body = form()
+    del body["rider_id"]
+    support = await client.post("/reports", json=body, headers=request_headers)
+    safety = await client.post("/reports", json={**body, "safety_indicators": {"immediate_danger": True}},
+                               headers=request_headers)
+    assert support.status_code == safety.status_code == 200
+    support_id, safety_id = (result.json()["ticket_id"] for result in (support, safety))
+    support_path, safety_path = (f"/tickets/{ticket_id}/reply" for ticket_id in (support_id, safety_id))
+    message = "We reviewed your report and will follow up through RideDesk."
+    payload = {"message": message}
+    assert (await client.get("/reports/replies")).json() == {"items": []}
+    assert (await client.post(support_path, json=payload, headers=request_headers)).status_code == 403
+    await sign_in("OP-02")
+    assert (await client.get(support_path)).status_code == 404
+    assert (await client.post(support_path, json=payload, headers=request_headers)).status_code == 404
+    assert (await client.post(f"{support_path}/draft", headers=request_headers)).status_code == 404
+    await sign_in()
+    assert (await client.get(support_path)).json() == {"available": True, "reply": None}
+    draft = await client.post(f"{support_path}/draft", headers=request_headers)
+    assert draft.status_code == 200 and draft.json()["generation_mode"] == "rules_only"
+    assert "your trip fare" in draft.json()["message"]
+    assert body["description"] not in draft.text
+    assert (await client.get(support_path)).json() == {"available": True, "reply": None}
+    assert (await client.get("/reports/replies")).status_code == 403
+    assert (await client.get(safety_path)).status_code == 404
+    assert (await client.post(support_path, json=payload)).status_code == 403
+    invalid = await client.post(support_path, json={"message": message * 100}, headers=request_headers)
+    assert invalid.status_code == 422 and message not in invalid.text
+
+    sent = await client.post(support_path, json=payload, headers=request_headers)
+    assert sent.status_code == 200
+    reply = sent.json()
+    assert reply["message"] == message and reply["ticket_id"] == support_id
+    assert (await client.post(support_path, json=payload, headers=request_headers)).json() == reply
+    assert (await client.post(f"{support_path}/draft", headers=request_headers)).status_code == 409
+    assert (await client.post(support_path, json={"message": "Another outcome."},
+                              headers=request_headers)).status_code == 409
+    saved = await client.get(support_path)
+    assert saved.headers["cache-control"] == "no-store"
+    assert saved.json() == {"available": True, "reply": reply}
+
+    await sign_in("ADM-01")
+    assert (await client.get(support_path)).status_code == 404
+    sent_safety = await client.post(safety_path, json={"message": "The Safety team has reviewed your report."},
+                                    headers=request_headers)
+    assert sent_safety.status_code == 200
+    await sign_in("R-101")
+    assert (await client.get("/reports/replies")).json() == {"items": [sent_safety.json(), reply]}
+    with Session(engine) as db, db.begin():
+        assert db.get(TicketReply, support_id).message == message
+        assert db.get(Ticket, support_id).status == "open"
+        audit = db.scalars(select(AuditEvent).where(
+            AuditEvent.ticket_id == support_id, AuditEvent.event == "ticket_reply_simulated")).one()
+        assert audit.actor_id == "OP-01" and audit.occurred_at == reply["sent_at"]
+        db.add(Account(id="R-OTHER", role="Rider", grants=[],
+                       password_hash=db.get(Account, "R-101").password_hash))
+    assert (await client.post("/auth/login", headers=request_headers, json={
+        "account_id": "R-OTHER", "password": passwords["R-101"]})).status_code == 200
+    assert (await client.get("/reports/replies")).json() == {"items": []}
 
 
 async def test_signed_in_rider_creates_scoped_tickets(access, sign_in, request_headers):

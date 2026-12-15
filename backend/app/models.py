@@ -93,6 +93,15 @@ class ReportOriginal(Base):
     indicators: Mapped[dict] = mapped_column(JSON)
 
 
+class TicketReply(Base):
+    """One private, simulated outcome message for a report."""
+    __tablename__ = "restricted_ticket_replies"
+
+    ticket_id: Mapped[str] = mapped_column(ForeignKey("restricted_reports.ticket_id"), primary_key=True)
+    message: Mapped[str]
+    sent_at: Mapped[str]
+
+
 class AuditEvent(Base):
     """Record the event without copying the Rider's text or identifiers."""
     __tablename__ = "audit_events"

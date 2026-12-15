@@ -1,0 +1,122 @@
+import { useEffect, useState, type FormEvent } from "react"
+import { api, RequestError } from "./api"
+import { TicketTimestamp } from "./TicketTable"
+
+export type Reply = { ticket_id: string; message: string; sent_at: string }
+type ReplyState = { available: boolean; reply: Reply | null }
+const draftSources = {
+  openai: "Draft prepared with OpenAI.",
+  local_slm: "Draft prepared with the local model and Bitext.",
+  rules_only: "A template draft is ready.",
+}
+type Draft = { message: string; generation_mode: keyof typeof draftSources }
+
+export function TicketReply({ ticketId, disabled = false }: { ticketId: string; disabled?: boolean }) {
+  const [state, setState] = useState<ReplyState>()
+  const [message, setMessage] = useState("")
+  const [sending, setSending] = useState(false)
+  const [generating, setGenerating] = useState(false)
+  const [draftSource, setDraftSource] = useState("")
+  const [previousDraft, setPreviousDraft] = useState<{ message: string; source: string } | null>(null)
+  const [error, setError] = useState("")
+  const [sent, setSent] = useState(false)
+  const [revision, setRevision] = useState(0)
+  const path = `/tickets/${encodeURIComponent(ticketId)}/reply`
+
+  useEffect(() => {
+    let active = true
+    api<ReplyState>(path)
+      .then(result => { if (active) setState(result) })
+      .catch(err => {
+        if (!active) return
+        if (err instanceof RequestError && err.status === 404 && err.detail === "Not Found") {
+          setError("The running API does not support ticket replies yet. Restart the API, then select Retry.")
+        } else if (err instanceof RequestError && (err.status === 403 || err.status === 404)) {
+          setError("Reply access is unavailable. Refresh the queue to check this ticket's assignment.")
+        } else {
+          setError("Replies could not be loaded. Try again.")
+        }
+      })
+    return () => { active = false }
+  }, [path, revision])
+
+  async function generate() {
+    if (disabled || sending || generating) return
+    setGenerating(true)
+    setError("")
+    try {
+      const draft = await api<Draft>(path + "/draft", {})
+      setPreviousDraft(message ? { message, source: draftSource } : null)
+      setMessage(draft.message)
+      setDraftSource(draftSources[draft.generation_mode])
+    } catch (err) {
+      if (err instanceof RequestError && err.status === 404 && err.detail === "Not Found") {
+        setError("The running API needs an update to generate replies. Restart the API and try again.")
+      } else {
+        setError(err instanceof RequestError && err.status === 409 && err.detail
+          ? err.detail : "Draft unavailable. Check the ticket assignment and try again.")
+      }
+    } finally {
+      setGenerating(false)
+    }
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (disabled || sending || generating || !message.trim()) return
+    setSending(true)
+    setError("")
+    try {
+      const reply = await api<Reply>(path, { message: message.trim() })
+      setState({ available: true, reply })
+      setMessage("")
+      setSent(true)
+    } catch (err) {
+      setError(err instanceof RequestError && err.status === 409 && err.detail
+        ? err.detail : "Reply unconfirmed. Check your access or retry the same message.")
+    } finally {
+      setSending(false)
+    }
+  }
+
+  if (state?.available === false) return null
+  return <section className="ticket-detail-section" aria-label="Reply to rider">
+    <h3>Reply to rider</h3>
+    {state?.reply ? <>
+      <p role={sent ? "status" : undefined}>Reply sent (simulated) · <TicketTimestamp value={state.reply.sent_at} /></p>
+      <p className="report-description">{state.reply.message}</p>
+    </> : state && <form onSubmit={submit}>
+      <label>Outcome message
+        <textarea rows={4} maxLength={2000} required disabled={disabled || sending || generating} value={message}
+          onChange={event => {
+            setMessage(event.currentTarget.value)
+            setDraftSource("")
+            setPreviousDraft(null)
+          }} />
+      </label>
+      <p className="form-hint">The rider can read this in RideDesk. Leave out private details about others.</p>
+      {draftSource && <p className="form-hint" role="status">{draftSource} Review the message before sending.</p>}
+      <div className="ticket-reply-actions">
+        <button type="button" className="outline ticket-review-button" onClick={generate}
+          disabled={disabled || sending || generating}>
+          {generating ? "Generating…" : "Generate reply"}
+        </button>
+        {previousDraft && <button type="button" className="outline ticket-review-button"
+          disabled={disabled || sending || generating} onClick={() => {
+            setMessage(previousDraft.message)
+            setDraftSource(previousDraft.source)
+            setPreviousDraft(null)
+            setError("")
+          }}>Undo generation</button>}
+        <button className="outline ticket-review-button" disabled={disabled || sending || generating || !message.trim()}>
+          {sending ? "Sending…" : "Send reply"}
+        </button>
+      </div>
+    </form>}
+    {error && <p role="alert">{error}</p>}
+    {!state && error && <button className="outline ticket-review-button" onClick={() => {
+      setError("")
+      setRevision(value => value + 1)
+    }}>Retry</button>}
+  </section>
+}

@@ -166,6 +166,7 @@ button[aria-pressed=true] { background: #e9f6ef; color: var(--green); border-col
 .urgent-rider-follow-up h3 { color: #9d332c }
 .ticket-lookup { max-width: 18rem }
 .ticket-review-button { margin-top: 14px; width: auto }
+.ticket-reply-actions { display: flex; gap: 8px; flex-wrap: wrap }
 .ticket-analysis-results { margin-top: 16px }
 .ticket-result { background: #f2f8f5; border: 1px solid #d6e7de; padding: 16px; border-radius: 12px }
 .ticket-result .next { background: white }
