@@ -354,7 +354,7 @@ The table describes target coverage. For the current authenticated walkthrough, 
 | POST /unmask | UI session, ticket, field, purpose and explicit grant. Return transient no-store display after audit. |
 | GET /audit | Admin with the audit grant. Returns a bounded list of recent protected event summaries from the existing audit tables. |
 
-The [local Support board](DEVELOPER_GUIDE.md#try-the-support-views) reads up to 50 recent published incidents and can filter by city. Map labels come from the same ticket binding as fare analysis. Scoped chat reuses the fare-analysis permissions. It matches a limited set of fare questions and renders deterministic answers from the verified result. The submitted question stays out of retrieval and model inputs.
+The [local Support board](DEVELOPER_GUIDE.md#try-the-support-views) reads up to 50 recent published incidents and can filter by city. Map labels come from the same ticket binding as fare analysis. Scoped chat reuses the fare and route analysis permissions. It matches supported questions and renders deterministic answers from the assigned ticket's verified evidence. Route chat returns measured and baseline distances when verified and cites the route summary. The submitted question stays out of retrieval and model inputs.
 
 Use server sessions, secure HTTP-only cookies and CSRF checks for writes. Page lists with a proposed default 25 and maximum 100, binding cursor to filters, identity and grants. Recheck access on each page. Revoke sessions on role changes, invalidate cached results by grant version and deny stale reads. Never cache restricted responses in browsers.
 

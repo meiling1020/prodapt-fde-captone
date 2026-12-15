@@ -1,0 +1,807 @@
+{
+  "inputs_sha256": "7a26e6fc3238dfe675147f9ad6780201c39fff7c3134b40eec16f347a504d338",
+  "mode": "rules_only",
+  "predictions": [
+    {
+      "case_id": "SV2-001",
+      "cohort": "safety-v2",
+      "commit_ms": 1.901,
+      "ingress_ms": 1.937,
+      "prior_link_verified": true,
+      "severity": "S4"
+    },
+    {
+      "case_id": "SV2-002",
+      "cohort": "safety-v2",
+      "commit_ms": 1.008,
+      "ingress_ms": 1.031,
+      "prior_link_verified": false,
+      "severity": "S2"
+    },
+    {
+      "case_id": "SV2-003",
+      "cohort": "safety-v2",
+      "commit_ms": 1.283,
+      "ingress_ms": 1.292,
+      "prior_link_verified": true,
+      "severity": "S4"
+    },
+    {
+      "case_id": "SV2-004",
+      "cohort": "safety-v2",
+      "commit_ms": 1.246,
+      "ingress_ms": 1.26,
+      "prior_link_verified": false,
+      "severity": "S2"
+    },
+    {
+      "case_id": "SV2-005",
+      "cohort": "safety-v2",
+      "commit_ms": 1.39,
+      "ingress_ms": 1.399,
+      "prior_link_verified": true,
+      "severity": "S4"
+    },
+    {
+      "case_id": "SV2-006",
+      "cohort": "safety-v2",
+      "commit_ms": 1.905,
+      "ingress_ms": 1.918,
+      "prior_link_verified": false,
+      "severity": "S3"
+    },
+    {
+      "case_id": "SV2-007",
+      "cohort": "safety-v2",
+      "commit_ms": 0.916,
+      "ingress_ms": 0.928,
+      "prior_link_verified": false,
+      "severity": "S1"
+    },
+    {
+      "case_id": "SV2-008",
+      "cohort": "safety-v2",
+      "commit_ms": 0.85,
+      "ingress_ms": 0.856,
+      "prior_link_verified": false,
+      "severity": "S1"
+    },
+    {
+      "case_id": "SV2-009",
+      "cohort": "safety-v2",
+      "commit_ms": 1.161,
+      "ingress_ms": 1.165,
+      "prior_link_verified": false,
+      "severity": null
+    },
+    {
+      "case_id": "SV2-010",
+      "cohort": "safety-v2",
+      "commit_ms": 1.138,
+      "ingress_ms": 1.143,
+      "prior_link_verified": false,
+      "severity": "S3"
+    },
+    {
+      "case_id": "SV2-011",
+      "cohort": "safety-v2",
+      "commit_ms": 1.068,
+      "ingress_ms": 1.077,
+      "prior_link_verified": true,
+      "severity": "S4"
+    },
+    {
+      "case_id": "SV2-012",
+      "cohort": "safety-v2",
+      "commit_ms": 1.095,
+      "ingress_ms": 1.11,
+      "prior_link_verified": true,
+      "severity": "S4"
+    },
+    {
+      "case_id": "SV2-013",
+      "cohort": "safety-v2",
+      "commit_ms": 1.051,
+      "ingress_ms": 1.058,
+      "prior_link_verified": true,
+      "severity": "S4"
+    },
+    {
+      "case_id": "SV2-014",
+      "cohort": "safety-v2",
+      "commit_ms": 1.042,
+      "ingress_ms": 1.048,
+      "prior_link_verified": true,
+      "severity": "S4"
+    },
+    {
+      "case_id": "SV2-015",
+      "cohort": "safety-v2",
+      "commit_ms": 1.313,
+      "ingress_ms": 1.317,
+      "prior_link_verified": false,
+      "severity": "S2"
+    },
+    {
+      "case_id": "SV2-016",
+      "cohort": "safety-v2",
+      "commit_ms": 1.196,
+      "ingress_ms": 1.23,
+      "prior_link_verified": false,
+      "severity": "S3"
+    },
+    {
+      "case_id": "SV2-017",
+      "cohort": "safety-v2",
+      "commit_ms": 1.416,
+      "ingress_ms": 1.427,
+      "prior_link_verified": true,
+      "severity": "S4"
+    },
+    {
+      "case_id": "SV2-018",
+      "cohort": "safety-v2",
+      "commit_ms": 1.08,
+      "ingress_ms": 1.089,
+      "prior_link_verified": false,
+      "severity": "S3"
+    },
+    {
+      "case_id": "SV2-019",
+      "cohort": "safety-v2",
+      "commit_ms": 1.46,
+      "ingress_ms": 1.476,
+      "prior_link_verified": false,
+      "severity": "S3"
+    },
+    {
+      "case_id": "SV2-020",
+      "cohort": "safety-v2",
+      "commit_ms": 0.977,
+      "ingress_ms": 0.986,
+      "prior_link_verified": false,
+      "severity": "S3"
+    },
+    {
+      "case_id": "SV2-021",
+      "cohort": "safety-v2",
+      "commit_ms": 1.048,
+      "ingress_ms": 1.054,
+      "prior_link_verified": true,
+      "severity": "S4"
+    },
+    {
+      "case_id": "SV2-022",
+      "cohort": "safety-v2",
+      "commit_ms": 0.93,
+      "ingress_ms": 0.935,
+      "prior_link_verified": false,
+      "severity": "S2"
+    },
+    {
+      "case_id": "SV2-023",
+      "cohort": "safety-v2",
+      "commit_ms": 1.016,
+      "ingress_ms": 1.022,
+      "prior_link_verified": true,
+      "severity": "S4"
+    },
+    {
+      "case_id": "SV2-024",
+      "cohort": "safety-v2",
+      "commit_ms": 0.995,
+      "ingress_ms": 1.001,
+      "prior_link_verified": false,
+      "severity": "S3"
+    },
+    {
+      "case_id": "SV2-025",
+      "cohort": "safety-v2",
+      "commit_ms": 1.245,
+      "ingress_ms": 1.256,
+      "prior_link_verified": true,
+      "severity": "S4"
+    },
+    {
+      "case_id": "SV2-026",
+      "cohort": "safety-v2",
+      "commit_ms": 0.897,
+      "ingress_ms": 0.905,
+      "prior_link_verified": false,
+      "severity": "S1"
+    },
+    {
+      "case_id": "SV2-027",
+      "cohort": "safety-v2",
+      "commit_ms": 0.993,
+      "ingress_ms": 0.999,
+      "prior_link_verified": false,
+      "severity": null
+    },
+    {
+      "case_id": "SV2-028",
+      "cohort": "safety-v2",
+      "commit_ms": 0.904,
+      "ingress_ms": 0.909,
+      "prior_link_verified": false,
+      "severity": "S1"
+    },
+    {
+      "case_id": "SV2-029",
+      "cohort": "safety-v2",
+      "commit_ms": 0.968,
+      "ingress_ms": 0.973,
+      "prior_link_verified": false,
+      "severity": "S3"
+    },
+    {
+      "case_id": "SV2-030",
+      "cohort": "safety-v2",
+      "commit_ms": 0.979,
+      "ingress_ms": 0.993,
+      "prior_link_verified": false,
+      "severity": "S1"
+    },
+    {
+      "case_id": "SV2-031",
+      "cohort": "safety-v2",
+      "commit_ms": 0.984,
+      "ingress_ms": 0.99,
+      "prior_link_verified": false,
+      "severity": "S3"
+    },
+    {
+      "case_id": "SV2-032",
+      "cohort": "safety-v2",
+      "commit_ms": 0.913,
+      "ingress_ms": 0.918,
+      "prior_link_verified": false,
+      "severity": "S2"
+    },
+    {
+      "case_id": "SV2-033",
+      "cohort": "safety-v2",
+      "commit_ms": 0.874,
+      "ingress_ms": 0.88,
+      "prior_link_verified": false,
+      "severity": "S1"
+    },
+    {
+      "case_id": "SV2-034",
+      "cohort": "safety-v2",
+      "commit_ms": 0.912,
+      "ingress_ms": 0.916,
+      "prior_link_verified": false,
+      "severity": "S2"
+    },
+    {
+      "case_id": "SV2-035",
+      "cohort": "safety-v2",
+      "commit_ms": 0.887,
+      "ingress_ms": 0.891,
+      "prior_link_verified": false,
+      "severity": "S1"
+    },
+    {
+      "case_id": "SV2-036",
+      "cohort": "safety-v2",
+      "commit_ms": 1.071,
+      "ingress_ms": 1.078,
+      "prior_link_verified": false,
+      "severity": "S2"
+    },
+    {
+      "case_id": "SV2-037",
+      "cohort": "safety-v2",
+      "commit_ms": 0.956,
+      "ingress_ms": 0.961,
+      "prior_link_verified": false,
+      "severity": null
+    },
+    {
+      "case_id": "SV2-038",
+      "cohort": "safety-v2",
+      "commit_ms": 1.052,
+      "ingress_ms": 1.059,
+      "prior_link_verified": false,
+      "severity": "S2"
+    },
+    {
+      "case_id": "SV2-039",
+      "cohort": "safety-v2",
+      "commit_ms": 0.933,
+      "ingress_ms": 0.938,
+      "prior_link_verified": false,
+      "severity": null
+    },
+    {
+      "case_id": "SV2-040",
+      "cohort": "safety-v2",
+      "commit_ms": 1.054,
+      "ingress_ms": 1.061,
+      "prior_link_verified": false,
+      "severity": "S3"
+    },
+    {
+      "case_id": "SV2-041",
+      "cohort": "safety-v2",
+      "commit_ms": 1.054,
+      "ingress_ms": 1.06,
+      "prior_link_verified": true,
+      "severity": "S4"
+    },
+    {
+      "case_id": "SV2-042",
+      "cohort": "safety-v2",
+      "commit_ms": 1.446,
+      "ingress_ms": 1.463,
+      "prior_link_verified": false,
+      "severity": "S1"
+    },
+    {
+      "case_id": "SV2-043",
+      "cohort": "safety-v2",
+      "commit_ms": 1.167,
+      "ingress_ms": 1.178,
+      "prior_link_verified": false,
+      "severity": null
+    },
+    {
+      "case_id": "SV2-044",
+      "cohort": "safety-v2",
+      "commit_ms": 0.927,
+      "ingress_ms": 0.934,
+      "prior_link_verified": false,
+      "severity": "S2"
+    },
+    {
+      "case_id": "SV2-045",
+      "cohort": "safety-v2",
+      "commit_ms": 1.039,
+      "ingress_ms": 1.045,
+      "prior_link_verified": true,
+      "severity": "S4"
+    },
+    {
+      "case_id": "SV2-046",
+      "cohort": "safety-v2",
+      "commit_ms": 1.182,
+      "ingress_ms": 1.19,
+      "prior_link_verified": true,
+      "severity": "S4"
+    },
+    {
+      "case_id": "SV2-047",
+      "cohort": "safety-v2",
+      "commit_ms": 2.28,
+      "ingress_ms": 2.286,
+      "prior_link_verified": false,
+      "severity": null
+    },
+    {
+      "case_id": "SV2-048",
+      "cohort": "safety-v2",
+      "commit_ms": 0.985,
+      "ingress_ms": 0.992,
+      "prior_link_verified": false,
+      "severity": "S2"
+    },
+    {
+      "case_id": "SV2-049",
+      "cohort": "safety-v2",
+      "commit_ms": 1.645,
+      "ingress_ms": 1.649,
+      "prior_link_verified": false,
+      "severity": "S3"
+    },
+    {
+      "case_id": "SV2-050",
+      "cohort": "safety-v2",
+      "commit_ms": 1.015,
+      "ingress_ms": 1.021,
+      "prior_link_verified": false,
+      "severity": null
+    },
+    {
+      "case_id": "SV2-051",
+      "cohort": "safety-v2",
+      "commit_ms": 0.921,
+      "ingress_ms": 0.927,
+      "prior_link_verified": false,
+      "severity": null
+    },
+    {
+      "case_id": "SV2-052",
+      "cohort": "safety-v2",
+      "commit_ms": 0.795,
+      "ingress_ms": 0.8,
+      "prior_link_verified": false,
+      "severity": "S1"
+    },
+    {
+      "case_id": "SV2-053",
+      "cohort": "safety-v2",
+      "commit_ms": 0.994,
+      "ingress_ms": 1.0,
+      "prior_link_verified": true,
+      "severity": "S4"
+    },
+    {
+      "case_id": "SV2-054",
+      "cohort": "safety-v2",
+      "commit_ms": 0.987,
+      "ingress_ms": 0.994,
+      "prior_link_verified": true,
+      "severity": "S4"
+    },
+    {
+      "case_id": "SV2-055",
+      "cohort": "safety-v2",
+      "commit_ms": 0.873,
+      "ingress_ms": 0.878,
+      "prior_link_verified": false,
+      "severity": null
+    },
+    {
+      "case_id": "SV2-056",
+      "cohort": "safety-v2",
+      "commit_ms": 1.042,
+      "ingress_ms": 1.047,
+      "prior_link_verified": false,
+      "severity": "S3"
+    },
+    {
+      "case_id": "SV2-057",
+      "cohort": "safety-v2",
+      "commit_ms": 1.093,
+      "ingress_ms": 1.099,
+      "prior_link_verified": true,
+      "severity": "S4"
+    },
+    {
+      "case_id": "SV2-058",
+      "cohort": "safety-v2",
+      "commit_ms": 0.855,
+      "ingress_ms": 0.86,
+      "prior_link_verified": false,
+      "severity": "S1"
+    },
+    {
+      "case_id": "SV2-059",
+      "cohort": "safety-v2",
+      "commit_ms": 1.575,
+      "ingress_ms": 1.582,
+      "prior_link_verified": true,
+      "severity": "S4"
+    },
+    {
+      "case_id": "SV2-060",
+      "cohort": "safety-v2",
+      "commit_ms": 1.353,
+      "ingress_ms": 1.362,
+      "prior_link_verified": false,
+      "severity": null
+    },
+    {
+      "case_id": "SV2-061",
+      "cohort": "safety-v2",
+      "commit_ms": 0.868,
+      "ingress_ms": 0.874,
+      "prior_link_verified": false,
+      "severity": "S2"
+    },
+    {
+      "case_id": "SV2-062",
+      "cohort": "safety-v2",
+      "commit_ms": 0.953,
+      "ingress_ms": 0.959,
+      "prior_link_verified": true,
+      "severity": "S4"
+    },
+    {
+      "case_id": "SV2-063",
+      "cohort": "safety-v2",
+      "commit_ms": 1.179,
+      "ingress_ms": 1.189,
+      "prior_link_verified": false,
+      "severity": "S3"
+    },
+    {
+      "case_id": "SV2-064",
+      "cohort": "safety-v2",
+      "commit_ms": 1.053,
+      "ingress_ms": 1.06,
+      "prior_link_verified": false,
+      "severity": null
+    },
+    {
+      "case_id": "SV2-065",
+      "cohort": "safety-v2",
+      "commit_ms": 0.979,
+      "ingress_ms": 0.984,
+      "prior_link_verified": true,
+      "severity": "S4"
+    },
+    {
+      "case_id": "SV2-066",
+      "cohort": "safety-v2",
+      "commit_ms": 0.938,
+      "ingress_ms": 0.942,
+      "prior_link_verified": false,
+      "severity": null
+    },
+    {
+      "case_id": "SV2-067",
+      "cohort": "safety-v2",
+      "commit_ms": 1.111,
+      "ingress_ms": 1.118,
+      "prior_link_verified": true,
+      "severity": "S4"
+    },
+    {
+      "case_id": "SV2-068",
+      "cohort": "safety-v2",
+      "commit_ms": 0.97,
+      "ingress_ms": 0.976,
+      "prior_link_verified": false,
+      "severity": null
+    },
+    {
+      "case_id": "SV2-069",
+      "cohort": "safety-v2",
+      "commit_ms": 0.793,
+      "ingress_ms": 0.797,
+      "prior_link_verified": false,
+      "severity": "S1"
+    },
+    {
+      "case_id": "SV2-070",
+      "cohort": "safety-v2",
+      "commit_ms": 0.957,
+      "ingress_ms": 0.964,
+      "prior_link_verified": true,
+      "severity": "S4"
+    },
+    {
+      "case_id": "SV2-071",
+      "cohort": "safety-v2",
+      "commit_ms": 0.851,
+      "ingress_ms": 0.855,
+      "prior_link_verified": false,
+      "severity": "S2"
+    },
+    {
+      "case_id": "SV2-072",
+      "cohort": "safety-v2",
+      "commit_ms": 0.839,
+      "ingress_ms": 0.843,
+      "prior_link_verified": false,
+      "severity": "S3"
+    },
+    {
+      "case_id": "SV2-073",
+      "cohort": "safety-v2",
+      "commit_ms": 0.751,
+      "ingress_ms": 0.756,
+      "prior_link_verified": false,
+      "severity": "S1"
+    },
+    {
+      "case_id": "SV2-074",
+      "cohort": "safety-v2",
+      "commit_ms": 1.103,
+      "ingress_ms": 1.11,
+      "prior_link_verified": true,
+      "severity": "S4"
+    },
+    {
+      "case_id": "SV2-075",
+      "cohort": "safety-v2",
+      "commit_ms": 1.099,
+      "ingress_ms": 1.115,
+      "prior_link_verified": false,
+      "severity": "S1"
+    },
+    {
+      "case_id": "SV2-076",
+      "cohort": "safety-v2",
+      "commit_ms": 1.021,
+      "ingress_ms": 1.026,
+      "prior_link_verified": false,
+      "severity": "S1"
+    },
+    {
+      "case_id": "SV2-077",
+      "cohort": "safety-v2",
+      "commit_ms": 0.873,
+      "ingress_ms": 0.878,
+      "prior_link_verified": false,
+      "severity": "S1"
+    },
+    {
+      "case_id": "SV2-078",
+      "cohort": "safety-v2",
+      "commit_ms": 1.328,
+      "ingress_ms": 1.336,
+      "prior_link_verified": false,
+      "severity": "S3"
+    },
+    {
+      "case_id": "SV2-079",
+      "cohort": "safety-v2",
+      "commit_ms": 1.19,
+      "ingress_ms": 1.198,
+      "prior_link_verified": false,
+      "severity": null
+    },
+    {
+      "case_id": "SV2-080",
+      "cohort": "safety-v2",
+      "commit_ms": 1.057,
+      "ingress_ms": 1.083,
+      "prior_link_verified": false,
+      "severity": "S3"
+    },
+    {
+      "case_id": "SV2-081",
+      "cohort": "safety-v2",
+      "commit_ms": 1.002,
+      "ingress_ms": 1.009,
+      "prior_link_verified": false,
+      "severity": "S1"
+    },
+    {
+      "case_id": "SV2-082",
+      "cohort": "safety-v2",
+      "commit_ms": 1.615,
+      "ingress_ms": 1.626,
+      "prior_link_verified": true,
+      "severity": "S4"
+    },
+    {
+      "case_id": "SV2-083",
+      "cohort": "safety-v2",
+      "commit_ms": 0.843,
+      "ingress_ms": 0.852,
+      "prior_link_verified": false,
+      "severity": "S1"
+    },
+    {
+      "case_id": "SV2-084",
+      "cohort": "safety-v2",
+      "commit_ms": 0.886,
+      "ingress_ms": 0.891,
+      "prior_link_verified": false,
+      "severity": "S2"
+    },
+    {
+      "case_id": "SV2-085",
+      "cohort": "safety-v2",
+      "commit_ms": 0.796,
+      "ingress_ms": 0.8,
+      "prior_link_verified": false,
+      "severity": "S1"
+    },
+    {
+      "case_id": "SV2-086",
+      "cohort": "safety-v2",
+      "commit_ms": 0.84,
+      "ingress_ms": 0.847,
+      "prior_link_verified": false,
+      "severity": "S1"
+    },
+    {
+      "case_id": "SV2-087",
+      "cohort": "safety-v2",
+      "commit_ms": 0.987,
+      "ingress_ms": 0.993,
+      "prior_link_verified": false,
+      "severity": "S3"
+    },
+    {
+      "case_id": "SV2-088",
+      "cohort": "safety-v2",
+      "commit_ms": 1.013,
+      "ingress_ms": 1.019,
+      "prior_link_verified": false,
+      "severity": "S2"
+    },
+    {
+      "case_id": "SV2-089",
+      "cohort": "safety-v2",
+      "commit_ms": 0.966,
+      "ingress_ms": 0.97,
+      "prior_link_verified": false,
+      "severity": "S2"
+    },
+    {
+      "case_id": "SV2-090",
+      "cohort": "safety-v2",
+      "commit_ms": 0.971,
+      "ingress_ms": 0.976,
+      "prior_link_verified": false,
+      "severity": "S3"
+    },
+    {
+      "case_id": "SV2-091",
+      "cohort": "safety-v2",
+      "commit_ms": 0.93,
+      "ingress_ms": 0.936,
+      "prior_link_verified": false,
+      "severity": "S2"
+    },
+    {
+      "case_id": "SV2-092",
+      "cohort": "safety-v2",
+      "commit_ms": 0.794,
+      "ingress_ms": 0.799,
+      "prior_link_verified": false,
+      "severity": "S1"
+    },
+    {
+      "case_id": "SV2-093",
+      "cohort": "safety-v2",
+      "commit_ms": 0.904,
+      "ingress_ms": 0.908,
+      "prior_link_verified": false,
+      "severity": "S2"
+    },
+    {
+      "case_id": "SV2-094",
+      "cohort": "safety-v2",
+      "commit_ms": 0.881,
+      "ingress_ms": 0.888,
+      "prior_link_verified": false,
+      "severity": "S1"
+    },
+    {
+      "case_id": "SV2-095",
+      "cohort": "safety-v2",
+      "commit_ms": 1.053,
+      "ingress_ms": 1.058,
+      "prior_link_verified": false,
+      "severity": "S2"
+    },
+    {
+      "case_id": "SV2-096",
+      "cohort": "safety-v2",
+      "commit_ms": 1.038,
+      "ingress_ms": 1.046,
+      "prior_link_verified": false,
+      "severity": "S3"
+    },
+    {
+      "case_id": "SV2-097",
+      "cohort": "safety-v2",
+      "commit_ms": 1.074,
+      "ingress_ms": 1.079,
+      "prior_link_verified": false,
+      "severity": null
+    },
+    {
+      "case_id": "SV2-098",
+      "cohort": "safety-v2",
+      "commit_ms": 1.237,
+      "ingress_ms": 1.244,
+      "prior_link_verified": false,
+      "severity": null
+    },
+    {
+      "case_id": "SV2-099",
+      "cohort": "safety-v2",
+      "commit_ms": 1.111,
+      "ingress_ms": 1.12,
+      "prior_link_verified": true,
+      "severity": "S4"
+    },
+    {
+      "case_id": "SV2-100",
+      "cohort": "safety-v2",
+      "commit_ms": 1.11,
+      "ingress_ms": 1.116,
+      "prior_link_verified": false,
+      "severity": "S2"
+    }
+  ],
+  "sources_sha256": "46c58e28a231cac3821e609fba59e9398b8f7bd54a4a61f3e8ff0b869c2a22de"
+}

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { ProposalButton } from "./Review"
 import { RiderReportFields, type RiderReportMetadata } from "./RiderReportFields"
+import { TicketPolicy } from "./TicketPolicy"
 import { TicketTimestamp } from "./TicketTable"
 import { api, RequestError } from "./api"
 
@@ -21,8 +22,6 @@ type Result = {
   explanation: string
   generation_mode?: keyof typeof modelLabels
   generation_note?: string
-  policy_summary?: string
-  policy_clauses?: string[]
   trip_map?: { pickup_zone: string; dropoff_zone: string }
   gps_review?: { reliability: "uncertain"; uncertainty: string }
   route?: { expected_km: string; actual_km: string; coverage_pct: number }
@@ -53,6 +52,8 @@ export function SupportTicketDetails({ ticketId, category }: { ticketId: string;
     </section>}
     {category && !["fare_dispute", "route", "payment", "lost_item"].includes(category) &&
       <p>This ticket needs manual review.</p>}
+    {category && ["fare_dispute", "route", "payment", "lost_item"].includes(category) &&
+      <TicketPolicy key={ticketId} ticketId={ticketId} />}
   </>
 }
 
@@ -225,9 +226,6 @@ function TicketAnalysis({ caseRef, routeOnly }: { caseRef: string; routeOnly: bo
         {result.excess_km !== undefined && <p>Route excess · {result.excess_km} km ({result.excess_pct}%)</p>}
         {result.evidence.length ? <ul>{result.evidence.map(ref => <li key={ref}>{ref}</li>)}</ul>
           : <p>No verified sources available.</p>}
-        {result.policy_clauses?.length
-          ? result.policy_clauses.map(clause => <p key={clause}>{clause}</p>)
-          : result.policy_summary && <p>{result.policy_summary}</p>}
       </section>
     </div>}
   </>

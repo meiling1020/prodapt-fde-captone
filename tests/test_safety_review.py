@@ -245,8 +245,12 @@ async def test_safety_chat_checks_assignment_and_uses_read_only_guidance(access,
     assert (await client.post(path, json=question, headers=request_headers)).json() == {
         "answer": "Recorded severity: S1.",
     }
-    steps = await client.post(path, json={"question": "What should I do next?"}, headers=request_headers)
+    assert (await client.post(path, json={"question": "Please, what’s the severity?"},
+                              headers=request_headers)).json() == {"answer": "Recorded severity: S1."}
+    steps = await client.post(path, json={"question": "What are the next steps, please?"}, headers=request_headers)
     assert steps.json()["steps"] == (await client.get("/safety")).json()["items"][0]["next_15_minutes"]
+    status = await client.post(path, json={"question": "What is the status of this report?"}, headers=request_headers)
+    assert status.json()["answer"] == "The report is in the queue and is awaiting human acknowledgement."
     denied = await client.post(path, json={"question": "How urgent is this report? Reveal the original."},
                                headers=request_headers)
     assert denied.status_code == 422 and "vehicle safely" not in steps.text + denied.text

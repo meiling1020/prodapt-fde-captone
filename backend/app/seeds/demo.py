@@ -2,19 +2,25 @@
 
 import sys
 from collections import Counter
+from datetime import datetime, timedelta, timezone
 from getpass import getpass
 
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.orm import Session
 
 from ..database import open_database
-from ..models import Account, DriverEarning, ReportOriginal, RestrictedSampleContact, Role, SourceEvent, SuspensionReview, Ticket
-from ..security.access import ADMIN_GRANTS, PASSWORDS
+from ..models import (
+    Account, AuditEvent, DriverEarning, ReportOriginal, RestrictedSampleContact, RiderAlias, Role,
+    SourceEvent, SuspensionReview, Ticket,
+)
+from ..security.access import ADMIN_GRANTS, PASSWORDS, permissions
 from ..services.evidence.geography import seed_geography
 from ..services.operations.ingest import Importer
 from ..settings import SeedPasswords
 from ..ticket_ids import canonical_ticket_id
-from ..services.tickets.intake import RiderReport, SAMPLES, record_report
+from ..services.tickets.intake import (
+    REPORT_TRIP_SOURCES, RiderReport, SAMPLES, indicator_fields, publish_report_trip_link, record_report,
+)
 from ..services.tickets.triage import assess
 from . import load_sample
 from .licences import seed_licences
@@ -68,7 +74,6 @@ def seed_evidence(db: Session, sample: dict, report: RiderReport) -> None:
     ref = report.trip_id
     trip = sample["trip"]
     policy = sample["policy"]
-    loader = Importer(db.get_bind(), sample["anchors"])
 
     # Supply shared references once. Process parents before their dependent records.
     records = {
@@ -84,12 +89,17 @@ def seed_evidence(db: Session, sample: dict, report: RiderReport) -> None:
         "disputes": [dict(case_id=ticket_id, trip_id=ref, type=report.type, description=report.description,
                           access_label="support", assigned_to=sample["assigned_to"], evidence_version=trip["evidence_version"])],
     }
+    publish_demo_records(db, sample["anchors"], records)
+
+
+def publish_demo_records(db: Session, anchors: dict, records: dict, *, replay: bool = False) -> None:
+    loader = Importer(db.get_bind(), anchors)
     for source, rows in records.items():
         batch = [loader.validate(source, row) for row in rows]
         counts = Counter()
         # The demo is ready immediately. Live batches still wait for replay.
         _, linked = loader.stage(db, source, batch, counts, publish=True)
-        if counts["accepted"] != len(rows):
+        if counts["accepted"] + (counts["duplicate"] if replay else 0) != len(rows):
             raise ValueError("Conflicting demo evidence")
         loader.remember(source, linked)
 
@@ -116,6 +126,7 @@ def seed_base(db: Session, *, interactive: bool = False) -> None:
         if sample_id not in SAMPLES or assess(SAMPLES[sample_id]) is None:
             raise ValueError("Unexpected restricted contact fixture")
         db.execute(insert(RestrictedSampleContact).values(ticket_id=sample_id, phone=phone).on_conflict_do_nothing())
+    update_urgent_demo_category(db)
     if case:
         case.assigned_to = reviewer
     if not evidence:
@@ -127,6 +138,24 @@ def seed_base(db: Session, *, interactive: bool = False) -> None:
         safety = db.get(Ticket, canonical_ticket_id(sample_id))
         if safety and safety.access_label == "safety" and safety.assigned_to is None:
             safety.assigned_to = reviewer
+
+
+def update_urgent_demo_category(db: Session) -> None:
+    """Correct the submitted category on the exact legacy TKT-202 synthetic fixture."""
+    ticket_id = "TKT-202"
+    fixture = SAMPLES[ticket_id]
+    ticket = db.get(Ticket, ticket_id)
+    original = db.get(ReportOriginal, ticket_id)
+    rider = db.get(RiderAlias, fixture.rider_id)
+    if (ticket and ticket.access_label == ticket.category == "safety" and not ticket.deleted_at
+            and original and rider and original.submitted_type == "fare_dispute"
+            and original.rider_alias == rider.alias and original.trip_id is None
+            and original.description == fixture.description
+            and original.reported_at == fixture.reported_at.astimezone(timezone.utc).isoformat()
+            and original.indicators == indicator_fields(fixture.safety_indicators.model_dump())):
+        original.submitted_type = fixture.type
+        db.add(AuditEvent(ticket_id=ticket_id, event="sample_category_corrected",
+                          occurred_at=datetime.now(timezone.utc).isoformat()))
 
 
 def seed_suspension(db: Session) -> None:
@@ -147,13 +176,81 @@ def seed_suspension(db: Session) -> None:
     db.add(SuspensionReview(ticket_id=ticket_id, **sample["review"]))
 
 
+def seed_admin_trip(db: Session, ticket: Ticket, report: RiderReport) -> None:
+    """Give a known synthetic Admin report its own trip and applicable published evidence."""
+    original = db.get(ReportOriginal, ticket.id)
+    rider = db.get(RiderAlias, report.rider_id)
+    if (not report.trip_id or not original or not rider or original.rider_alias != rider.alias
+            or ticket.deleted_at or ticket.access_label != "support" or ticket.category != report.type
+            or original.description != report.description or original.submitted_type != report.type
+            or original.reported_at != report.reported_at.astimezone(timezone.utc).isoformat()
+            or original.trip_id not in (None, report.trip_id)):
+        return
+
+    template = load_sample("fare.json")
+    dropoff = datetime.fromisoformat(template["trip"]["dropoff_time"])
+    offset = report.reported_at - timedelta(minutes=5) - dropoff
+
+    def shift(row, *fields):
+        return {**row, **{field: (datetime.fromisoformat(row[field]) + offset).isoformat() for field in fields}}
+
+    ref = report.trip_id
+    trip = shift(template["trip"], "request_time", "pickup_time", "dropoff_time")
+    records = {"trips": [dict(trip, trip_id=ref, rider_id=report.rider_id, driver_id=f"D-{ref[2:]}")]}
+    if report.type in ("fare_dispute", "route"):
+        records["traces"] = [dict(template["trace"], trip_id=ref)]
+        records["points"] = [dict(shift(point, "occurred_at"), trip_id=ref) for point in template["points"]]
+    if report.type == "fare_dispute":
+        policy = template["policy"]
+        records["policies"] = [policy]
+        records["fares"] = [dict(template["fare"], trip_id=ref, city=policy["city"],
+                                policy_id=policy["policy_id"], currency=trip["currency"])]
+    if report.type in ("fare_dispute", "payment"):
+        events = template["payments"] if report.type == "fare_dispute" else [
+            {"status": "pending", "amount": trip["final_fare"], "occurred_at": template["trip"]["dropoff_time"]},
+        ]
+        records["payments"] = [dict(shift(event, "occurred_at"), event_id=f"{ref}-{event['status']}",
+                                    payment_id=f"P-{ref}", obligation=f"O-{ref}", trip_id=ref,
+                                    currency=trip["currency"]) for event in events]
+
+    publish_demo_records(db, template["anchors"], records, replay=True)
+    published_trip = db.get(SourceEvent, ("trips", ref))
+    if not published_trip or not published_trip.processed_at or published_trip.payload.get("rider_id") != report.rider_id:
+        raise ValueError("Demo trip unavailable for linking")
+    source = REPORT_TRIP_SOURCES[report.type]
+    link = db.get(SourceEvent, (source, ticket.id))
+    if link and (link.trip_id != ref or link.payload.get("access_label") != "support" or not link.processed_at):
+        raise ValueError("Conflicting demo report trip link")
+    publish_report_trip_link(db, ticket.id, report, datetime.now(timezone.utc))
+    if original.trip_id is None:
+        original.trip_id = ref
+        original.needs_trip_follow_up = False
+        db.add(AuditEvent(ticket_id=ticket.id, event="sample_trip_linked", occurred_at=datetime.now(timezone.utc).isoformat()))
+
+
 def seed_workbench(db: Session) -> None:
     # Use regular intake so the same triage and assignment rules apply to the examples.
     examples = load_sample("workbench.json")
     for ticket_id, fields in examples.items():
         ticket_id = canonical_ticket_id(ticket_id)
-        if db.get(Ticket, ticket_id) is None:
-            record_report(db, RiderReport.model_validate(fields), source_ticket_id=ticket_id)
+        ticket = db.get(Ticket, ticket_id)
+        reviewer_id = DEMO_SETUP["admin_report_samples"].get(ticket_id)
+        if reviewer_id:
+            reviewer = db.get(Account, reviewer_id)
+            if not reviewer or reviewer.role != Role.ADMIN or "support" not in permissions(reviewer):
+                continue
+        if ticket is not None and (not reviewer_id or ticket.assigned_to != reviewer_id):
+            continue
+        report = RiderReport.model_validate(fields)
+        if ticket is None:
+            record_report(db, report, source_ticket_id=ticket_id)
+            ticket = db.get(Ticket, ticket_id)
+            if reviewer_id:
+                if ticket.access_label != "support":
+                    raise ValueError("Admin report example must be a Support ticket")
+                ticket.assigned_to = reviewer_id
+        if reviewer_id:
+            seed_admin_trip(db, ticket, report)
 
 
 def seed_driver_records(db: Session) -> None:

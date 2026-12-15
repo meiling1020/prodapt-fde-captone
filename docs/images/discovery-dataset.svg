@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="459" viewBox="0 0 1400 459" role="img" aria-labelledby="title desc">
+<title id="title">From public inputs to testable ride-hailing evidence</title>
+<desc id="desc">NYC TLC contributes public trips and zones. Bitext contributes text patterns. Enrichment adds synthetic operational events and a separately labelled Bengaluru scenario. Development and holdout data stay separate.</desc>
+<defs><marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M1 1 6 3.5 1 6" fill="none" stroke="#667e94" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+<rect x="0" y="0" width="1400" height="459" rx="24" fill="#f4f7fb" stroke="none"/>
+<g font-family="Arial, sans-serif">
+<text x="44" y="59" fill="#132b45" font-size="38" font-weight="700">From public inputs to testable ride-hailing evidence</text>
+<rect x="44" y="91" width="355" height="124" rx="14" fill="#e8f1f8" stroke="none"/>
+<text x="64" y="123" fill="#235978" font-size="23" font-weight="700">NYC TLC</text>
+<text x="64" y="154" fill="#465e73" font-size="20" font-weight="400">Sample public trip records.</text>
+<text x="64" y="179" fill="#465e73" font-size="20" font-weight="400">Preserve real zone geography.</text>
+<rect x="44" y="232" width="355" height="124" rx="14" fill="#e8f1f8" stroke="none"/>
+<text x="64" y="264" fill="#235978" font-size="23" font-weight="700">Bitext</text>
+<text x="64" y="295" fill="#465e73" font-size="20" font-weight="400">Adapt support intents and text</text>
+<text x="64" y="320" fill="#465e73" font-size="20" font-weight="400">to ride-hailing scenarios.</text>
+<path d="M409 153 L459 203" stroke="#667e94" stroke-width="2" marker-end="url(#arrow)"/>
+<path d="M409 294 L459 244" stroke="#667e94" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="470" y="141" width="427" height="170" rx="14" fill="#fff0d9" stroke="none"/>
+<text x="490" y="173" fill="#83541d" font-size="23" font-weight="700">Synthetic enrichment</text>
+<text x="490" y="204" fill="#465e73" font-size="20" font-weight="400">Link GPS, fares, payments, alerts,</text>
+<text x="490" y="229" fill="#465e73" font-size="20" font-weight="400">tickets, licences and policy PDFs.</text>
+<text x="490" y="254" fill="#465e73" font-size="20" font-weight="400">Keep Bengaluru scenarios distinct</text>
+<text x="490" y="279" fill="#465e73" font-size="20" font-weight="400">from NYC coordinates and prices.</text>
+<path d="M905 203 L957 153" stroke="#667e94" stroke-width="2" marker-end="url(#arrow)"/>
+<path d="M905 244 L957 294" stroke="#667e94" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="969" y="91" width="387" height="124" rx="14" fill="#e5f1f2" stroke="none"/>
+<text x="989" y="123" fill="#176663" font-size="23" font-weight="700">Development set</text>
+<text x="989" y="154" fill="#465e73" font-size="20" font-weight="400">Load reproducible linked records</text>
+<text x="989" y="179" fill="#465e73" font-size="20" font-weight="400">through the documented importer.</text>
+<rect x="969" y="232" width="387" height="124" rx="14" fill="#edf1f5" stroke="none"/>
+<text x="989" y="264" fill="#465e73" font-size="23" font-weight="700">Holdout and answer keys</text>
+<text x="989" y="295" fill="#465e73" font-size="20" font-weight="400">Reserve for evaluation. Keep</text>
+<text x="989" y="320" fill="#465e73" font-size="20" font-weight="400">answers out of runtime and search.</text>
+<rect x="44" y="369" width="1312" height="66" rx="14" fill="#e8f1f8" stroke="none"/>
+<text x="64" y="397" fill="#235978" font-size="21" font-weight="700">GPS sampling</text>
+<text x="64" y="421" fill="#465e73" font-size="19" font-weight="400">Downsample routine traces. Keep four-second points for selected investigations and test replay separately.</text>
+</g>
+</svg>

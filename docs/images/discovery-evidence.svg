@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="458" viewBox="0 0 1400 458" role="img" aria-labelledby="title desc">
+<title id="title">Targets and the evidence they require</title>
+<desc id="desc">Discovery targets include at least 80 percent dispute agreement, no missed S1s, S1 receipt within 60 seconds, a 30-second dispute recommendation, an 8-second P95 copilot answer and zero seeded leaks. Separate test data and record environment, outcomes, recovery and traces.</desc>
+<defs><marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M1 1 6 3.5 1 6" fill="none" stroke="#667e94" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+<rect x="0" y="0" width="1400" height="458" rx="24" fill="#f4f7fb" stroke="none"/>
+<g font-family="Arial, sans-serif">
+<text x="44" y="59" fill="#132b45" font-size="38" font-weight="700">Targets and the evidence they require</text>
+<rect x="44" y="91" width="311" height="125" rx="14" fill="#e8f1f8" stroke="none"/>
+<text x="64" y="123" fill="#235978" font-size="23" font-weight="700">Dispute quality</text>
+<text x="64" y="154" fill="#465e73" font-size="20" font-weight="400">≥80% agreement on</text>
+<text x="64" y="179" fill="#465e73" font-size="20" font-weight="400">labelled holdout cases.</text>
+<rect x="377" y="91" width="311" height="125" rx="14" fill="#fff0ec" stroke="none"/>
+<text x="397" y="123" fill="#97382d" font-size="23" font-weight="700">Safety</text>
+<text x="397" y="154" fill="#465e73" font-size="20" font-weight="400">Zero missed S1s.</text>
+<text x="397" y="179" fill="#465e73" font-size="20" font-weight="400">Queue receipt ≤60 s.</text>
+<rect x="710" y="91" width="311" height="125" rx="14" fill="#e8f1f8" stroke="none"/>
+<text x="730" y="123" fill="#235978" font-size="23" font-weight="700">Time to respond</text>
+<text x="730" y="154" fill="#465e73" font-size="20" font-weight="400">Disputes ≤30 s.</text>
+<text x="730" y="179" fill="#465e73" font-size="20" font-weight="400">Copilot P95 ≤8 s.</text>
+<rect x="1043" y="91" width="313" height="125" rx="14" fill="#e5f1f2" stroke="none"/>
+<text x="1063" y="123" fill="#176663" font-size="23" font-weight="700">Privacy</text>
+<text x="1063" y="154" fill="#465e73" font-size="20" font-weight="400">Zero seeded leaks across</text>
+<text x="1063" y="179" fill="#465e73" font-size="20" font-weight="400">the measured destinations.</text>
+<text x="44" y="261" fill="#286582" font-size="18" font-weight="700">EVIDENCE TO RETAIN</text>
+<rect x="44" y="280" width="421" height="138" rx="14" fill="#e8f1f8" stroke="none"/>
+<text x="64" y="312" fill="#235978" font-size="23" font-weight="700">Blocked and passing gates</text>
+<text x="64" y="343" fill="#465e73" font-size="20" font-weight="400">Functional, security and AI quality</text>
+<text x="64" y="368" fill="#465e73" font-size="20" font-weight="400">results tied to the same build.</text>
+<rect x="489" y="280" width="421" height="138" rx="14" fill="#fff0d9" stroke="none"/>
+<text x="509" y="312" fill="#83541d" font-size="23" font-weight="700">Failure and recovery</text>
+<text x="509" y="343" fill="#465e73" font-size="20" font-weight="400">Outages, rollback and approved</text>
+<text x="509" y="368" fill="#465e73" font-size="20" font-weight="400">correction with measured outcomes.</text>
+<rect x="934" y="280" width="422" height="138" rx="14" fill="#edf1f5" stroke="none"/>
+<text x="954" y="312" fill="#465e73" font-size="23" font-weight="700">Operational evidence</text>
+<text x="954" y="343" fill="#465e73" font-size="20" font-weight="400">Load results, linked traces and</text>
+<text x="954" y="368" fill="#465e73" font-size="20" font-weight="400">protected access and action audits.</text>
+</g>
+</svg>

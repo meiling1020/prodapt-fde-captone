@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="452" viewBox="0 0 1400 452" role="img" aria-labelledby="title desc">
+<title id="title">Dependencies and how the prototype handles them</title>
+<desc id="desc">Discovery risks include pending panel material, policy assumptions, provider availability, leakage, evaluation validity, data provenance, delivery capacity and local hardware and CI limits.</desc>
+<defs><marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M1 1 6 3.5 1 6" fill="none" stroke="#667e94" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+<rect x="0" y="0" width="1400" height="452" rx="24" fill="#f4f7fb" stroke="none"/>
+<g font-family="Arial, sans-serif">
+<text x="44" y="59" fill="#132b45" font-size="38" font-weight="700">Dependencies and how the prototype handles them</text>
+<rect x="44" y="89" width="420" height="147" rx="14" fill="#fff0d9" stroke="none"/>
+<text x="64" y="121" fill="#83541d" font-size="23" font-weight="700">Panel seed pack</text>
+<text x="64" y="152" fill="#465e73" font-size="20" font-weight="400">Remediation depends on the actual</text>
+<text x="64" y="177" fill="#465e73" font-size="20" font-weight="400">panel material. Track it as pending.</text>
+<rect x="490" y="89" width="420" height="147" rx="14" fill="#fff0d9" stroke="none"/>
+<text x="510" y="121" fill="#83541d" font-size="23" font-weight="700">Business policy</text>
+<text x="510" y="152" fill="#465e73" font-size="20" font-weight="400">Label synthetic refund and severity</text>
+<text x="510" y="177" fill="#465e73" font-size="20" font-weight="400">rules and keep open decisions visible.</text>
+<rect x="936" y="89" width="420" height="147" rx="14" fill="#e8f1f8" stroke="none"/>
+<text x="956" y="121" fill="#235978" font-size="23" font-weight="700">Provider and network</text>
+<text x="956" y="152" fill="#465e73" font-size="20" font-weight="400">OpenAI → local SLM → local rules.</text>
+<text x="956" y="177" fill="#465e73" font-size="20" font-weight="400">S1 routing remains independent.</text>
+<rect x="44" y="253" width="420" height="147" rx="14" fill="#fff0ec" stroke="none"/>
+<text x="64" y="285" fill="#97382d" font-size="23" font-weight="700">Sensitive data leakage</text>
+<text x="64" y="316" fill="#465e73" font-size="20" font-weight="400">Exercise model, retrieval and log</text>
+<text x="64" y="341" fill="#465e73" font-size="20" font-weight="400">destinations with synthetic markers.</text>
+<rect x="490" y="253" width="420" height="147" rx="14" fill="#e5f1f2" stroke="none"/>
+<text x="510" y="285" fill="#176663" font-size="23" font-weight="700">Evaluation and provenance</text>
+<text x="510" y="316" fill="#465e73" font-size="20" font-weight="400">Reserve holdouts and keep NYC and</text>
+<text x="510" y="341" fill="#465e73" font-size="20" font-weight="400">synthetic Bengaluru data distinct.</text>
+<rect x="936" y="253" width="420" height="147" rx="14" fill="#edf1f5" stroke="none"/>
+<text x="956" y="285" fill="#465e73" font-size="23" font-weight="700">Time and infrastructure</text>
+<text x="956" y="316" fill="#465e73" font-size="20" font-weight="400">Protect mandatory checks. Record</text>
+<text x="956" y="341" fill="#465e73" font-size="20" font-weight="400">measured hardware and CI limits.</text>
+</g>
+</svg>

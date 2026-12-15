@@ -1,0 +1,176 @@
+"""Policy PDF import, scoped lookup and failure checks using temporary stores."""
+
+import json
+import shutil
+
+import pytest
+from sqlalchemy.orm import Session
+
+from app.models import Account
+from app.services.evidence import policy_pdfs, search
+
+PAYMENT = {
+    "city": "Bengaluru",
+    "category": "payment",
+    "event_at": "2026-07-01T00:00:00Z",
+    "query": "UPI duplicate capture evidence private-marker d-301 13.25 hidden@example.com",
+}
+
+
+def test_import_and_replay_keep_only_opaque_vectors(tmp_path, monkeypatch):
+    embedded = []
+
+    def encode(passages):
+        embedded.extend(passages)
+        return [[1.0, float(len(passage))] for passage in passages]
+
+    monkeypatch.setattr(search, "model", lambda: encode)
+    monkeypatch.setattr(search, "model_ready", lambda: True)
+    database = tmp_path / "test.sqlite3"
+    path = policy_pdfs.index_path(database)
+    assert path == search.index_path(database) == tmp_path / "test.chroma"
+    legacy = policy_pdfs.load_catalogue(policy_pdfs.CORPUS)[0]
+    passages = policy_pdfs.texts(policy_pdfs.extract_clauses(policy_pdfs.CORPUS, legacy))
+    # Overlapping vector IDs and partitions must still be isolated by collection.
+    evidence_id = next(iter(passages))
+    evidence_store = search.sync_vectors(path, policy_pdfs.partition(legacy), {evidence_id: "fare case evidence"})
+    search.sync_vectors(path, policy_pdfs.partition(legacy), passages, collection_name=search.POLICY_PDF_COLLECTION)
+    pdf_store = search.collection(path, search.POLICY_PDF_COLLECTION)
+    pdf_store.upsert(ids=["retired-pdf"], embeddings=[[1.0, 0.0]], metadatas=[{"partition": "retired"}])
+    assert policy_pdfs.index_catalogue(path, policy_pdfs.CORPUS) == (13, 55)
+    # Existing vectors gain citation metadata without being re-embedded.
+    assert len(embedded) == 56
+    assert evidence_store.get(include=[])["ids"] == [evidence_id]
+    store = search.collection(path, search.POLICY_PDF_COLLECTION)
+    records = store.get()
+    assert records["documents"] == [None] * 55
+    assert all(len(key) == 64 for key in records["ids"])
+    metadata = {row["clause_id"]: row for row in records["metadatas"]}
+    assert len(metadata) == 55
+    assert metadata["RD-FAR-BLR-v1-01"]["file"] == "pdfs/RD-FAR-BLR-v1.pdf"
+    payment = metadata["RD-PAY-BLR-v1-02"]
+    assert payment["page"] == 1 and payment["city"] == "Bengaluru" and payment["version"] == 1
+    assert payment["overrides_global"] is True and payment["source_type"] == "policy_pdf"
+    assert payment["effective_from_epoch"] < payment["effective_to_epoch"]
+    assert len(store.get(where={"access_label": "safety"}, include=[])["ids"]) == 8
+    assert all("passage" not in row and "query" not in row for row in metadata.values())
+
+    search.collection.cache_clear()
+    assert policy_pdfs.index_catalogue(path, policy_pdfs.CORPUS) == (13, 55)
+    assert len(embedded) == 56
+    assert search.collection(path).get(include=[])["ids"] == [evidence_id]
+
+
+def test_hash_mismatch_leaves_index_unwritten(tmp_path):
+    root = tmp_path / "corpus"
+    shutil.copytree(policy_pdfs.CORPUS, root)
+    manifest = json.loads((root / "manifest.json").read_text())
+    (root / manifest["documents"][-1]["file"]).write_bytes(b"changed PDF")
+    with pytest.raises(policy_pdfs.CatalogueError, match="Policy PDF unavailable"):
+        policy_pdfs.index_catalogue(tmp_path / "index", root)
+    assert not (tmp_path / "index").exists()
+
+
+@pytest.mark.anyio
+async def test_search_does_not_embed_raw_query_or_rank_wrong_scope(
+    access, sign_in, request_headers, monkeypatch, caplog,
+):
+    client, engine, _ = access
+    await sign_in()
+    seen = []
+
+    def encode(passages):
+        seen.extend(passages)
+        return [[1.0, float(len(passage))] for passage in passages]
+
+    monkeypatch.setattr(search, "model", lambda: encode)
+    monkeypatch.setattr(search, "model_ready", lambda: True)
+    path = policy_pdfs.index_path(engine.url.database)
+    policy_pdfs.index_catalogue(path, policy_pdfs.CORPUS)
+    seen.clear()
+    endpoint = "/policies/search"
+    result = await client.post(endpoint, headers=request_headers, json=PAYMENT)
+    assert result.status_code == 200 and result.json()["mode"] == "hybrid"
+    ids = [citation["clause_id"] for citation in result.json()["citations"]]
+    assert "RD-PAY-BLR-v1-02" in ids[:2]
+    assert all(ref.startswith("RD-PAY-BLR-v1-") for ref in ids)
+    assert seen == ["upi duplicate capture evidence"]
+    for marker in ("private-marker", "d-301", "13.25", "hidden@example.com"):
+        assert marker not in result.text and marker not in caplog.text
+
+    denied = await client.post(endpoint, headers=request_headers, json={**PAYMENT, "category": "safety"})
+    assert denied.status_code == 403
+    assert seen == ["upi duplicate capture evidence"]
+    await sign_in("ADM-01")
+    safety = await client.post(endpoint, headers=request_headers, json={
+        **PAYMENT, "category": "safety", "query": "immediate danger restricted human queue",
+    })
+    assert safety.status_code == 200 and safety.json()["mode"] == "hybrid"
+    assert all(citation["policy_id"] == "RD-SAF-GLB-v1" for citation in safety.json()["citations"])
+    assert safety.json()["citations"]
+
+
+@pytest.mark.anyio
+async def test_keyword_fallback_event_time_and_grant_revocation(access, sign_in, request_headers, monkeypatch):
+    client, engine, _ = access
+    await sign_in()
+    endpoint = "/policies/search"
+    result = await client.post(endpoint, headers=request_headers, json={
+        **PAYMENT, "category": "fare", "event_at": "2025-12-31T23:59:59Z",
+        "query": "archived fare worksheet",
+    })
+    assert result.status_code == 200 and result.json()["mode"] == "bm25_only"
+    assert result.json()["citations"][0]["clause_id"] == "RD-FAR-BLR-v1-04"
+    assert not policy_pdfs.index_path(engine.url.database).exists()
+    expired = await client.post(endpoint, headers=request_headers, json={
+        **PAYMENT, "event_at": "2027-01-01T00:00:00Z",
+    })
+    assert expired.json()["reason"] == "no_applicable_policy"
+
+    await sign_in("ADM-01")
+    original = policy_pdfs.lookup
+
+    def revoke(*args):
+        with Session(engine) as session, session.begin():
+            session.get(Account, "ADM-01").grants = []
+        return original(*args)
+
+    monkeypatch.setattr(policy_pdfs, "lookup", revoke)
+    denied = await client.post(endpoint, headers=request_headers, json={
+        **PAYMENT, "category": "safety", "query": "immediate danger",
+    })
+    assert denied.status_code == 401 and "citations" not in denied.json()
+
+
+@pytest.mark.anyio
+async def test_ticket_policy_shows_only_top_authorized_clause(access, sign_in, request_headers, monkeypatch):
+    client, engine, _ = access
+    monkeypatch.setattr(search, "model_ready", lambda: False)
+    fare_path = "/tickets/TKT-101/policy"
+    safety_path = "/tickets/TKT-202/policy"
+
+    await sign_in()
+    response = await client.post("/reports", headers=request_headers, json={"fixture": "TKT-202"})
+    assert response.status_code == 200
+    fare = (await client.get(fare_path)).json()
+    assert fare["mode"] == "bm25_only"
+    assert [citation["clause_id"] for citation in fare["citations"]] == ["RD-FAR-DEM-v1-01"]
+    assert (await client.get(safety_path)).status_code == 404
+
+    await sign_in("OP-02")
+    assert (await client.get(fare_path)).status_code == 404
+
+    await sign_in("ADM-01")
+    safety = (await client.get(safety_path)).json()
+    assert [citation["clause_id"] for citation in safety["citations"]] == ["RD-SAF-GLB-v1-01"]
+
+    original = policy_pdfs.lookup
+
+    def revoke(*args):
+        with Session(engine) as session, session.begin():
+            session.get(Account, "ADM-01").grants = []
+        return original(*args)
+
+    monkeypatch.setattr(policy_pdfs, "lookup", revoke)
+    denied = await client.get(safety_path)
+    assert denied.status_code == 401 and "citations" not in denied.json()

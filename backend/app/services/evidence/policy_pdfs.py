@@ -1,0 +1,193 @@
+"""Ingest the reviewed synthetic PDF catalogue and retrieve its versioned clauses."""
+
+import argparse
+from hashlib import sha256
+from io import BytesIO
+from pathlib import Path
+import re
+from typing import Literal
+
+from pydantic import AwareDatetime, BaseModel, Field
+from pypdf import PdfReader
+
+from ...settings import CAPSTONE_DIR, SAMPLE_DIR, DatabaseSettings
+from . import search
+from .search import index_path
+
+CORPUS = SAMPLE_DIR / "policy-rag"
+City = Literal["NYC", "Bengaluru", "Demo"]
+Category = Literal["fare", "payment", "cancellation", "lost_item", "safety", "suspension",
+                   "licence", "fraud", "privacy"]
+CATEGORY_GRANT = {"safety": "safety_team", "suspension": "safety_team", "licence": "compliance"}
+GRANT_LABEL = {"support": "support", "safety_team": "safety", "compliance": "compliance"}
+
+
+class CatalogueError(ValueError):
+    """Report an unavailable source without exposing PDF text or internal paths."""
+
+
+class Section(BaseModel):
+    clause_id: str
+    heading: str = Field(min_length=1)
+    page: int = Field(ge=1)
+
+
+class Document(BaseModel):
+    doc_id: str = Field(pattern=r"^RD-[A-Z]{3,4}-[A-Z]{3}$")
+    policy_id: str
+    version: int = Field(ge=1)
+    file: str
+    sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
+    city: City | Literal["global"]
+    category: Category
+    access_label: Literal["support", "safety", "compliance"]
+    effective_from: AwareDatetime
+    effective_to: AwareDatetime
+    event_basis: str = Field(pattern=r"^[a-z_]{1,32}$")
+    overrides_global: bool
+    sections: list[Section] = Field(min_length=1)
+
+
+class Manifest(BaseModel):
+    schema_version: Literal[1]
+    synthetic: Literal[True]
+    documents: list[Document] = Field(min_length=1)
+
+
+def load_catalogue(root):
+    try:
+        catalogue = Manifest.model_validate_json((root / "manifest.json").read_bytes())
+        ids = set()
+        for doc in catalogue.documents:
+            policy_id = f"{doc.doc_id}-v{doc.version}"
+            required_label = GRANT_LABEL[CATEGORY_GRANT.get(doc.category, "support")]
+            if (doc.policy_id != policy_id or doc.file != f"pdfs/{policy_id}.pdf"
+                    or doc.policy_id in ids or doc.access_label != required_label
+                    or doc.effective_from >= doc.effective_to):
+                raise ValueError
+            if [section.clause_id for section in doc.sections] != [
+                f"{policy_id}-{number:02}" for number in range(1, len(doc.sections) + 1)
+            ]:
+                raise ValueError
+            ids.add(doc.policy_id)
+        return catalogue.documents
+    except (OSError, ValueError):
+        raise CatalogueError("Policy catalogue unavailable") from None
+
+
+def extract_clauses(root, doc):
+    """Verify the PDF and bind each extracted body to its printed ID and page."""
+    try:
+        path = (root / doc.file).resolve()
+        if path.parent != (root / "pdfs").resolve():
+            raise ValueError
+        data = path.read_bytes()
+        if sha256(data).hexdigest() != doc.sha256:
+            raise ValueError
+        pdf = PdfReader(BytesIO(data))
+        markers = re.compile(rf"(?m)^({re.escape(doc.policy_id)}-\d+)\s+")
+        found = {}
+        for page_num, page in enumerate(pdf.pages, 1):
+            # The fixed sample layout places provenance and footer after the body.
+            body = page.extract_text().split("Public references for context", 1)[0]
+            segments = markers.split(body)[1:]
+            for ref, passage in zip(segments[::2], segments[1::2]):
+                if ref in found:
+                    raise ValueError
+                found[ref] = (page_num, " ".join(passage.split()))
+        if list(found) != [section.clause_id for section in doc.sections]:
+            raise ValueError
+        clauses = {}
+        for section in doc.sections:
+            page, passage = found[section.clause_id]
+            if page != section.page or not passage.startswith(section.heading + " "):
+                raise ValueError
+            key = sha256(f"{section.clause_id}/{doc.sha256}".encode()).hexdigest()
+            clauses[key] = {"clause_id": section.clause_id, "page": page, "passage": passage}
+        return clauses
+    except Exception:
+        # The PDF parser can attach source data to its diagnostics.
+        raise CatalogueError("Policy PDF unavailable or inconsistent with its manifest") from None
+
+
+def partition(doc):
+    return sha256(doc.policy_id.encode()).hexdigest()
+
+
+def texts(clauses):
+    return {key: row["passage"] for key, row in clauses.items()}
+
+
+def vector_metadata(doc, clauses):
+    shared = doc.model_dump(mode="json", include={
+        "doc_id", "policy_id", "version", "file", "sha256", "city", "category", "access_label",
+        "effective_from", "effective_to", "event_basis", "overrides_global",
+    })
+    shared.update(source_type="policy_pdf", effective_from_epoch=doc.effective_from.timestamp(),
+                  effective_to_epoch=doc.effective_to.timestamp())
+    return {key: dict(shared, clause_id=row["clause_id"], page=row["page"])
+            for key, row in clauses.items()}
+
+
+def index_catalogue(path, root):
+    # Validate every file before any write. Replay only embeds changed and missing IDs.
+    documents = [(doc, extract_clauses(root, doc)) for doc in load_catalogue(root)]
+    if not search.model_ready():
+        raise CatalogueError("Local MiniLM files are missing")
+    path.mkdir(mode=0o700, parents=True, exist_ok=True)
+    expected = set()
+    for doc, clauses in documents:
+        search.sync_vectors(path, partition(doc), texts(clauses), metadata=vector_metadata(doc, clauses),
+                            collection_name=search.POLICY_PDF_COLLECTION)
+        expected.update(clauses)
+    store = search.collection(path, search.POLICY_PDF_COLLECTION)
+    retired = set(store.get(include=[])["ids"]) - expected
+    if retired:
+        store.delete(ids=sorted(retired))
+    if set(store.get(include=[])["ids"]) != expected:
+        raise CatalogueError("Policy index did not reconcile")
+    return len(documents), len(expected)
+
+
+def applicable(root, city, category, event_at):
+    eligible = [doc.model_dump(mode="json") for doc in load_catalogue(root)]
+    selected = search.resolve(eligible, city, category, event_at)
+    return Document.model_validate(selected) if selected else None
+
+
+def lookup(path, root, doc, query):
+    clauses = extract_clauses(root, doc)
+    passages = texts(clauses)
+    # Only terms already present in the reviewed policy enter MiniLM. Drop numbers,
+    # identifiers and out-of-vocabulary text. Never store the question or raw excerpts.
+    vocabulary = set(re.findall(r"[a-z]{2,}", " ".join(passages.values()).casefold()))
+    terms = (word.strip(".,!?;:()[]\"'") for word in query.casefold().split())
+    protected_query = " ".join(word for word in terms if word in vocabulary)
+    if not protected_query:
+        return {"status": "needs_review", "reason": "no_policy_terms", "citations": []}
+    result = search.rank(path, partition(doc), passages, protected_query, preindexed=True)
+    citations = [
+        dict(clauses[key], policy_id=doc.policy_id, version=doc.version, file=doc.file, city=doc.city)
+        for key in result["ids"]
+    ]
+    return {"status": "matches" if citations else "needs_review",
+            "mode": result["mode"], "citations": citations}
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Index the bundled RideDesk policy PDFs locally.")
+    parser.add_argument("--database", type=Path, default=CAPSTONE_DIR / DatabaseSettings().database_path,
+                        help="Application database path used to locate the shared Chroma store")
+    args = parser.parse_args()
+    path = index_path(args.database.resolve())
+    try:
+        documents, clauses = index_catalogue(path, CORPUS)
+    except CatalogueError as exc:
+        parser.exit(1, f"{exc}\n")
+    except Exception:
+        parser.exit(1, "Policy index unavailable\n")
+    print(f"Indexed {documents} PDFs and reconciled {clauses} vectors in {path}")
+
+
+if __name__ == "__main__":
+    main()

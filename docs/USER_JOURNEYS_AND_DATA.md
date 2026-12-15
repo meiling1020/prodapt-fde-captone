@@ -284,7 +284,7 @@ The S1 clock runs from validated intake to durable queue receipt. Human acknowle
 
 ### Prioritise immediate danger despite a fare category
 
-PDF p. 1 asks what must happen in the next 15 minutes. This synthetic report uses the Discovery S1 example. The trip link is missing. Assume OpenAI, the local SLM and MCP are all offline.
+PDF p. 1 asks what must happen in the next 15 minutes. Submit this synthetic example under Fare dispute to exercise the category override. The TKT-202 demo fixture is submitted as a Safety concern. The trip link is missing. Assume OpenAI, the local SLM and MCP are all offline.
 
 **Sample input**
 
@@ -301,7 +301,7 @@ PDF p. 1 asks what must happen in the next 15 minutes. This synthetic report use
 
 ```json
 {
-  "rider_receipt": {"ticket_id": "TKT-202"},
+  "rider_receipt": {"ticket_id": "TKT-001"},
   "restricted_queue": {
     "type": "safety",
     "access_label": "safety",

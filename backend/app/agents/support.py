@@ -150,6 +150,13 @@ async def answer_ticket_overview(engine, token, ticket_id, topic):
     return {"ticket_id": ticket_id, "chat_answer": answer, "evidence": [ticket_id]}
 
 
+def answer_route_question(result: dict) -> dict:
+    answer = result["explanation"]
+    if route := result.get("route"):
+        answer += f" Measured distance: {route['actual_km']} km. Verified baseline: {route['expected_km']} km."
+    return {"ticket_id": result["ticket_id"], "chat_answer": answer, "evidence": result["evidence"]}
+
+
 async def investigate(engine, token, ticket_id, *, follow_up: FareFollowUp | None = None,
                       use_model: bool = True, route_only: bool = False):
     """Each MCP call rechecks the same assignment and evidence version."""

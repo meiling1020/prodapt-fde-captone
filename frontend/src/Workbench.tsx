@@ -74,6 +74,6 @@ function SupportCases() {
       <SupportTicketDetails key={caseRef} ticketId={caseRef} category={selected?.type} />
     </section>}
     {selected && <TicketChat key={selected.ticket_id} ticketId={selected.ticket_id} agent="support"
-      overviewOnly={selected.type !== "fare_dispute"} />}
+      supportCategory={selected.type} />}
   </div>
 }

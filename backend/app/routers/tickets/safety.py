@@ -9,11 +9,12 @@ from sqlalchemy.orm import Session
 
 from ...agents.safety import answer_question, review
 from ...database import get_db
-from ...models import Account, AuditEvent, Ticket, ReportOriginal, Role, SafetyAdvisory, SafetyQueueItem
+from ...models import Account, AuditEvent, ReportOriginal, Role, SafetyAdvisory, SafetyQueueItem, SuspensionReview, Ticket
 from ...security.access import COOKIE, current_account, digest, permissions, session_account
 from ...services.audit import record_access_denial
 from ..auth import require_same_origin
-from ...services.tickets.triage import POLICY, deadline_for, policy_steps
+from ...services.tickets.intake import report_fields
+from ...services.tickets.triage import POLICY, deadline_for, policy_steps, policy_summary
 
 router = APIRouter()
 
@@ -40,21 +41,23 @@ def safety_queue(account: Account = Depends(safety_reader), db: Session = Depend
 
 def visible_safety_items(account: Account, db: Session):
     safety_admin(account)
-    # Select only the missing-trip flag from the original, never the complaint.
+    # Project the missing-trip flag and review availability without loading their contents.
     eligible = [reviewer.id for reviewer in db.scalars(select(Account).where(Account.role == Role.ADMIN))
                 if reviewer.active and "safety_team" in permissions(reviewer)]
     rows = db.execute(
-        select(SafetyQueueItem, ReportOriginal.needs_trip_follow_up, Ticket, SafetyAdvisory.status)
+        select(SafetyQueueItem, ReportOriginal.needs_trip_follow_up, Ticket, SafetyAdvisory.status,
+               SuspensionReview.ticket_id.is_not(None))
         .join(Ticket, SafetyQueueItem.ticket_id == Ticket.id)
         .join(ReportOriginal, ReportOriginal.ticket_id == Ticket.id)
         .outerjoin(SafetyAdvisory, SafetyAdvisory.ticket_id == Ticket.id)
+        .outerjoin(SuspensionReview, SuspensionReview.ticket_id == Ticket.id)
         .where(Ticket.deleted_at.is_(None), Ticket.access_label == "safety", (Ticket.assigned_to == account.id) | Ticket.assigned_to.is_(None)
                | Ticket.assigned_to.not_in(eligible))
         .order_by((SafetyQueueItem.severity == "S1").desc().nulls_last(),
                   SafetyQueueItem.queue_deadline.asc().nulls_last(), SafetyQueueItem.validated_at)
     )
     items = []
-    for item, missing_trip, ticket, advisory in rows:
+    for item, missing_trip, ticket, advisory, has_driver_review in rows:
         owner = ticket.assigned_to
         target = deadline_for(datetime.fromisoformat(item.validated_at), item.severity, review=True)
         related = db.get(Ticket, item.follow_up_ticket_id) if item.follow_up_ticket_id else None
@@ -66,13 +69,27 @@ def visible_safety_items(account: Account, db: Session):
             "queue_deadline": item.queue_deadline, "review_target": target.isoformat() if target else None,
             "human_acknowledged_at": item.human_acknowledged_at, "needs_trip_follow_up": missing_trip,
             "assigned_to_me": owner == account.id,
+            "can_propose_suspension": owner == account.id and has_driver_review,
             "claimable": owner not in eligible,
             "follow_up_ticket_id": related.id if related and related.access_label == "safety"
             and related.assigned_to == account.id and not related.deleted_at else None,
             "advisory": advisory if owner == account.id and advisory in ("flagged", "unavailable") else None,
-            "policy": POLICY, "next_15_minutes": policy_steps(item.severity, missing_trip, owner in eligible),
+            "policy": POLICY, "policy_summary": policy_summary(item.severity),
+            "next_15_minutes": policy_steps(item.severity, missing_trip, owner in eligible),
         })
     return items
+
+
+@router.get("/safety/{ticket_id}/report")
+def safety_report(ticket_id: str, account: Account = Depends(safety_reader), db: Session = Depends(get_db)):
+    report = db.scalar(select(ReportOriginal).join(Ticket, Ticket.id == ReportOriginal.ticket_id)
+                       .join(SafetyQueueItem, SafetyQueueItem.ticket_id == Ticket.id)
+                       .where(Ticket.id == ticket_id, Ticket.access_label == "safety",
+                              Ticket.deleted_at.is_(None), Ticket.assigned_to == account.id))
+    if report is None:
+        record_access_denial(db, "safety_report", "assignment_check_failed", account.id)
+        raise HTTPException(404, "Report unavailable")
+    return report_fields(report)
 
 
 @router.get("/safety/{ticket_id}/guidance", dependencies=[Depends(safety_reader)])

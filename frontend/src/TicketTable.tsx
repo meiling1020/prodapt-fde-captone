@@ -17,9 +17,12 @@ export function TicketTableHead({ filters }: { filters?: ReactNode }) {
 export function TicketCategoryTabs({ categories, current, onSelect }: {
   categories: string[]; current: string; onSelect: (category: string) => void
 }) {
+  const orderedCategories = [...new Set(categories)].filter(category => category !== "safety").sort()
+  if (categories.includes("safety")) orderedCategories.unshift("safety")
+
   return <div className="ticket-category-tabs" role="group" aria-label="Ticket categories">
     <button aria-pressed={current === ""} onClick={() => onSelect("")}>All tickets</button>
-    {[...new Set(categories)].sort().map(category => <button key={category} className="category"
+    {orderedCategories.map(category => <button key={category} className="category"
       aria-pressed={current === category} onClick={() => onSelect(category)}>{category.replaceAll("_", " ")}</button>)}
   </div>
 }

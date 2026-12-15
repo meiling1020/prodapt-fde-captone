@@ -95,3 +95,68 @@ An Admin with the Safety team grant opens the read-only queue backed by the exis
 **Passed** · `(cd frontend && npm run build && npm test)`, 219 backend tests via `backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests -q -W error --tb=short`, and eight v4 checks via the same command with `tests/verify_pipeline.py`. Chrome covered the simulated Rider receipt, fare comparison, scoped chat, incident board, Safety filters, account navigation and protected view cleanup.
 
 **Pending** · Acknowledgement writes, licence review, approvals and Driver records. The fully authorised Admin in the mockups is a design assumption. The demo account retains its existing grant.
+
+## Ticket details by category
+
+15 December 2026 · FR-03, FR-04, FR-05, FR-09, FR-12 and FR-13
+
+| Check | Outcome |
+| --- | --- |
+| Fare and route | **Passed** · Chrome exercised a cited ₹100 fare recommendation and the independent approval step. Route analysis showed measured distance without a refund control. |
+| Payment | **Passed** · A new rider report for T-101 showed the ₹640.00 settlement and ₹40.00 correction. An older report without a verified link showed the manual review state. The API returned only status, amount, currency and time, denied unassigned and unauthorised accounts, and withheld payment activity after trip ownership changed. |
+| Lost item and Safety | **Passed** · Chrome checked the assigned lost-item narrative and manual follow-up view, verified that payment results cleared when switching tickets, and exercised the Safety timeline and existing acknowledgement flow. |
+| Model modes | **Passed** · Rules-only analysis in the isolated browser run. OpenAI and local SLM display states used response fixtures. **Untested** · Live providers for this increment. |
+
+The first browser run was blocked by local HTTPS startup under sandbox restrictions. A run with local server access reached the payment view and exposed an alias lookup error. Switching the ownership lookup to the stored alias field corrected the problem. The focused API regression and isolated Chrome run then passed.
+
+**Passed** · TypeScript, Vite, one Chrome workflow, and 306 backend checks, including the seeded leakage regression. **Blocked** · One optional licence OCR test skipped because it requires LiteParse with a provisioned OCRia-nano model.
+
+```sh
+(cd frontend && npm run build && npm test)
+backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/test_intake.py::test_payment_activity_requires_verified_rider_trip_and_support_assignment -q -W error --tb=short
+backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests -q -W error --tb=short -rs
+```
+
+## Rider follow-up and suspension eligibility
+
+15 December 2026 · FR-05, FR-08, FR-09 and FR-13
+
+- **Passed** · Chrome showed **Urgent rider follow-up** above the timeline for TKT-202, with rider contact as the first checklist step. It showed the suspension action only on the assigned TKT-302 fixture with a documented driver review, and submitted that proposal for approval.
+- **Passed** · API tests covered an assigned ticket with review evidence, one without review evidence and an unassigned ticket with review evidence. The Workbench exposed an eligibility flag without driver review fields. The existing action tests checked independent approval and simulated execution.
+- **Passed** · TypeScript and Vite build, isolated Chrome workflow, 306 backend checks and localhost frontend and API health checks. **Blocked** · One optional OCR check requires LiteParse and its provisioned model.
+
+## Safety report and applicable policy
+
+15 December 2026 · FR-05, FR-09, FR-13, BR-08 and SEC-09
+
+- **Passed** · Chrome showed the original submitted category and the S1 policy reference and rule on TKT-202. The assigned reviewer opened and hid the rider statement from the ticket pane.
+- **Passed** · API tests verified the structured report and the audited, same-origin statement reveal. The API denied unauthenticated and unauthorised reads and withheld the report after reassignment. Queue responses continued to exclude the statement. The reveal audit stored the actor, reference, field and purpose.
+- **Passed** · Frontend build, isolated Chrome workflow, 306 backend checks and delivery of the updated Safety detail over localhost HTTPS. **Blocked** · One optional OCR check requires LiteParse and its provisioned model.
+
+**Passed** · Inline statement follow-up. The frontend build and Chrome workflow verified that the statement appears on opening the assigned ticket, clears when switching tickets and stays out of Safety chat. Localhost served the updated frontend with the existing audited statement API.
+
+## Rider safety answers and sample categories
+
+**Passed** · FR-05, FR-09 and FR-12. The Chrome workflow checked all three safety inputs on a fare dispute, submitted a Safety concern and read back the three selected values from its temporary SQLite database. After the TKT-202 correction, Chrome displayed **Safety report** as its ticket category and **Safety concern** as its submitted category. Separate API tests exercise routing a real fare submission to Safety. The original TKT-202 category correction was audited in the local database, and the severity, receipt time, deadline and acknowledgement were verified across the update. The frontend build and isolated Chrome workflow passed.
+
+**Passed** · 304 backend checks. **Blocked** · The optional OCR check needs the locally provisioned OCRia-nano model.
+
+## Rider reports on ordinary tickets
+
+**Passed** · FR-09, FR-12 and FR-13. Chrome checked the statement and submitted details on fare, route, payment and lost-item tickets, including a missing trip reference. An Admin viewing another reviewer's ordinary ticket saw the overview without the rider report. The API tests verified the assigned report projection and access denials. The frontend build, Chrome workflow, 304 backend checks and localhost update passed. The optional OCR check was skipped because the local model was unavailable.
+
+**Passed** · The Chrome workflow opened the four new ADM-01 sample reports TKT-111 through TKT-114. The seed ran twice in the local database and all four tickets retained their IDs, intended assignments and report rows. The backend suite passed 304 checks with the optional OCR case skipped.
+
+## Linked trips on Admin samples
+
+**Passed** · FR-03, FR-04, FR-09 and FR-13. Chrome opened trip details on all four examples, ran the TKT-111 fare and TKT-114 route analyses, and found the pending TKT-112 payment. TKT-113 showed the verified trip for manual lost-item follow-up. The report API withheld trip details after trip ownership changed. The frontend build and 304 backend checks passed, with optional OCR skipped.
+
+**Passed** · The local SQLite seed linked TKT-111 through TKT-114 to T-111 through T-114. Repeating the seed preserved assignment, status and receipt time and produced one link audit event per ticket. The updated API and frontend responded over localhost HTTPS.
+
+**Passed** · Rider form follow-up. Chrome verified that **Safety details** appears for **Safety concern**, disappears for ordinary categories and clears previous answers when switching away. The frontend build and live frontend check passed.
+
+## Admin ticket assignment
+
+**Passed** · FR-09 and FR-13. Chrome transferred an ordinary ticket from an Admin to a Support Agent and verified that the former reviewer lost the report view. API tests checked Support and Safety reviewer eligibility, stale assignments, replay, audit history, recipient access and preserved Safety receipt and deadline. Transfers with a pending sensitive action were blocked.
+
+**Passed** · Frontend build, Chrome workflow and 305 backend checks. The live API listed the new Support Agent accounts as eligible reviewers and concealed assignment options for a Safety ticket owned by another Admin. The optional OCR case was skipped because the local model was unavailable.

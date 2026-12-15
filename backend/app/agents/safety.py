@@ -28,6 +28,26 @@ from ..services.tickets.triage import enqueue
 
 LOG = logging.getLogger(__name__)
 REVIEW_TOOLS = ("classify_safety_report", "get_safety_policy", "get_safety_case_status")
+REVIEW_QUESTIONS = {
+    "how urgent is this report": "severity",
+    "how urgent is this": "severity",
+    "is this urgent": "severity",
+    "what is the severity": "severity",
+    "what is the severity of this report": "severity",
+    "what's the severity": "severity",
+    "what severity is this": "severity",
+    "what should i do next": "steps",
+    "what should we do next": "steps",
+    "what are the next steps": "steps",
+    "what happens next": "steps",
+    "what should happen in the next 15 minutes": "steps",
+    "has this been acknowledged": "acknowledgement",
+    "has anyone acknowledged this report": "acknowledgement",
+    "has the report been acknowledged": "acknowledgement",
+    "what is the status": "acknowledgement",
+    "what is the status of this report": "acknowledgement",
+    "what's the status of this report": "acknowledgement",
+}
 
 
 def facts_for(original: ReportOriginal) -> generation.SafetyFacts:
@@ -211,15 +231,9 @@ async def review(engine, token, ticket_id):
 
 async def answer_question(engine, token, ticket_id, question):
     # Match complete questions so extra instructions or private requests cannot reach tools.
-    phrase = " ".join(question.casefold().split()).rstrip("?!. ")
-    topics = {
-        "how urgent is this report": "severity",
-        "what is the severity": "severity",
-        "what should i do next": "steps",
-        "what should happen in the next 15 minutes": "steps",
-        "has this been acknowledged": "acknowledgement",
-    }
-    topic = topics.get(phrase)
+    phrase = " ".join(question.casefold().replace("’", "'").split()).rstrip("?!. ")
+    phrase = phrase.removeprefix("please, ").removeprefix("please ").removesuffix(" please").rstrip(", ")
+    topic = REVIEW_QUESTIONS.get(phrase)
     if topic is None:
         raise HTTPException(422, "Unsupported safety question")
     guidance = await review(engine, token, ticket_id)

@@ -104,6 +104,18 @@ class AuditEvent(Base):
     occurred_at: Mapped[str]
 
 
+class TicketAssignmentAudit(Base):
+    """Record which reviewer handed off a ticket and who received it."""
+    __tablename__ = "ticket_assignment_audit"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ticket_id: Mapped[str] = mapped_column(ForeignKey("tickets.id"))
+    actor_id: Mapped[str] = mapped_column(ForeignKey("accounts.id"))
+    previous_assignee: Mapped[str | None] = mapped_column(ForeignKey("accounts.id"))
+    assignee: Mapped[str] = mapped_column(ForeignKey("accounts.id"))
+    occurred_at: Mapped[str]
+
+
 class RestrictedSampleContact(Base):
     """Synthetic contact evidence seeded before the reserved sample ticket is replayed."""
     __tablename__ = "restricted_sample_contacts"

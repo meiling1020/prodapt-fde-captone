@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="439" viewBox="0 0 1400 439" role="img" aria-labelledby="title desc">
+<title id="title">Who can do what in RideDesk?</title>
+<desc id="desc">A signed-in Rider receives a ticket ID. Ordinary issues reach Support and safety concerns reach the restricted queue. Admin permissions are assigned by duty and approval requires a different identity. Drivers see only their own trips and earnings.</desc>
+<defs><marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M1 1 6 3.5 1 6" fill="none" stroke="#667e94" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+<rect x="0" y="0" width="1400" height="439" rx="24" fill="#f4f7fb" stroke="none"/>
+<g font-family="Arial, sans-serif">
+<text x="44" y="59" fill="#132b45" font-size="38" font-weight="700">Who can do what in RideDesk?</text>
+<rect x="44" y="86" width="412" height="124" rx="14" fill="#e5f1f2" stroke="none"/>
+<text x="64" y="118" fill="#176663" font-size="23" font-weight="700">Rider</text>
+<text x="64" y="149" fill="#465e73" font-size="20" font-weight="400">Sign in and report a trip issue.</text>
+<text x="64" y="174" fill="#465e73" font-size="20" font-weight="400">Receive the ticket ID.</text>
+<path d="M468 148 L515 148" stroke="#667e94" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="529" y="86" width="827" height="124" rx="14" fill="#e8f1f8" stroke="none"/>
+<text x="549" y="118" fill="#235978" font-size="23" font-weight="700">Backend intake</text>
+<text x="549" y="149" fill="#465e73" font-size="20" font-weight="400">Check ticket category and safety indicators.</text>
+<text x="549" y="174" fill="#465e73" font-size="20" font-weight="400">Route ordinary issues to Support and safety concerns to the restricted queue.</text>
+<rect x="44" y="228" width="418" height="180" rx="14" fill="#e8f1f8" stroke="none"/>
+<text x="64" y="260" fill="#235978" font-size="23" font-weight="700">Support Agent</text>
+<text x="64" y="291" fill="#465e73" font-size="20" font-weight="400">See assigned Support tickets.</text>
+<text x="64" y="316" fill="#465e73" font-size="20" font-weight="400">Investigate fares and propose</text>
+<text x="64" y="341" fill="#465e73" font-size="20" font-weight="400">refunds with cited evidence.</text>
+<rect x="480" y="228" width="439" height="180" rx="14" fill="#fff0d9" stroke="none"/>
+<text x="500" y="260" fill="#83541d" font-size="23" font-weight="700">Admin</text>
+<text x="500" y="291" fill="#465e73" font-size="20" font-weight="400">Duties depend on assigned grants.</text>
+<text x="500" y="316" fill="#465e73" font-size="20" font-weight="400">Safety, compliance and approvals</text>
+<text x="500" y="341" fill="#465e73" font-size="20" font-weight="400">have separate permission checks.</text>
+<text x="500" y="366" fill="#465e73" font-size="20" font-weight="400">Approval needs a different identity.</text>
+<rect x="937" y="228" width="419" height="180" rx="14" fill="#e5f1f2" stroke="none"/>
+<text x="957" y="260" fill="#176663" font-size="23" font-weight="700">Driver</text>
+<text x="957" y="291" fill="#465e73" font-size="20" font-weight="400">See own trips and earnings.</text>
+<text x="957" y="316" fill="#465e73" font-size="20" font-weight="400">Cross-driver requests are denied.</text>
+</g>
+</svg>

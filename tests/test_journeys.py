@@ -150,7 +150,7 @@ async def test_uc03_safety_checklist_and_offline_routing(access, sign_in, reques
     answer = guidance.json()
     assert answer["classify_safety_report"]["severity"] == "S1"
     assert answer["get_safety_policy"]["next_15_minutes"] == queued["next_15_minutes"]
-    assert "Start urgent safety review immediately." in queued["next_15_minutes"]
+    assert queued["next_15_minutes"][0] == "Follow up with the rider immediately to confirm their current safety."
     assert allowed_tools(engine, "ADM-01") == {
         "classify_safety_report", "get_safety_policy", "get_safety_case_status",
     }

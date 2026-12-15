@@ -5,7 +5,7 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
 from app.database import open_database
-from app.models import AccessAudit, Account, ActionAudit, AuditEvent, DriverReview, LoginSession, ReportOriginal, RevealAudit, Role, SafetyQueueItem, SourceEvent, SuspensionReview, Ticket, ToolAudit
+from app.models import AccessAudit, Account, ActionAudit, AuditEvent, DriverReview, LoginSession, ReportOriginal, RevealAudit, Role, SafetyQueueItem, SourceEvent, SuspensionReview, Ticket, TicketAssignmentAudit, ToolAudit
 from app.security.access import ADMIN_GRANTS, COOKIE, PASSWORDS, digest, permissions
 from app.seeds.demo import DEMO_ACCOUNTS, seed, seed_base
 from app.settings import DatabaseSettings, SeedPasswords
@@ -410,6 +410,9 @@ async def test_admin_delete_preserves_history_and_blocks_active_work(access, sig
     assert (await client.post("/actions", json=draft.json(), headers=request_headers)).status_code == 200
     await sign_in("ADM-01")
     assert (await client.post("/tickets/TKT-101/delete", headers=request_headers)).status_code == 409
+    transfer = await client.post("/tickets/TKT-101/assignment", headers=request_headers,
+                                 json={"assigned_to": "OP-02", "expected_assigned_to": "OP-01"})
+    assert transfer.status_code == 409
     assert (await client.post(safety, headers=request_headers)).status_code == 409
     assert (await client.post("/safety/TKT-202/acknowledge", headers=request_headers)).status_code == 200
     assert (await client.post(safety, headers=request_headers)).status_code == 200
@@ -429,6 +432,64 @@ async def test_admin_delete_preserves_history_and_blocks_active_work(access, sig
             events = db.scalars(select(AuditEvent).where(
                 AuditEvent.ticket_id == ticket_id, AuditEvent.event == "ticket_deleted")).all()
             assert len(events) == 1 and events[0].actor_id == "ADM-01"
+
+
+async def test_admin_assigns_only_eligible_reviewers_and_hands_off_access(access, sign_in, request_headers):
+    client, engine, _ = access
+    safety_password = secrets.token_urlsafe()
+    with Session(engine) as db, db.begin():
+        db.get(Account, "ADM-01").grants = ["safety_team", "support", "audit"]
+        db.add(Account(id="ADM-ALT", role=Role.ADMIN, grants=["safety_team"], active=True,
+                       password_hash=PASSWORDS.hash(safety_password)))
+    support_path, safety_path = (f"/tickets/{id}/assignment" for id in ("TKT-101", "TKT-202"))
+    await sign_in()
+    assert (await client.post("/reports", json={"fixture": "TKT-202"}, headers=request_headers)).status_code == 200
+    assert (await client.get(support_path)).status_code == 403
+    change = {"assigned_to": "OP-02", "expected_assigned_to": "OP-01"}
+    assert (await client.post(support_path, json=change, headers=request_headers)).status_code == 403
+
+    await sign_in("ADM-01")
+    choices = await client.get(support_path)
+    assert choices.status_code == 200, choices.json()
+    support = choices.json()
+    assert support["assigned_to"] == "OP-01" and "OP-02" in support["reviewers"]
+    assert {"D-100", "ADM-ALT"}.isdisjoint(support["reviewers"])
+    assert (await client.post(support_path, json=change)).status_code == 403
+    bad = await client.post(support_path, json={**change, "assigned_to": "D-100"}, headers=request_headers)
+    assert bad.status_code == 422
+    assert (await client.post(support_path, json=change, headers=request_headers)).status_code == 200
+    assert (await client.post(support_path, json=change, headers=request_headers)).status_code == 200
+    stale = await client.post(support_path, json={**change, "assigned_to": "ADM-01"}, headers=request_headers)
+    assert stale.status_code == 409
+    assert (await client.post("/reports", json={"fixture": "TKT-101"}, headers=request_headers)).status_code == 200
+    assert (await client.get(support_path)).json()["assigned_to"] == "OP-02"
+    with Session(engine) as db:
+        audit = db.scalars(select(TicketAssignmentAudit).where(TicketAssignmentAudit.ticket_id == "TKT-101")).one()
+        assert (audit.actor_id, audit.previous_assignee, audit.assignee) == ("ADM-01", "OP-01", "OP-02")
+        queue = db.get(SafetyQueueItem, "TKT-202")
+        timing = queue.queue_received_at, queue.queue_deadline, queue.human_acknowledged_at
+    events = (await client.get("/audit?ticket_id=TKT-101")).json()["items"]
+    assert any(event["event"] == "ticket_assignment_changed" and event["reason"] == "OP-01 → OP-02"
+               for event in events)
+
+    safety = (await client.get(safety_path)).json()
+    assert safety == {"assigned_to": "ADM-01", "reviewers": ["ADM-01", "ADM-ALT"]}
+    change = {"assigned_to": "ADM-ALT", "expected_assigned_to": "ADM-01"}
+    assert (await client.post(safety_path, json=change, headers=request_headers)).status_code == 200
+    assert (await client.get(safety_path)).status_code == 404
+    assert (await client.get("/safety/TKT-202/report")).status_code == 404
+    with Session(engine) as db:
+        queue = db.get(SafetyQueueItem, "TKT-202")
+        assert (queue.queue_received_at, queue.queue_deadline, queue.human_acknowledged_at) == timing
+    await sign_in("OP-01")
+    assert (await client.get("/tickets/TKT-101/report")).status_code == 404
+    await sign_in("OP-02")
+    assert (await client.get("/tickets/TKT-101/report")).status_code == 200
+    login = await client.post("/auth/login", headers=request_headers,
+                              json={"account_id": "ADM-ALT", "password": safety_password})
+    assert login.status_code == 200
+    assert (await client.get("/safety/TKT-202/report")).status_code == 200
+    assert (await client.get(support_path)).status_code == 404
 
 
 async def test_support_overview_chat_reads_only_authorised_metadata(access, sign_in, request_headers):

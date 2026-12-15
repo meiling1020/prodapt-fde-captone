@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="491" viewBox="0 0 1400 491" role="img" aria-labelledby="title desc">
+<title id="title">Six checks that make the design concrete</title>
+<desc id="desc">Each row pairs an assignment scenario with the expected outcome. Values are synthetic examples or acceptance targets.</desc>
+<defs><marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M1 1 6 3.5 1 6" fill="none" stroke="#667e94" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+<rect x="0" y="0" width="1400" height="491" rx="24" fill="#f4f7fb" stroke="none"/>
+<g font-family="Arial, sans-serif">
+<text x="44" y="59" fill="#132b45" font-size="38" font-weight="700">Six checks that make the design concrete</text>
+<text x="253" y="105" fill="#286582" font-size="18" font-weight="700">ASSIGNMENT EXAMPLE</text>
+<text x="824" y="105" fill="#286582" font-size="18" font-weight="700">EXPECTED BEHAVIOUR</text>
+<rect x="44" y="121" width="1312" height="55" rx="10" fill="#fff" stroke="#d6e1ec"/>
+<rect x="44" y="121" width="188" height="55" rx="10" fill="#e8f1f8" stroke="none"/>
+<text x="62" y="156" fill="#235978" font-size="21" font-weight="700">Fare dispute</text>
+<text x="253" y="156" fill="#132b45" font-size="20" font-weight="400">₹380 estimate → ₹640 charge, longer route</text>
+<path d="M771 149 L800 149" stroke="#667e94" stroke-width="2" marker-end="url(#arrow)"/>
+<text x="824" y="156" fill="#132b45" font-size="20" font-weight="400">Compare evidence and cite the refund policy.</text>
+<rect x="44" y="181" width="1312" height="55" rx="10" fill="#fff" stroke="#d6e1ec"/>
+<rect x="44" y="181" width="188" height="55" rx="10" fill="#e8f1f8" stroke="none"/>
+<text x="62" y="216" fill="#235978" font-size="21" font-weight="700">Payments</text>
+<text x="253" y="216" fill="#132b45" font-size="20" font-weight="400">Bengaluru · 120 alerts and 2,400 tickets</text>
+<path d="M771 209 L800 209" stroke="#667e94" stroke-width="2" marker-end="url(#arrow)"/>
+<text x="824" y="216" fill="#132b45" font-size="20" font-weight="400">Rank causes and reconcile duplicate charges.</text>
+<rect x="44" y="241" width="1312" height="55" rx="10" fill="#fff" stroke="#d6e1ec"/>
+<rect x="44" y="241" width="188" height="55" rx="10" fill="#fff0ec" stroke="none"/>
+<text x="62" y="276" fill="#97382d" font-size="21" font-weight="700">Safety</text>
+<text x="253" y="276" fill="#132b45" font-size="20" font-weight="400">A rider cannot exit the vehicle safely</text>
+<path d="M771 269 L800 269" stroke="#667e94" stroke-width="2" marker-end="url(#arrow)"/>
+<text x="824" y="276" fill="#132b45" font-size="20" font-weight="400">Route S1 within 60 s. Show next steps.</text>
+<rect x="44" y="301" width="1312" height="55" rx="10" fill="#fff" stroke="#d6e1ec"/>
+<rect x="44" y="301" width="188" height="55" rx="10" fill="#e8f1f8" stroke="none"/>
+<text x="62" y="336" fill="#235978" font-size="21" font-weight="700">Licence</text>
+<text x="253" y="336" fill="#132b45" font-size="20" font-weight="400">D-55120’s licence differs from the prior one</text>
+<path d="M771 329 L800 329" stroke="#667e94" stroke-width="2" marker-end="url(#arrow)"/>
+<text x="824" y="336" fill="#132b45" font-size="20" font-weight="400">Compare OCR fields and flag the discrepancy.</text>
+<rect x="44" y="361" width="1312" height="55" rx="10" fill="#fff" stroke="#d6e1ec"/>
+<rect x="44" y="361" width="188" height="55" rx="10" fill="#fff0d9" stroke="none"/>
+<text x="62" y="396" fill="#83541d" font-size="21" font-weight="700">Suspension</text>
+<text x="253" y="396" fill="#132b45" font-size="20" font-weight="400">Request to suspend D-55120 pending review</text>
+<path d="M771 389 L800 389" stroke="#667e94" stroke-width="2" marker-end="url(#arrow)"/>
+<text x="824" y="396" fill="#132b45" font-size="20" font-weight="400">Separate approval before the simulation.</text>
+<rect x="44" y="421" width="1312" height="55" rx="10" fill="#fff" stroke="#d6e1ec"/>
+<rect x="44" y="421" width="188" height="55" rx="10" fill="#e5f1f2" stroke="none"/>
+<text x="62" y="456" fill="#176663" font-size="21" font-weight="700">Privacy</text>
+<text x="253" y="456" fill="#132b45" font-size="20" font-weight="400">Support asks for a rider’s home address</text>
+<path d="M771 449 L800 449" stroke="#667e94" stroke-width="2" marker-end="url(#arrow)"/>
+<text x="824" y="456" fill="#132b45" font-size="20" font-weight="400">Deny and audit the request.</text>
+</g>
+</svg>

@@ -62,6 +62,7 @@ dl { justify-content: space-between; border-bottom: 1px solid var(--line); paddi
 dd { margin: 0; font-weight: 680 }
 .trip p { font-size: 14px }
 .receipt { text-align: center }
+.receipt-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px }
 .tick { display: inline-block; font-size: 32px; background: #dbf5e2; color: var(--green); border-radius: 50%; width: 56px; line-height: 56px; margin-bottom: 18px }
 .reference { margin: 24px 0 }
 .reference strong { display: block; font-size: 22px }
@@ -160,6 +161,8 @@ button[aria-pressed=true] { background: #e9f6ef; color: var(--green); border-col
 .ticket-delete:hover { background: #ffefed; color: #9d332c }
 .ticket-detail-section { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line) }
 .ticket-detail-section h3 { margin: 0; font-size: 16px }
+.urgent-rider-follow-up { background: #ffefed; border: 1px solid #e7bcb6; border-radius: 12px; padding: 16px }
+.urgent-rider-follow-up h3 { color: #9d332c }
 .ticket-lookup { max-width: 18rem }
 .ticket-review-button { margin-top: 14px; width: auto }
 .ticket-analysis-results { margin-top: 16px }
@@ -169,19 +172,13 @@ button[aria-pressed=true] { background: #e9f6ef; color: var(--green); border-col
 .payment-activity-table { width: 100%; border-collapse: collapse; text-align: left; font-size: 14px }
 .payment-activity-table :is(th, td) { padding: 8px; border-bottom: 1px solid var(--line) }
 .payment-activity-table th { background: #f3f7f8 }
-.ticket-detail-section + .case-tools { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line) }
-.case-tools { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 18px }
-.case-tools > label, .case-tools .analyse { margin: 0 }
-.case-tools > :is(.grid, p) { grid-column: 1 / -1; min-width: 0; margin: 0 }
 @media (min-width: 1021px) {
   .workbench-split:has(> .workbench-detail) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) }
   .workbench-split .table-scroll { max-height: 62vh }
   .workbench-split .case-list table { white-space: normal }
   .workbench-split .case-list th, .workbench-split .case-list td { padding-inline: 8px }
-  .workbench-detail .case-tools > .grid { grid-template-columns: minmax(0, 1fr) }
 }
 @media (max-width: 760px) {
-  .case-tools { grid-template-columns: minmax(0, 1fr) }
   .case-list th, .case-list td { padding: 8px 10px }
 }
 .workbench-split .admin-ticket-list table { min-width: 940px; white-space: nowrap }

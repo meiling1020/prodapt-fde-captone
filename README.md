@@ -40,10 +40,18 @@ Open [RideDesk](https://127.0.0.1:5173/). If your browser warns about HTTPS, [ve
 1. Sign in as **R-101**. In **Rider report**, choose **Fare dispute**, enter trip **T-101**, describe the issue and submit. Save the new **Ticket ID**, for example `TKT-001`, then sign out.
 2. Sign in as **OP-01** and open **Workbench**. Select the new ticket and click **Analyse dispute** to see the rules-based ₹100 recommendation on the linked sample trip. To inspect just the route, submit a **Route complaint** for the same trip and select **Analyse route** on that ticket. Click the selected row again to collapse its details. Both queues show receipt times in UTC as `DD/MM/YYYY HH:MM:SS`.
 3. In the same ticket, click the chat icon in the bottom right and ask **“How much can I refund?”**, then **“Why?”**. The Support Agent explains the recommendation using the ticket's MCP evidence. The sample works offline with rules and keyword search.
-4. As **R-101**, submit a **Safety concern** with **Yes** for immediate danger. Sign in as **ADM-01** and open **Workbench**. Use the Ticket ID column filter to find the report, then open the bottom-right chat and ask **“How urgent is this report?”**. The Admin list also includes ordinary tickets when the account has the Support grant.
+4. As **R-101**, submit a **Safety concern** and answer **Immediate danger**, **Incident still happening**, and **Injury reported**. Sign in as **ADM-01** and use the Workbench Ticket ID filter to find the report. Try **TKT-202** for the demo Safety concern. Open the bottom-right chat and ask **“Is this urgent?”**, **“What are the next steps?”**, or **“What’s the status of this report?”**. The chat suggests supported questions when it cannot match what you asked.
 5. Sign in as **D-100**. **My trips and earnings** shows each trip with its recorded earnings in the same row. [Driver walkthrough](docs/DEVELOPER_GUIDE.md#try-the-driver-views)
 
-Use the category tabs above either Workbench list. Support Agent chat can answer ticket summary, status and assignment questions for ordinary categories. An authorised Admin can select **Delete ticket** and confirm to remove a ticket from active views while preserving its audit history.
+Use the category tabs above either Workbench list. On an assigned **Route complaint**, ask the Support Agent **“Did the trip take a detour?”** to see the measured distance and verified baseline with their source. Support Agent chat also answers ticket summary, status and assignment questions for ordinary categories. An authorised Admin can select **Delete ticket** and confirm to remove a ticket from active views while preserving its audit history.
+
+In the Admin Workbench, select **Change assignment** to hand a ticket to an eligible reviewer. [Assignment walkthrough](docs/DEVELOPER_GUIDE.md#change-a-ticket-assignment)
+
+Assigned reviewers see **Rider report** on fare, route, payment and lost-item tickets, with the original statement, report time, trip reference and submitted answers.
+
+The **Applicable policy** section shows the top matched PDF clause, its citation and whether the app used hybrid or keyword search. The ticket’s verified city and event time determine which policy version can appear. Assigned Safety reviewers see the reference clause for the recorded severity.
+
+In **Workbench**, open a **Payment issue** and select **Check payments** to see recorded events for a trip verified when the rider submitted the report. For **Lost item**, the assigned reviewer sees the report and trip reference for manual follow-up. S1 safety details put urgent rider follow-up first. The assigned Safety reviewer sees the rider’s statement and answers inline, the applicable local policy, and the suspension proposal action when a verified driver review is available.
 
 Open **Licence reviews** as ADM-01 and select a review to compare expiry and OCR findings. Select **Reveal licence** to briefly inspect the available images. Use **Approve** or **Reject** at the bottom of the panel to record the decision. Approval requires passing checks. Propose a refund as OP-01 and switch to ADM-01 to review it under **Approvals**. [Licence walkthrough](docs/DEVELOPER_REFERENCE.md#try-driver-licence-review)
 
@@ -51,9 +59,17 @@ Open **Audit** as ADM-01 and select **View trace** on a **TKT-101** event to fol
 
 Support checks the assigned trip, reconciles settlement and earlier credits, and calculates the recommendation from the verified route and fare policy. Fraud reviews unexplained GPS jumps. Refunds go through independent approval and an idempotent simulated execution. [Fare-dispute walkthrough](docs/DEVELOPER_REFERENCE.md#reconstruct-an-imported-fare)
 
-For a concerning-driving report, Rider intake can use an owned trip’s verified drop-off to confirm completion. Current risk stays eligible for urgent routing, and S4 follow-ups require an owned prior safety ticket. [Safety severity replay](docs/evidence/tasks/RHC-029/README.md#safety-severity-follow-up)
+In **Safety details**, riders can report whether they are somewhere safe and select the incident type. **Follow up on this safety ticket** carries the ID from the receipt into a new follow-up. Riders can also enter an earlier ID through **Follow up on a previous safety ticket**. The backend verifies ownership before linking and keeps current danger eligible for urgent routing. [Safety intake checks](docs/evidence/tasks/RHC-029/README.md#structured-rider-intake)
+
+For a concerning-driving report, Rider intake can use an owned trip’s verified drop-off to confirm completion. [Safety severity replay](docs/evidence/tasks/RHC-029/README.md#safety-severity-follow-up)
 
 ## Test and regenerate data
+
+Build or refresh the [policy PDF search index](data/samples/policy-rag/README.md#load-the-corpus) from the capstone root after provisioning local MiniLM. The authenticated `POST /policies/search` endpoint returns ranked clauses with PDF citations.
+
+```sh
+PYTHONPATH=backend backend/.venv/bin/python -m app.services.evidence.policy_pdfs
+```
 
 Run backend tests from the capstone directory. Run the frontend build and Chrome check from `frontend/`. See the [Developer Guide](docs/DEVELOPER_GUIDE.md#run-checks) for prerequisites and CI smoke commands.
 

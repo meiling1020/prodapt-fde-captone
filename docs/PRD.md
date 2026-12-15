@@ -160,7 +160,7 @@ The production action design also covers rider blocking and law-enforcement disc
 
 FR-16 establishes the first investigation type. Further fraud scenarios can follow under A-23. Payment reconciliation, document checks and ETA analysis remain outside the Fraud Agent’s prototype duties.
 
-Verified Rider trip links support analysis of both Fare dispute and Route complaint tickets. Route complaints expose route findings and manual review when evidence is insufficient. Support requests scoped Fraud GPS checks when needed and records the result in protected audit. Refund recommendations and approval continue to use deterministic rules. [Workflow verification](evidence/operations-dataset.md#deterministic-fare-dispute-workflow)
+Verified Rider trip links support analysis of both Fare dispute and Route complaint tickets. Route complaints expose route findings and manual review when evidence is insufficient. Support requests scoped Fraud GPS checks when needed and records the result in protected audit. Refund recommendations and approval continue to use deterministic rules. [Verification and limits](evidence/operations-dataset.md#deterministic-fare-dispute-workflow)
 
 Support determines the fare disposition from verified trip, route, payment and policy evidence. Fraud checks implausible GPS jumps under the same ticket and evidence version. A separate authorised reviewer approves any proposed refund.
 

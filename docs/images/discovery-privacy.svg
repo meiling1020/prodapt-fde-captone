@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="443" viewBox="0 0 1400 443" role="img" aria-labelledby="title desc">
+<title id="title">Where sensitive data can travel</title>
+<desc id="desc">Exact locations and restricted originals stay inside controlled processing. Access checks and masking produce scoped evidence that can reach tools and providers. Entitled UI reveals are audited separately.</desc>
+<defs><marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M1 1 6 3.5 1 6" fill="none" stroke="#667e94" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+<rect x="0" y="0" width="1400" height="443" rx="24" fill="#f4f7fb" stroke="none"/>
+<g font-family="Arial, sans-serif">
+<text x="44" y="59" fill="#132b45" font-size="38" font-weight="700">Where sensitive data can travel</text>
+<rect x="44" y="91" width="408" height="196" rx="14" fill="#fff0ec" stroke="none"/>
+<text x="64" y="123" fill="#97382d" font-size="23" font-weight="700">Restricted sources</text>
+<text x="64" y="154" fill="#465e73" font-size="20" font-weight="400">Exact GPS and saved places</text>
+<text x="64" y="179" fill="#465e73" font-size="20" font-weight="400">Names and contact details</text>
+<text x="64" y="204" fill="#465e73" font-size="20" font-weight="400">Licence images and payment IDs</text>
+<text x="64" y="229" fill="#465e73" font-size="20" font-weight="400">Safety narratives and raw text</text>
+<path d="M459 189 L488 189" stroke="#667e94" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="499" y="91" width="401" height="196" rx="14" fill="#fff0d9" stroke="none"/>
+<text x="519" y="123" fill="#83541d" font-size="23" font-weight="700">Access and transformation</text>
+<text x="519" y="154" fill="#465e73" font-size="20" font-weight="400">Check user and tool permissions.</text>
+<text x="519" y="179" fill="#465e73" font-size="20" font-weight="400">Use zones and pseudonyms.</text>
+<text x="519" y="204" fill="#465e73" font-size="20" font-weight="400">Tokenise identifiers and blur</text>
+<text x="519" y="229" fill="#465e73" font-size="20" font-weight="400">faces and plates.</text>
+<path d="M908 189 L938 189" stroke="#667e94" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="950" y="91" width="406" height="196" rx="14" fill="#e5f1f2" stroke="none"/>
+<text x="970" y="123" fill="#176663" font-size="23" font-weight="700">Minimum scoped evidence</text>
+<text x="970" y="154" fill="#465e73" font-size="20" font-weight="400">Use protected route summaries.</text>
+<text x="970" y="179" fill="#465e73" font-size="20" font-weight="400">Verify citations before display.</text>
+<text x="970" y="204" fill="#465e73" font-size="20" font-weight="400">Keep clear sensitive values out of</text>
+<text x="970" y="229" fill="#465e73" font-size="20" font-weight="400">models, embeddings and logs.</text>
+<rect x="44" y="316" width="1312" height="66" rx="14" fill="#e8f1f8" stroke="none"/>
+<text x="64" y="344" fill="#235978" font-size="21" font-weight="700">Separate path for UI reveal</text>
+<text x="64" y="368" fill="#465e73" font-size="19" font-weight="400">An entitled reviewer gives an allowed reason. Record the reveal in the protected audit trail.</text>
+</g>
+</svg>

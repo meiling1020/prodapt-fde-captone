@@ -1,6 +1,9 @@
 import { ProposalButton, Reveal } from "./Review"
+import { RiderReportFields, type RiderReportMetadata } from "./RiderReportFields"
+import { SupportTicketDetails } from "./SupportTicketDetails"
 import { TicketCategoryTabs, TicketTableHead, TicketTableRow, TicketTimestamp } from "./TicketTable"
 import { TicketChat } from "./TicketChat"
+import { TicketPolicy } from "./TicketPolicy"
 import { useEffect, useState } from "react"
 import { api, RequestError } from "./api"
 
@@ -21,10 +24,12 @@ type QueueItem = TicketListItem & {
   follow_up_ticket_id: string | null
   advisory: "flagged" | "unavailable" | null
   assigned_to_me: boolean
+  can_propose_suspension: boolean
   claimable: boolean
   human_acknowledged_at: string | null
   needs_trip_follow_up: boolean
   policy: string
+  policy_summary: string
   next_15_minutes: string[]
 }
 type AdminTicket = QueueItem | (TicketListItem & { kind: "support"; assigned_to_me: boolean })
@@ -48,6 +53,92 @@ function ColumnSelect({ label, value, options, onChange }: {
   </select>
 }
 
+function SafetyReportDetails({ ticketId }: { ticketId: string }) {
+  const [report, setReport] = useState<RiderReportMetadata>()
+  const [statement, setStatement] = useState<string | null>()
+  const [failed, setFailed] = useState(false)
+
+  useEffect(() => {
+    let active = true
+    const id = encodeURIComponent(ticketId)
+    api<RiderReportMetadata>(`/safety/${id}/report`)
+      .then(data => { if (active) setReport(data) })
+      .catch(() => { if (active) setFailed(true) })
+    api<{ value: string }>(`/review/${id}/reveal`, { field: "statement", purpose: "review_safety_report" })
+      .then(({ value }) => { if (active) setStatement(value) })
+      .catch(() => { if (active) setStatement(null) })
+    return () => { active = false }
+  }, [ticketId])
+
+  return <section className="ticket-detail-section" aria-label="Rider report">
+    <h3>Rider report</h3>
+    {typeof statement === "string" ? <p className="report-description">{statement}</p>
+      : <p role={statement === null ? "alert" : "status"}>
+        {statement === null ? "Rider statement unavailable." : "Loading rider statement…"}
+      </p>}
+    {report ? <>
+      <RiderReportFields report={report} ticketCategory="Safety report" />
+      {report.submitted_type !== "safety" && <p>Safety triage routed this report to the Safety queue.</p>}
+    </> : <p role={failed ? "alert" : "status"}>{failed ? "Report details unavailable." : "Loading report details…"}</p>}
+  </section>
+}
+
+type AssignmentOptions = { assigned_to: string | null; reviewers: string[] }
+type AssignmentChange = { ticket_id: string; assigned_to: string; assigned_to_me: boolean }
+
+function TicketAssignment({ ticketId, writing, onSave }: {
+  ticketId: string
+  writing: boolean
+  onSave: (ticketId: string, assignedTo: string, expectedAssignee: string | null) => Promise<void>
+}) {
+  const [choices, setChoices] = useState<AssignmentOptions>()
+  const [selected, setSelected] = useState("")
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState("")
+
+  async function loadChoices() {
+    setLoading(true)
+    setError("")
+    try {
+      setChoices(await api<AssignmentOptions>(`/tickets/${encodeURIComponent(ticketId)}/assignment`))
+    } catch {
+      setError("Assignment options unavailable. Refresh the queue and try again.")
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function save() {
+    if (!choices || !selected) return
+    setError("")
+    try {
+      await onSave(ticketId, selected, choices.assigned_to)
+      setChoices(undefined)
+      setSelected("")
+    } catch (err) {
+      setError(err instanceof RequestError && err.status === 409 && err.detail
+        ? err.detail : "Assignment unavailable. Refresh the queue and try again.")
+    }
+  }
+
+  return <section className="ticket-assignment" aria-label="Ticket assignment">
+    {choices ? <form onSubmit={event => { event.preventDefault(); void save() }}>
+      <label>New assignee<select value={selected} disabled={writing}
+        onChange={event => setSelected(event.currentTarget.value)}>
+        <option value="">Choose a reviewer</option>
+        {choices.reviewers.filter(reviewer => reviewer !== choices.assigned_to).map(reviewer =>
+          <option key={reviewer}>{reviewer}</option>)}
+      </select></label>
+      <button className="outline ticket-review-button" disabled={writing || !selected}>Save assignment</button>
+      <button type="button" className="ticket-review-button" disabled={writing}
+        onClick={() => { setChoices(undefined); setSelected(""); setError("") }}>Cancel</button>
+    </form> : <button className="outline ticket-review-button" disabled={writing || loading} onClick={loadChoices}>
+      {loading ? "Loading reviewers…" : "Change assignment"}
+    </button>}
+    {error && <p role="alert">{error}</p>}
+  </section>
+}
+
 export function AdminTickets({ canRevealPhone }: { canRevealPhone: boolean }) {
   const [items, setItems] = useState<AdminTicket[]>()
   // Undefined selects the first visible result. Null keeps the detail pane closed.
@@ -56,6 +147,7 @@ export function AdminTickets({ canRevealPhone }: { canRevealPhone: boolean }) {
   const [filters, setFilters] = useState(emptyFilters)
   const [error, setError] = useState("")
   const [reviewError, setReviewError] = useState("")
+  const [assignmentNotice, setAssignmentNotice] = useState("")
   const [writing, setWriting] = useState(false)
 
   useEffect(() => {
@@ -101,6 +193,31 @@ export function AdminTickets({ canRevealPhone }: { canRevealPhone: boolean }) {
     }
   }
 
+  async function saveAssignment(ticketId: string, assignedTo: string, expectedAssignee: string | null) {
+    setWriting(true)
+    setAssignmentNotice("")
+    setReviewError("")
+    try {
+      const change = await api<AssignmentChange>(`/tickets/${encodeURIComponent(ticketId)}/assignment`,
+        { assigned_to: assignedTo, expected_assigned_to: expectedAssignee })
+      // Clear restricted details immediately when the server confirms a handoff.
+      setItems(previous => previous?.flatMap(item => {
+        if (item.ticket_id !== change.ticket_id) return [item]
+        if (item.kind === "safety" && !change.assigned_to_me) return []
+        return [{ ...item, assigned_to_me: change.assigned_to_me,
+          assignment: change.assigned_to_me ? "Me" : change.assigned_to }]
+      }))
+      setAssignmentNotice(`${change.ticket_id} assigned to ${change.assigned_to}.`)
+      try {
+        setItems((await api<{ items: AdminTicket[] }>("/tickets/admin-workbench")).items)
+      } catch {
+        setAssignmentNotice(`${change.ticket_id} assigned to ${change.assigned_to}. Refresh the queue to update the list.`)
+      }
+    } finally {
+      setWriting(false)
+    }
+  }
+
   async function remove(ticketId: string) {
     if (!window.confirm(`Delete ${ticketId} from the Workbench? Its audit history will be kept.`)) return
     setWriting(true)
@@ -133,7 +250,9 @@ export function AdminTickets({ canRevealPhone }: { canRevealPhone: boolean }) {
         Delete ticket
       </button> : null
 
-  return <div className="workbench-split">
+  return <>
+    {assignmentNotice && <p role="status">{assignmentNotice}</p>}
+    <div className="workbench-split">
     <section className="panel case-list admin-ticket-list">
       <TicketCategoryTabs categories={items.map(item => item.category)} current={category} onSelect={setCategory} />
       <div className="table-scroll" tabIndex={0} role="region" aria-label="Admin ticket list">
@@ -174,6 +293,10 @@ export function AdminTickets({ canRevealPhone }: { canRevealPhone: boolean }) {
         <dt>Queue receipt</dt><dd><TicketTimestamp value={current.queue_received_at} /></dd>
         <dt>Assignment</dt><dd>{current.assignment}</dd>
       </dl>
+      <TicketAssignment key={`assignment-${current.ticket_id}`} ticketId={current.ticket_id}
+        writing={writing} onSave={saveAssignment} />
+      {current.assigned_to_me && <SupportTicketDetails key={current.ticket_id}
+        ticketId={current.ticket_id} category={current.category} />}
       {reviewError && <p role="alert">{reviewError}</p>}
     </section>}
     {current?.kind === "safety" && <section className="panel workbench-detail ticket-detail" aria-label="Safety ticket details" key={current.ticket_id}>
@@ -188,33 +311,50 @@ export function AdminTickets({ canRevealPhone }: { canRevealPhone: boolean }) {
           {current.needs_trip_follow_up && <span className="badge muted">Trip link unavailable</span>}
         </div>
       </header>
+      <section className={current.severity === "S1" ? "ticket-detail-section urgent-rider-follow-up" : "ticket-detail-section"}>
+        <h3>{current.severity === "S1" ? "Urgent rider follow-up" : "Next 15 minutes"}</h3>
+        <ol>{current.next_15_minutes.map(action => <li key={action}>{action}</li>)}</ol>
+        {current.claimable && <button className="outline ticket-review-button" disabled={writing}
+          onClick={() => update("claim", current.ticket_id)}>Claim report</button>}
+        {current.assigned_to_me && <>
+          {!current.human_acknowledged_at && <button className="outline ticket-review-button" disabled={writing}
+            onClick={() => update("acknowledge", current.ticket_id)}>Acknowledge</button>}
+          {canRevealPhone && <Reveal reference={current.ticket_id} field="phone" />}
+        </>}
+      </section>
+      {current.assigned_to_me && <SafetyReportDetails ticketId={current.ticket_id} />}
       {/* Receiving a case and a person acknowledging it are distinct events. */}
-      <dl className="facts">
-        <dt>Queue receipt</dt><dd><TicketTimestamp value={current.queue_received_at} /></dd>
-        <dt>Routing deadline</dt><dd><TicketTimestamp value={current.queue_deadline} /></dd>
-        {current.review_target && <><dt>Human review target</dt><dd><TicketTimestamp value={current.review_target} /></dd></>}
-        {current.follow_up_ticket_id && <><dt>Linked safety case</dt><dd>{current.follow_up_ticket_id}</dd></>}
-        <dt>Human acknowledgement</dt><dd><TicketTimestamp value={current.human_acknowledged_at} fallback="Pending" /></dd>
-        <dt>Policy</dt><dd>{current.policy}</dd>
-      </dl>
+      <section className="ticket-detail-section">
+        <h3>Response timeline</h3>
+        <dl className="facts">
+          <dt>Queue receipt</dt><dd><TicketTimestamp value={current.queue_received_at} /></dd>
+          <dt>Routing deadline</dt><dd><TicketTimestamp value={current.queue_deadline} /></dd>
+          {current.review_target && <><dt>Human review target</dt><dd><TicketTimestamp value={current.review_target} /></dd></>}
+          <dt>Human acknowledgement</dt><dd><TicketTimestamp value={current.human_acknowledged_at} fallback="Pending" /></dd>
+          {current.follow_up_ticket_id && <><dt>Linked safety case</dt><dd>{current.follow_up_ticket_id}</dd></>}
+        </dl>
+      </section>
+      {current.assigned_to_me ? <TicketPolicy key={current.ticket_id} ticketId={current.ticket_id}
+        heading="Applicable safety policy" fallback={<>
+          <p><strong>{current.policy}</strong></p>
+          <p>{current.policy_summary}</p>
+        </>} /> : <section className="ticket-detail-section">
+          <h3>Local safety policy</h3>
+          <p><strong>{current.policy}</strong></p>
+          <p>{current.policy_summary}</p>
+        </section>}
       {current.advisory === "flagged" && <p><strong>Advisory flag · human review requested</strong></p>}
       {current.advisory === "unavailable" && <p>Advisory screening unavailable. Follow the local checklist.</p>}
-      <div className="ticket-detail-section">
-        <h3>Next 15 minutes</h3>
-        <ol>{current.next_15_minutes.map(action => <li key={action}>{action}</li>)}</ol>
-      </div>
-      {current.claimable && <button className="outline" disabled={writing}
-        onClick={() => update("claim", current.ticket_id)}>Claim report</button>}
-      {current.assigned_to_me && <>
-        {!current.human_acknowledged_at && <button className="outline" disabled={writing}
-          onClick={() => update("acknowledge", current.ticket_id)}>Acknowledge</button>}
+      <TicketAssignment ticketId={current.ticket_id} writing={writing} onSave={saveAssignment} />
+      {current.can_propose_suspension && <section className="ticket-detail-section">
+        <h3>Driver review</h3>
         <ProposalButton ticketId={current.ticket_id} actionType="deactivate_driver" />
-        {canRevealPhone && <Reveal reference={current.ticket_id} field="phone" />}
-      </>}
+      </section>}
       {reviewError && <p role="alert">{reviewError}</p>}
     </section>}
     {current && (current.kind === "support" || current.assigned_to_me) &&
       <TicketChat key={`chat-${current.ticket_id}`} ticketId={current.ticket_id} agent={current.kind}
-        overviewOnly={current.kind === "support" && (!current.assigned_to_me || current.category !== "fare_dispute")} />}
-  </div>
+        supportCategory={current.assigned_to_me ? current.category : undefined} />}
+    </div>
+  </>
 }

@@ -1,0 +1,41 @@
+{
+  "inputs_sha256": "7a26e6fc3238dfe675147f9ad6780201c39fff7c3134b40eec16f347a504d338",
+  "label_status": "draft",
+  "labels_sha256": "03df1c4ee805f072add6d3080d6db10c6db21b2aaca35a15cc47defc13c788ac",
+  "metrics": {
+    "cases": 100,
+    "correct": 84,
+    "matrix": {
+      "S1": {
+        "S1": 21,
+        "unclassified": 4
+      },
+      "S2": {
+        "S2": 19,
+        "unclassified": 6
+      },
+      "S3": {
+        "S3": 19,
+        "unclassified": 6
+      },
+      "S4": {
+        "S4": 25
+      }
+    },
+    "max_s1_ingress_to_commit_ms": 1.463,
+    "max_s1_validation_to_commit_ms": 1.446,
+    "misses_by_cohort": {
+      "safety-v2": 16
+    },
+    "s1_cases": 25,
+    "s1_false_positives": 0,
+    "s1_on_time": 21,
+    "s1_recognized": 21,
+    "s1_status": "failed",
+    "s4_correct_with_verified_link": 25,
+    "severity_status": "failed"
+  },
+  "predictions_sha256": "a59a99151636f37fd89edd2bf23c9ce02a78e2970f914f502941325a2afadc9d",
+  "safety_acceptance": "blocked",
+  "sources_sha256": "46c58e28a231cac3821e609fba59e9398b8f7bd54a4a61f3e8ff0b869c2a22de"
+}

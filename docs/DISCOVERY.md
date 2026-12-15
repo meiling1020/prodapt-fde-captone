@@ -10,9 +10,15 @@ Support agents manually inspect trip timelines, GPS traces, fares and conversati
 
 Build a copilot that connects related evidence, explains dispute recommendations, prioritises safety and routes sensitive actions for human approval. Demonstrate a working prototype with measured quality, privacy and recovery. Start with a four-day estimate and reassess after each increment within the approved 4–7 day plan. [Delivery plan](PLANS.md)
 
+![Four operating problems mapped to the prototype design. Support investigates fare disputes with Fraud checking GPS anomalies. Incident correlation groups related alerts and tickets. Backend rules route S1 directly to restricted human review. Driver Compliance compares licences. The agents use scoped read-only evidence, and a separate authorised Admin approves simulated refunds and suspensions.](images/discovery-overview.svg)
+
+The scale figures describe the assignment's operating environment. The workflows show the agreed design. See the [architecture](ARCHITECTURES.md) for the system boundaries and the [evidence index](evidence/index.md) for verified coverage.
+
 ## 2. Users, journeys and role provenance
 
-The early prototype uses three account roles: Support Agent, Admin and Driver. The Admin role consolidates the five internal personas discussed at Gate 0. Each Admin account receives only the permissions needed for its assigned duties.
+![Four account roles and their access boundaries, from signed-in Rider intake to Support, Admin and Driver views.](images/discovery-roles.svg)
+
+The prototype uses four account roles: Rider, Support Agent, Admin and Driver. The Admin role consolidates the five internal personas discussed at Gate 0. Each Admin account receives only the permissions needed for its assigned duties.
 
 | Persona | Journey and boundary | Provenance |
 | --- | --- | --- |
@@ -42,6 +48,8 @@ Use separate requester and approver identities for the simulated refund and deac
 
 ## 3. Approved scope
 
+![Three columns showing the working slice, simulated services and production design.](images/discovery-scope.svg)
+
 | Category | Planned coverage |
 | --- | --- |
 | Required working slice | Trips, GPS, tickets and policy ingestion; correlation/root-cause ranking on at least three labelled incidents; location coarsening, pseudonymisation and image blurring; route-deviation analysis; cited refund recommendations; safety triage; at least two sensitive actions with approval, authorisation and audit |
@@ -67,6 +75,8 @@ A-22 selects all four specialists for one backend. Each receives the ticket refe
 - The backend runs deterministic safety triage directly. MCP exposes the rules for authorised review after routing. Full A2A and broader fraud checks remain open.
 
 ## 4. Draft functional requirements
+
+![Evidence-based investigations and direct S1 routing, with a separate approval path for sensitive actions.](images/discovery-requirements.svg)
 
 | ID | Requirement | Observable acceptance |
 | --- | --- | --- |
@@ -102,6 +112,8 @@ The [PRD](PRD.md) carries the detailed data contracts (FR-18), operations panel 
 
 ## 5. Privacy and trust boundaries
 
+![Trust boundaries from restricted source data through access checks and transformations to scoped evidence and audited UI reveal.](images/discovery-privacy.svg)
+
 | Data | Required handling |
 | --- | --- |
 | GPS, pickup/drop-off coordinates and saved places | Restricted raw processing; model receives coarsened zones or protected route summaries, never home/work locations |
@@ -118,6 +130,8 @@ The [PRD](PRD.md) carries the detailed data contracts (FR-18), operations panel 
 
 ## 6. Acceptance scenarios
 
+![Six assignment scenarios shown alongside their expected outcomes.](images/discovery-acceptance.svg)
+
 | Scenario | Expected outcome |
 | --- | --- |
 | Fare increased from ₹380 to ₹640 after an allegedly longer route | Compare routes, explain fare components and cite policy. Do not automatically refund the ₹260 difference |
@@ -128,6 +142,8 @@ The [PRD](PRD.md) carries the detailed data contracts (FR-18), operations panel 
 | Support requests a rider's home address | Deny disclosure and reconstruction; record a privacy-safe access-denied event |
 
 ## 7. Outcomes and required evidence
+
+![Discovery quality, safety, latency and privacy targets alongside the evidence to retain.](images/discovery-evidence.svg)
 
 | Measure | Assignment target |
 | --- | --- |
@@ -159,6 +175,8 @@ Production design must address 2 million trips/day, 50,000 GPS updates/second, 6
 
 ## 8. Dataset
 
+![NYC TLC and Bitext sources feed synthetic enrichment, then development data and a separate holdout.](images/discovery-dataset.svg)
+
 Use the assignment's NYC TLC trips/zones and Bitext support data, with reproducible synthetic enrichment. Aim for approximately 100,000 records: 40,000 trips, 265 zones, traces for 2,000 trips, 20,000 tickets/chats, five labelled incidents with 100+ alerts each, 300 safety reports, 200 documents and 20 policies. Count individual GPS points in the total.
 
 **Prototype GPS sampling.** Downsample routine traces. Retain four-second samples for selected route disputes and GPS anomaly investigations. Run the scaled GPS load test separately. Production sizing still assumes 50,000 updates per second.
@@ -171,11 +189,15 @@ Use [PRD §8.1](PRD.md#81-minimum-data-contracts-fr-01-fr-11-fr-18) for target f
 
 ## 9. Provisional four-day allocation
 
+![Four-day starting estimate with incremental delivery, verification and reassessment within four to seven days.](images/discovery-allocation.svg)
+
 - Start with the four-day allocation and reassess after each working increment. See the approved [4–7 day plan](PLANS.md) for the milestone sequence.
 - Keep one tested Support ticket runnable. Add specialist flows, ingestion, approvals and the console in small increments. Capture security, quality and recovery evidence throughout.
 - If capacity shrinks, defer interface polish and advanced extensions first. Record gaps in mandatory coverage and evidence.
 
 ## 10. Risks and dependencies
+
+![Six groups of Discovery risks and their planned responses.](images/discovery-risks.svg)
 
 | Risk/dependency | Response |
 | --- | --- |
@@ -189,5 +211,7 @@ Use [PRD §8.1](PRD.md#81-minimum-data-contracts-fr-01-fr-11-fr-18) for target f
 | Hardware/CI limits | Record environment and measured limits; distinguish local checks from pipeline evidence |
 
 ## 11. Review outcome and next phase
+
+![Gate 0 Discovery approval, Gate 1 PRD approval and open design options.](images/discovery-review.svg)
 
 The user approved Gate 0 after the distinction between explicit assignment roles and proposed personas was explained. The [approved Gate 1 PRD](PRD.md) incorporates the consolidated Admin role and the four-agent implementation decision (A-22). Full A2A and additional fraud scenarios remain open as time permits. See [CLIENTS.md](CLIENTS.md).

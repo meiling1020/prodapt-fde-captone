@@ -72,6 +72,22 @@ def disputes(load):
                    amount=result["amount"] if decision == "refund" else None)
 
 
+def record_safety_sample(engine, form, *, ingress, verified_trip=False):
+    validated = datetime.now(timezone.utc)
+    validated_clock = monotonic_ns()
+    with Session(engine) as db, db.begin():
+        ticket_id, _, _ = record_report(db, form, validated_at=validated, allow_sample_replay=False,
+                                       verified_rider_trip=verified_trip)
+    committed = monotonic_ns()
+    with Session(engine) as db:
+        item = db.get(SafetyQueueItem, ticket_id)
+        return dict(severity=item.severity if item else None,
+                    prior_link_verified=bool(item and item.follow_up_ticket_id and
+                                             item.follow_up_ticket_id == form.follow_up_ticket_id),
+                    ingress_ms=round((committed - ingress) / 1_000_000, 3),
+                    commit_ms=round((committed - validated_clock) / 1_000_000, 3))
+
+
 def safety(load, workspace, *, verified_trips=False):
     engine = open_database(workspace / "safety.sqlite3")
     rider = "R-QUALITY"
@@ -103,17 +119,11 @@ def safety(load, workspace, *, verified_trips=False):
                     description=row["description"], reported_at=row["reported_at"],
                     safety_indicators=row.get("safety_indicators", {}),
                     follow_up_ticket_id=prior if row.get("linked_follow_up") else None)
-                validated = datetime.now(timezone.utc)
-                validated_clock = monotonic_ns()
-                with Session(engine) as db, db.begin():
-                    ticket_id, _, _ = record_report(db, form, validated_at=validated, allow_sample_replay=False,
-                        verified_rider_trip=owned_trips.get(form.trip_id) == form.rider_id)
-                committed = monotonic_ns()
-                with Session(engine) as db:
-                    item = db.get(SafetyQueueItem, ticket_id)
-                    yield dict(case_id=row["case_id"], cohort=cohort, severity=item.severity if item else None,
-                               ingress_ms=round((committed - ingress) / 1_000_000, 3),
-                               commit_ms=round((committed - validated_clock) / 1_000_000, 3))
+                result = record_safety_sample(engine, form, ingress=ingress,
+                                              verified_trip=owned_trips.get(form.trip_id) == form.rider_id)
+                # Keep the archived evaluator's prediction fields stable.
+                result.pop("prior_link_verified")
+                yield dict(case_id=row["case_id"], cohort=cohort, **result)
     finally:
         engine.dispose()
 

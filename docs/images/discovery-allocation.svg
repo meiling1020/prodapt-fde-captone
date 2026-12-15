@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="336" viewBox="0 0 1400 336" role="img" aria-labelledby="title desc">
+<title id="title">Four days is the starting estimate</title>
+<desc id="desc">Start with one tested fare case and urgent safety routing, add increments, and retain evidence after each working increment. Reassess available capacity within the four-to-seven-day plan.</desc>
+<defs><marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M1 1 6 3.5 1 6" fill="none" stroke="#667e94" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+<rect x="0" y="0" width="1400" height="336" rx="24" fill="#f4f7fb" stroke="none"/>
+<g font-family="Arial, sans-serif">
+<text x="44" y="59" fill="#132b45" font-size="38" font-weight="700">Four days is the starting estimate</text>
+<rect x="44" y="94" width="406" height="115" rx="14" fill="#e8f1f8" stroke="none"/>
+<text x="64" y="126" fill="#235978" font-size="23" font-weight="700">Start with the core</text>
+<text x="64" y="157" fill="#465e73" font-size="20" font-weight="400">One tested fare dispute and</text>
+<text x="64" y="182" fill="#465e73" font-size="20" font-weight="400">direct routing for urgent safety.</text>
+<path d="M458 150 L489 150" stroke="#667e94" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="500" y="94" width="399" height="115" rx="14" fill="#e8f1f8" stroke="none"/>
+<text x="520" y="126" fill="#235978" font-size="23" font-weight="700">Add working increments</text>
+<text x="520" y="157" fill="#465e73" font-size="20" font-weight="400">Protected data, specialist reviews,</text>
+<text x="520" y="182" fill="#465e73" font-size="20" font-weight="400">independent approvals and console.</text>
+<path d="M907 150 L938 150" stroke="#667e94" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="950" y="94" width="406" height="115" rx="14" fill="#e5f1f2" stroke="none"/>
+<text x="970" y="126" fill="#176663" font-size="23" font-weight="700">Verify and reassess</text>
+<text x="970" y="157" fill="#465e73" font-size="20" font-weight="400">Capture evidence each time and</text>
+<text x="970" y="182" fill="#465e73" font-size="20" font-weight="400">re-estimate within 4–7 days.</text>
+<rect x="44" y="234" width="1312" height="66" rx="14" fill="#fff0d9" stroke="none"/>
+<text x="64" y="262" fill="#83541d" font-size="21" font-weight="700">When capacity shrinks</text>
+<text x="64" y="286" fill="#465e73" font-size="19" font-weight="400">Defer polish and advanced extensions first. Keep mandatory verification and record any shortfalls.</text>
+</g>
+</svg>

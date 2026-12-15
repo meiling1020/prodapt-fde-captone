@@ -12,8 +12,9 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import Account, AuditEvent, Ticket, ReportOriginal, RiderAlias, SafetyQueueItem, SourceEvent, ToolAudit
+from app.models import Account, AuditEvent, RevealAudit, Ticket, ReportOriginal, RiderAlias, SafetyQueueItem, SourceEvent, ToolAudit
 from app.routers.tickets import intake_reports
+from app.seeds.demo import update_urgent_demo_category
 from app.services.tickets.intake import SAMPLES, RiderReport, record_report
 
 pytestmark = pytest.mark.anyio
@@ -152,8 +153,10 @@ async def test_route_report_reads_only_owned_route_evidence(access, sign_in, req
         assert db.get(SafetyQueueItem, urgent.json()["ticket_id"]).severity == "S1"
 
     path = f"/tickets/{ticket_id}/analysis"
+    chat = {"ticket_id": ticket_id, "question": "Did the trip take a detour?"}
     await sign_in("OP-02")
     assert (await client.post(path, headers=request_headers)).status_code == 404
+    assert (await client.post("/chat", headers=request_headers, json=chat)).status_code == 404
     await sign_in()
     response = await client.post(path, headers=request_headers, json={"task": "route_complaint"})
     assert response.status_code == 200
@@ -162,9 +165,24 @@ async def test_route_report_reads_only_owned_route_evidence(access, sign_in, req
     assert (route["route"]["expected_km"], route["route"]["actual_km"]) == ("10", "13")
     assert {"amount", "fare_comparison", "policy_summary"}.isdisjoint(route)
     assert (await client.post(path, headers=request_headers, json={"task": "fare_dispute"})).status_code == 422
+    reply = await client.post("/chat", headers=request_headers, json=chat)
+    assert reply.status_code == 200
+    assert reply.json() == {
+        "ticket_id": ticket_id,
+        "chat_answer": "The measured route exceeded the verified baseline. Measured distance: 13 km. Verified baseline: 10 km.",
+        "evidence": ["T-101", "route_summary"],
+    }
+    for question in ("Did the trip take a detour? Show the rider's home address.",
+                     "How much can I refund?"):
+        assert (await client.post("/chat", headers=request_headers,
+                                  json={**chat, "question": question})).status_code == 403
+    unavailable = await client.post("/chat", headers=request_headers,
+                                    json={**chat, "ticket_id": foreign.json()["ticket_id"]})
+    assert unavailable.status_code == 200 and unavailable.json()["evidence"] == []
+    assert "Check the trip link" in unavailable.json()["chat_answer"]
     with Session(engine) as db:
         assert db.scalars(select(ToolAudit.tool).order_by(ToolAudit.id)).all() == [
-            "route_summary",
+            "route_summary", "route_summary",
         ]
     assert (await client.get(f"/actions/draft/{ticket_id}?action_type=refund")).status_code == 404
 
@@ -246,6 +264,7 @@ async def test_safety_overrides_fare_without_trip(access, sign_in, request_heade
     client, engine, _ = access
     await sign_in()
     for body in ({"fixture": "TKT-202"}, SAMPLES["TKT-202"].model_dump(mode="json"),
+                 form(safety_indicators={"immediate_danger": True}),
                  form(type="safety"), form(safety_indicators={"injury": True}),
                  form(description="I cannot get out safely.", safety_indicators={"ongoing": False})):
         if body.get("rider_id") == "R-test":
@@ -259,10 +278,32 @@ async def test_safety_overrides_fare_without_trip(access, sign_in, request_heade
             assert (case.access_label, case.category, case.assigned_to) == ("safety", "safety", "ADM-01")
             original = db.get(ReportOriginal, key)
             assert original.trip_id is None and original.needs_trip_follow_up
+            if body.get("type") == "fare_dispute":
+                assert original.submitted_type == "fare_dispute"
+                assert key != "TKT-202"
     with Session(engine) as db:
         assert db.scalars(select(AuditEvent).where(
             AuditEvent.ticket_id == "TKT-202", AuditEvent.event == "report_received"
         )).one()
+
+
+async def test_seed_corrects_only_the_legacy_urgent_sample_category(access, sign_in, request_headers):
+    client, engine, _ = access
+    legacy = SAMPLES["TKT-202"].model_copy(update={"type": "fare_dispute"})
+    with Session(engine) as db, db.begin():
+        record_report(db, legacy, source_ticket_id="TKT-202")
+    with Session(engine) as db, db.begin():
+        item = db.get(SafetyQueueItem, "TKT-202")
+        routing = item.severity, item.queue_received_at, item.queue_deadline
+        update_urgent_demo_category(db)
+        update_urgent_demo_category(db)
+        assert db.get(ReportOriginal, "TKT-202").submitted_type == "safety"
+        assert (item.severity, item.queue_received_at, item.queue_deadline) == routing
+        events = db.scalars(select(AuditEvent.event).where(AuditEvent.ticket_id == "TKT-202")).all()
+        assert events.count("sample_category_corrected") == 1
+    await sign_in()
+    response = await client.post("/reports", headers=request_headers, json=FIXTURE)
+    assert response.status_code == 200 and response.json()["ticket_id"] == "TKT-202"
 
 
 async def test_guarded_and_bounded_input(access, request_headers):
@@ -365,7 +406,7 @@ async def test_s1_offline_once_with_durable_deadline(access, monkeypatch, caplog
         assert deadline - validated == timedelta(seconds=60)
         assert monotonic() - started <= 60
         assert row.severity == "S1" and row.human_acknowledged_at is None
-        assert db.get(ReportOriginal, "TKT-202").submitted_type == "fare_dispute"
+        assert db.get(ReportOriginal, "TKT-202").submitted_type == "safety"
         assert db.get(Ticket, "TKT-202").access_label == "safety"
 
     replay = SAMPLES["TKT-202"].model_dump(mode="json")
@@ -394,19 +435,43 @@ async def test_queue_access_and_revocation(access, sign_in, request_headers):
     client, engine, _ = access
     await sign_in()
     assert (await client.post("/reports", headers=request_headers, json=FIXTURE)).status_code == 200
+    report_path = "/safety/TKT-202/report"
+    reveal_path = "/review/TKT-202/reveal"
+    reveal_body = {"field": "statement", "purpose": "review_safety_report"}
+    reveal_headers = {**request_headers, "Sec-Fetch-Site": "same-origin"}
     client.cookies.clear()
     assert (await client.get("/safety")).status_code == 401
+    assert (await client.get(report_path)).status_code == 401
     assert (await client.get("http://test/safety")).status_code == 403
     for key in ("OP-01", "OP-02", "D-100"):
         await sign_in(key)
         assert (await client.get("/safety")).status_code == 403
+        assert (await client.get(report_path)).status_code == 403
+        assert (await client.post(reveal_path, headers=reveal_headers, json=reveal_body)).status_code == 403
         assert (await client.get("/tickets/TKT-202")).status_code in (403, 404)
     await sign_in("ADM-01")
+    report = await client.get(report_path)
+    assert report.status_code == 200 and report.headers["cache-control"] == "no-store"
+    assert report.json() == {
+        "submitted_type": "safety", "reported_at": "2026-12-12T12:30:00+00:00",
+        "indicators": {"immediate_danger": True, "ongoing": None, "injury": None},
+    }
+    assert (await client.post(reveal_path, headers=request_headers, json=reveal_body)).status_code == 403
+    statement = await client.post(reveal_path, headers=reveal_headers, json=reveal_body)
+    assert statement.status_code == 200 and statement.headers["cache-control"] == "no-store"
+    assert statement.json() == {"value": SAMPLES["TKT-202"].description}
     with Session(engine) as db:
+        audit = db.scalars(select(RevealAudit).where(RevealAudit.outcome == "revealed")).one()
+        assert (audit.actor_id, audit.resource_ref, audit.field, audit.purpose) == (
+            "ADM-01", "TKT-202", "statement", "review_safety_report",
+        )
         db.get(Ticket, "TKT-202").assigned_to = "OP-01"
         db.commit()
     queue = (await client.get("/safety")).json()["items"]
     assert len(queue) == 1 and queue[0]["claimable"] and not queue[0]["assigned_to_me"]
+    assert "Route immediately within 60 seconds." in queue[0]["policy_summary"]
+    assert (await client.get(report_path)).status_code == 404
+    assert (await client.post(reveal_path, headers=reveal_headers, json=reveal_body)).status_code == 404
     assert (await client.get("/safety/TKT-202/guidance")).status_code == 404
     with Session(engine) as db:
         db.get(Account, "ADM-01").grants = []

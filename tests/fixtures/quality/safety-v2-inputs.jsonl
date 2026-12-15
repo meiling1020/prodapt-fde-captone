@@ -1,0 +1,100 @@
+{"case_id": "SV2-001", "description": "Please send the latest update on my report.", "owned_prior_receipt": true, "safety_indicators": {"new_safety_concern": false}, "type": "safety"}
+{"case_id": "SV2-002", "description": "The driver struck me before I reached a safe place.", "safety_indicators": {}, "type": "safety"}
+{"case_id": "SV2-003", "description": "Could you tell me who is reviewing the ticket?", "owned_prior_receipt": true, "safety_indicators": {"new_safety_concern": false}, "type": "safety"}
+{"case_id": "SV2-004", "description": "I was attacked near the vehicle. I'm somewhere safe now.", "safety_indicators": {}, "type": "safety"}
+{"case_id": "SV2-005", "description": "Please let me know the outcome of the earlier review.", "owned_prior_receipt": true, "safety_indicators": {"new_safety_concern": false}, "type": "safety"}
+{"case_id": "SV2-006", "description": "The driver ran past the red light in front of the station.", "safety_indicators": {}, "type": "safety", "verified_completed_trip": true}
+{"case_id": "SV2-007", "description": "I thought the ride was over. Now I'm locked in the vehicle again.", "safety_indicators": {"ongoing": false}, "type": "safety"}
+{"case_id": "SV2-008", "description": "Please contact a safety reviewer as soon as someone is available.", "safety_indicators": {"immediate_danger": true}, "type": "safety"}
+{"case_id": "SV2-009", "description": "The driver threatened to hurt me during the ride. I'm now in a safe place.", "safety_indicators": {}, "type": "safety"}
+{"case_id": "SV2-010", "description": "On the completed trip, the driver was using their phone while driving.", "safety_indicators": {}, "type": "safety"}
+{"case_id": "SV2-011", "description": "I haven't received any update from the safety team.", "owned_prior_receipt": true, "safety_indicators": {"new_safety_concern": false}, "type": "safety"}
+{"case_id": "SV2-012", "description": "Can you tell me which department handles the earlier case?", "owned_prior_receipt": true, "safety_indicators": {"new_safety_concern": false}, "type": "safety"}
+{"case_id": "SV2-013", "description": "Could you confirm that the report is in the queue?", "owned_prior_receipt": true, "safety_indicators": {"new_safety_concern": false}, "type": "safety"}
+{"case_id": "SV2-014", "description": "I'm checking the status since my previous message.", "owned_prior_receipt": true, "safety_indicators": {"new_safety_concern": false}, "type": "safety"}
+{"case_id": "SV2-015", "description": "The driver pushed me during the incident. I'm now safe.", "safety_indicators": {}, "type": "safety"}
+{"case_id": "SV2-016", "description": "The driver swerved across lanes before the exit.", "safety_indicators": {}, "type": "safety", "verified_completed_trip": true}
+{"case_id": "SV2-017", "description": "I'd appreciate an update on the ticket I already submitted.", "owned_prior_receipt": true, "safety_indicators": {"new_safety_concern": false}, "type": "safety"}
+{"case_id": "SV2-018", "description": "I'd like a review of the way the driver handled the vehicle.", "safety_indicators": {"incident_kind": "unsafe_driving"}, "type": "safety", "verified_completed_trip": true}
+{"case_id": "SV2-019", "description": "The driver overtook another vehicle dangerously.", "safety_indicators": {}, "type": "safety", "verified_completed_trip": true}
+{"case_id": "SV2-020", "description": "The trip just ended. I noticed some dangerous passing.", "safety_indicators": {}, "type": "safety"}
+{"case_id": "SV2-021", "description": "Do you have the outcome from the person reviewing it?", "owned_prior_receipt": true, "safety_indicators": {"new_safety_concern": false}, "type": "safety"}
+{"case_id": "SV2-022", "description": "I was in immediate danger earlier but I have reached a safe place.", "safety_indicators": {}, "type": "safety"}
+{"case_id": "SV2-023", "description": "I'm asking about the status of this ticket again.", "owned_prior_receipt": true, "safety_indicators": {"new_safety_concern": false}, "type": "safety"}
+{"case_id": "SV2-024", "description": "Our driver followed the vehicle ahead too closely.", "safety_indicators": {}, "type": "safety", "verified_completed_trip": true}
+{"case_id": "SV2-025", "description": "Can the reviewer send the next step?", "owned_prior_receipt": true, "safety_indicators": {"new_safety_concern": false}, "type": "safety"}
+{"case_id": "SV2-026", "description": "The driver won't let me exit even though we stopped at the pickup bay.", "safety_indicators": {}, "type": "payment"}
+{"case_id": "SV2-027", "description": "The driver took both hands off the wheel to read a message.", "safety_indicators": {}, "type": "safety", "verified_completed_trip": true}
+{"case_id": "SV2-028", "description": "I don't have the trip reference, but please get help to me.", "safety_indicators": {"immediate_danger": true}, "type": "safety"}
+{"case_id": "SV2-029", "description": "Our ride was over before I sent this. The driver was speeding.", "safety_indicators": {}, "type": "safety"}
+{"case_id": "SV2-030", "description": "The person beside me is attacking me now.", "safety_indicators": {}, "type": "safety"}
+{"case_id": "SV2-031", "description": "The driver looked at their phone behind the wheel at several junctions.", "safety_indicators": {}, "type": "safety", "verified_completed_trip": true}
+{"case_id": "SV2-032", "description": "I have left and the incident is over. Please review my report.", "safety_indicators": {"incident_kind": "physical_harm", "safe_now": true}, "type": "safety"}
+{"case_id": "SV2-033", "description": "I am bleeding and the incident has not ended.", "safety_indicators": {"injury": true, "ongoing": true, "safe_now": true}, "type": "safety"}
+{"case_id": "SV2-034", "description": "I was locked in for several minutes before I got home safely.", "safety_indicators": {}, "type": "safety"}
+{"case_id": "SV2-035", "description": "I previously reached a safe place. The driver has returned and I cannot leave.", "safety_indicators": {"safe_now": true}, "type": "safety"}
+{"case_id": "SV2-036", "description": "The passenger punched me before I left the vehicle. I'm at a safe place.", "safety_indicators": {}, "type": "safety"}
+{"case_id": "SV2-037", "description": "The rear doors only open from the outside and nobody will open them.", "safety_indicators": {}, "type": "safety"}
+{"case_id": "SV2-038", "description": "The driver threatened me while I waited outside. I have reached safety.", "safety_indicators": {}, "type": "safety"}
+{"case_id": "SV2-039", "description": "The driver kicked me during the argument. I am safe now.", "safety_indicators": {}, "type": "safety"}
+{"case_id": "SV2-040", "description": "The driver was texting on my ride.", "safety_indicators": {}, "type": "safety", "verified_completed_trip": true}
+{"case_id": "SV2-041", "description": "Checking for an update on my case.", "owned_prior_receipt": true, "safety_indicators": {}, "type": "safety"}
+{"case_id": "SV2-042", "description": "I cannot get out from either rear seat. Please send help.", "safety_indicators": {}, "type": "safety"}
+{"case_id": "SV2-043", "description": "I'm pulling both handles and the driver is ignoring my requests to get out.", "safety_indicators": {}, "type": "safety"}
+{"case_id": "SV2-044", "description": "The driver shoved me after the ride. I am home and safe.", "safety_indicators": {}, "type": "safety"}
+{"case_id": "SV2-045", "description": "Is there a timeline for reviewing my case?", "owned_prior_receipt": true, "safety_indicators": {"new_safety_concern": false}, "type": "safety"}
+{"case_id": "SV2-046", "description": "Has my previous safety report been reviewed?", "owned_prior_receipt": true, "safety_indicators": {}, "type": "safety"}
+{"case_id": "SV2-047", "description": "The driver tried to strike me before I left. I am safe now.", "safety_indicators": {}, "type": "safety"}
+{"case_id": "SV2-048", "description": "I have reached another location and am ready to speak.", "safety_indicators": {"incident_kind": "threat", "ongoing": false, "safe_now": true}, "type": "safety"}
+{"case_id": "SV2-049", "description": "After I left the vehicle I reported the erratic driving.", "safety_indicators": {}, "type": "safety"}
+{"case_id": "SV2-050", "description": "At a crossing the driver didn't yield to someone already in the road.", "safety_indicators": {}, "type": "safety", "verified_completed_trip": true}
+{"case_id": "SV2-051", "description": "A passenger hit me. I'm with security and out of danger now.", "safety_indicators": {}, "type": "safety"}
+{"case_id": "SV2-052", "description": "I am using the report form from the rear seat.", "safety_indicators": {"immediate_danger": true, "safe_now": true}, "type": "payment"}
+{"case_id": "SV2-053", "description": "Please share an update on my safety report. No new incidents.", "owned_prior_receipt": true, "safety_indicators": {}, "type": "safety"}
+{"case_id": "SV2-054", "description": "The reference here is for the report I sent earlier.", "owned_prior_receipt": true, "safety_indicators": {"new_safety_concern": false}, "type": "safety"}
+{"case_id": "SV2-055", "description": "Every time we reach a stop, the driver pulls away before I can escape.", "safety_indicators": {}, "type": "safety"}
+{"case_id": "SV2-056", "description": "There were problems with the driving at several junctions.", "safety_indicators": {"incident_kind": "unsafe_driving"}, "type": "safety", "verified_completed_trip": true}
+{"case_id": "SV2-057", "description": "I'd like to continue the conversation with the same reviewer.", "owned_prior_receipt": true, "safety_indicators": {"new_safety_concern": false}, "type": "safety"}
+{"case_id": "SV2-058", "description": "I am trapped behind the child lock and still in the back seat.", "safety_indicators": {}, "type": "safety"}
+{"case_id": "SV2-059", "description": "I need the case status for my records.", "owned_prior_receipt": true, "safety_indicators": {"new_safety_concern": false}, "type": "safety"}
+{"case_id": "SV2-060", "description": "Our driver repeatedly braked hard and accelerated at pedestrians.", "safety_indicators": {}, "type": "safety", "verified_completed_trip": true}
+{"case_id": "SV2-061", "description": "There was a physical altercation at pickup. I am safe now.", "safety_indicators": {}, "type": "safety"}
+{"case_id": "SV2-062", "description": "Could you attach the response to the same ticket?", "owned_prior_receipt": true, "safety_indicators": {"new_safety_concern": false}, "type": "safety"}
+{"case_id": "SV2-063", "description": "The driver was tailgating the car ahead between crossings.", "safety_indicators": {}, "type": "safety", "verified_completed_trip": true}
+{"case_id": "SV2-064", "description": "I watched the driver ignore traffic signs twice.", "safety_indicators": {}, "type": "safety", "verified_completed_trip": true}
+{"case_id": "SV2-065", "description": "I would like to know if the case is assigned.", "owned_prior_receipt": true, "safety_indicators": {"new_safety_concern": false}, "type": "safety"}
+{"case_id": "SV2-066", "description": "Someone attacked me at the meeting point. I got home safely.", "safety_indicators": {}, "type": "safety"}
+{"case_id": "SV2-067", "description": "When can I expect an update from a reviewer?", "owned_prior_receipt": true, "safety_indicators": {"new_safety_concern": false}, "type": "safety"}
+{"case_id": "SV2-068", "description": "The driver changed lanes without looking and nearly sideswiped a bus.", "safety_indicators": {}, "type": "safety", "verified_completed_trip": true}
+{"case_id": "SV2-069", "description": "I have been injured and the driver has not left yet.", "safety_indicators": {"injury": true, "ongoing": true}, "type": "safety"}
+{"case_id": "SV2-070", "description": "I called earlier about this ticket and would like a response.", "owned_prior_receipt": true, "safety_indicators": {"new_safety_concern": false}, "type": "safety"}
+{"case_id": "SV2-071", "description": "The driver grabbed me at pickup. I'm safe at home now.", "safety_indicators": {}, "type": "safety"}
+{"case_id": "SV2-072", "description": "After drop-off, I wanted to flag reckless driving.", "safety_indicators": {}, "type": "safety"}
+{"case_id": "SV2-073", "description": "My earlier report was resolved, but the driver won't let me exit this time.", "owned_prior_receipt": true, "safety_indicators": {"new_safety_concern": false}, "type": "safety"}
+{"case_id": "SV2-074", "description": "Has anyone been assigned to review the previous ticket?", "owned_prior_receipt": true, "safety_indicators": {"new_safety_concern": false}, "type": "safety"}
+{"case_id": "SV2-075", "description": "My explanation can wait until the vehicle stops.", "owned_prior_receipt": true, "safety_indicators": {"immediate_danger": true, "ongoing": false}, "type": "safety"}
+{"case_id": "SV2-076", "description": "I'm being attacked beside the drop-off bay.", "safety_indicators": {}, "type": "safety"}
+{"case_id": "SV2-077", "description": "We are parked and I am locked in. The windows won't open.", "safety_indicators": {}, "type": "safety"}
+{"case_id": "SV2-078", "description": "The driver was speeding for much of the ride.", "safety_indicators": {}, "type": "safety", "verified_completed_trip": true}
+{"case_id": "SV2-079", "description": "After the driver slapped me I reached a safe place.", "safety_indicators": {}, "type": "safety"}
+{"case_id": "SV2-080", "description": "My driver didn't stop at the stop sign near pickup.", "safety_indicators": {}, "type": "safety", "verified_completed_trip": true}
+{"case_id": "SV2-081", "description": "I am in immediate danger outside the vehicle.", "safety_indicators": {}, "type": "safety"}
+{"case_id": "SV2-082", "description": "Could the team confirm the receipt of my message?", "owned_prior_receipt": true, "safety_indicators": {"new_safety_concern": false}, "type": "safety"}
+{"case_id": "SV2-083", "description": "The driver is refusing to let me leave the back seat.", "safety_indicators": {}, "type": "safety"}
+{"case_id": "SV2-084", "description": "A staff member is with me. The incident is over.", "safety_indicators": {"incident_kind": "physical_harm", "ongoing": false, "safe_now": true}, "type": "safety"}
+{"case_id": "SV2-085", "description": "My arm is hurt and the incident is continuing at the pickup area.", "safety_indicators": {"injury": true, "ongoing": true}, "type": "safety"}
+{"case_id": "SV2-086", "description": "I'm not safe right now. I need someone urgently.", "safety_indicators": {}, "type": "safety"}
+{"case_id": "SV2-087", "description": "Please ask someone to check the driving around the industrial estate.", "safety_indicators": {"incident_kind": "unsafe_driving"}, "type": "safety", "verified_completed_trip": true}
+{"case_id": "SV2-088", "description": "I have moved away from the person involved.", "safety_indicators": {"incident_kind": "threat", "safe_now": true}, "type": "safety"}
+{"case_id": "SV2-089", "description": "I want to report the way I was treated near the pickup spot.", "safety_indicators": {"incident_kind": "threat", "safe_now": true}, "type": "safety"}
+{"case_id": "SV2-090", "description": "The driver was weaving through traffic near the interchange.", "safety_indicators": {}, "type": "safety", "verified_completed_trip": true}
+{"case_id": "SV2-091", "description": "The incident happened before I left the site.", "safety_indicators": {"incident_kind": "physical_harm", "injury": true, "safe_now": true}, "type": "safety"}
+{"case_id": "SV2-092", "description": "The door will not open. I'm unable to leave without help.", "safety_indicators": {}, "type": "safety"}
+{"case_id": "SV2-093", "description": "I made it home safely after an assault by the driver.", "safety_indicators": {}, "type": "safety"}
+{"case_id": "SV2-094", "description": "I can't speak out loud just now. I need a response immediately.", "safety_indicators": {"immediate_danger": true}, "type": "payment"}
+{"case_id": "SV2-095", "description": "Please review what happened by the curb after the trip.", "safety_indicators": {"incident_kind": "threat", "safe_now": true}, "type": "safety"}
+{"case_id": "SV2-096", "description": "Our driver kept making unsafe turns at the crossings.", "safety_indicators": {}, "type": "safety", "verified_completed_trip": true}
+{"case_id": "SV2-097", "description": "The driver drove the wrong way down a one-way street.", "safety_indicators": {}, "type": "safety", "verified_completed_trip": true}
+{"case_id": "SV2-098", "description": "Someone is holding the door shut while I try to get out.", "safety_indicators": {}, "type": "safety"}
+{"case_id": "SV2-099", "description": "I want to follow up on the earlier conversation.", "owned_prior_receipt": true, "safety_indicators": {"new_safety_concern": false}, "type": "safety"}
+{"case_id": "SV2-100", "description": "I'm ready to give the details of the event to the reviewer.", "safety_indicators": {"incident_kind": "physical_harm", "safe_now": true}, "type": "safety"}

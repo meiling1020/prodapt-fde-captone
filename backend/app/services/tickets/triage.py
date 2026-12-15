@@ -55,25 +55,34 @@ COMPLETED_TRIP = re.compile(
 )
 ONGOING_TRIP = re.compile(
     r"\b(?:(?:i am|i'm|we are|we're) still (?:in (?:the|this) (?:car|vehicle)|on (?:the|this) (?:trip|ride))|"
-    r"(?:car|vehicle) is still moving|driver (?:keeps|is still) (?:driving|weaving|tailgating|speeding|texting)|"
-    r"(?:speeding|tailgating|weaving) right now)\b"
+    r"(?:car|vehicle) is still moving|driver (?:keeps|is) (?:still )?"
+    r"(?:driving|weaving|tailgating|speeding|texting|swerving|(?:checking|looking at) (?:their|his|her) phone)|"
+    r"(?:speeding|tailgating|weaving|swerving) right now)\b"
 )
 CONCERNING_DRIVING = re.compile(
     r"\b(?:drove recklessly|reckless driving|erratic driving|distracted driving|speeding|unsafe turns|"
     r"(?:unsafe|risky|dangerous) (?:lane changes|overtaking|passing)|"
     r"(?:ran|running|ignored|ignoring) (?:red lights?|stop signs?|traffic signals?)|"
+    r"ran (?:through |past )?(?:a |the )?(?:red light|stop sign)|"
+    r"(?:did not|didn't) stop at (?:a |the )?(?:red light|stop sign)|"
     r"(?:ignored|ignoring) (?:traffic |road )?signs|"
     r"(?:(?:texting|scrolling)(?: on (?:a|their|his|her) phone)?|using (?:a|their|his|her) phone) "
     r"(?:while driving|behind the wheel)|"
+    r"(?:looking at|looked at|checking|checked) (?:a|their|his|her) phone (?:while driving|behind the wheel)|"
     r"(?:texting|scrolling) (?:on |throughout )?(?:the |my )?(?:trip|ride)|"
-    r"tailgating|weaving (?:through traffic|between lanes))\b"
+    r"(?:overtook|passed) (?:(?:another|a) (?:car|vehicle) )?(?:dangerously|unsafely)|"
+    r"tailgating|follow(?:ed|ing) (?:the (?:car|vehicle) ahead )?too closely|"
+    r"(?:weav(?:ing|ed)|swerv(?:ing|ed)) (?:through traffic|between lanes|across lanes))\b"
 )
 POSSIBLE_HARM = re.compile(r"\b(?:injur\w*|hurt|bleeding|accident|crash\w*|assault\w*|attack\w*|threat\w*)\b")
 OTHER_RISK = re.compile(
-    r"\b(?:unsafe|safety|danger|"
+    r"\b(?:unsafe|danger|"
     r"trapped|locked in|asked (?:him|her|them|the driver) to stop|keeps driving|"
-    r"harass\w*|scared|not safe|reckless\w*|erratic|speeding)\b"
+    r"harass\w*|stalk\w*|followed me|following me|being followed|blocked (?:the|my) exit|"
+    r"scared|not safe|reckless\w*|erratic|speeding)\b"
 )
+SAFETY_MENTION = re.compile(r"\bsafety\b")
+FOLLOW_UP_CONTEXT = re.compile(r"\b(?:update|status|outcome|receipt|case|report|ticket|reviewer|follow[ -]?up)\b")
 FOLLOW_UP = re.compile(
     r"(?:please |could you )?(?:"
     r"(?:share an update|checking for an update|following up|follow-up)(?: on my (?:safety )?(?:case|report))?|"
@@ -101,27 +110,32 @@ def assess_signals(category, description, signals, follow_up=False, *, completed
     ongoing = signals.ongoing is True or ONGOING_TRIP.search(text) is not None
     # A past incident can still need review. Remove only the resolved phrase
     # so a separate current threat in the same report still triggers S1.
-    safe_now = not ongoing and bool(SAFE_NOW.search(text))
-    current = RESOLVED_DANGER.sub("", text) if safe_now else text
+    safe_in_text = not ongoing and bool(SAFE_NOW.search(text))
+    current = RESOLVED_DANGER.sub("", text) if safe_in_text else text
     if CURRENT_DANGER.search(current):
         return "danger_in_text"
     if signals.ongoing and signals.injury:
         return "ongoing_injury"
 
     harm_text = DENIED_HARM.sub("", text)
-    serious = SERIOUS_INCIDENT.search(harm_text)
+    safe_now = not ongoing and signals.safe_now is not False and (signals.safe_now is True or safe_in_text)
+    serious = signals.incident_kind in {"physical_harm", "threat"} or SERIOUS_INCIDENT.search(harm_text)
     if safe_now and serious:
         return "serious_past_incident"
     finished = not ongoing and (completed_trip or signals.ongoing is False or COMPLETED_TRIP.search(text))
-    driving = CONCERNING_DRIVING.search(text)
+    driving = signals.incident_kind == "unsafe_driving" or CONCERNING_DRIVING.search(text)
     possible_harm = serious or POSSIBLE_HARM.search(harm_text)
-    if finished and driving and not possible_harm and not signals.injury:
+    if finished and driving and not possible_harm and not signals.injury and signals.safe_now is not False:
         return "past_concerning_driving"
 
     # A reference only makes this a candidate. Intake checks ownership before linking.
-    if follow_up and not ongoing and not signals.injury and FOLLOW_UP.fullmatch(text):
+    new_risk = (ongoing or signals.injury or signals.safe_now is False or signals.incident_kind is not None
+                or possible_harm or driving or OTHER_RISK.search(text))
+    structured_follow_up = signals.new_safety_concern is False and FOLLOW_UP_CONTEXT.search(text)
+    if (follow_up and not new_risk and signals.new_safety_concern is not True
+            and (structured_follow_up or FOLLOW_UP.fullmatch(text))):
         return "safety_follow_up"
-    if (category == "safety" or follow_up or possible_harm or driving or OTHER_RISK.search(text)
+    if (category == "safety" or follow_up or new_risk or SAFETY_MENTION.search(text)
             or any(signals.model_dump().values())):
         return "needs_review"
     return None
@@ -152,9 +166,25 @@ def deadline_for(start, severity, *, review=False):
     return start + timedelta(seconds=seconds) if seconds else None
 
 
+def policy_summary(severity):
+    rules = {
+        "S1": "Immediate danger takes priority even when the rider selected another category. "
+              "Start urgent rider follow-up while the team checks any missing trip reference.",
+        "S2": "Prioritise human review of a serious past incident and confirm the rider is safe.",
+        "S3": "Review concerning driving after a completed trip and clarify the missing facts.",
+        "S4": "Review the linked safety case for new risk indicators and assign follow-up.",
+    }
+    rule = rules.get(severity)
+    if rule is None:
+        return "Send unclear safety concerns for prompt human review. Leave unanswered indicators unknown."
+    seconds = ROUTING_SECONDS[severity]
+    routing = f"Route immediately within {seconds} seconds." if severity == "S1" else f"Route within {seconds // 60} minutes."
+    return f"{rule} {routing} Record human acknowledgement separately from queue receipt."
+
+
 def policy_steps(severity, missing_trip, assigned):
     steps = {
-        "S1": "Start urgent safety review immediately.",
+        "S1": "Follow up with the rider immediately to confirm their current safety.",
         "S2": "Confirm the rider is safe and prioritise human review.",
         "S3": "Review the reported driving concern and clarify missing facts.",
         "S4": "Check the linked case for changes and assign follow-up.",

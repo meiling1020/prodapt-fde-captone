@@ -11,7 +11,13 @@ type RevealedEvidence = {
   ocr?: { current?: LicenceScan; prior?: LicenceScan }
 }
 
-export function Reveal({ reference, field }: { reference: string; field: "phone" | "licence" }) {
+const revealFields = {
+  phone: { purpose: "verify_contact", show: "Reveal synthetic phone", hide: "Hide identifier", error: "Identifier unavailable." },
+  licence: { purpose: "verify_licence", show: "Reveal licence", hide: "Hide licence", error: "Licence reveal unavailable." },
+} as const
+
+export function Reveal({ reference, field }: { reference: string; field: keyof typeof revealFields }) {
+  const labels = revealFields[field]
   const [evidence, setEvidence] = useState<RevealedEvidence>()
   const [notice, setNotice] = useState("")
   const [busy, setBusy] = useState(false)
@@ -34,11 +40,11 @@ export function Reveal({ reference, field }: { reference: string; field: "phone"
     setBusy(true)
     try {
       const result = await api<RevealedEvidence>("/review/" + pathId(reference) + "/reveal",
-        { field, purpose: field === "licence" ? "verify_licence" : "verify_contact",
+        { field, purpose: labels.purpose,
           ...(field === "licence" && { include_image: true, include_previous: true }) })
       if (!document.hidden) setEvidence(result)
     } catch {
-      setNotice(field === "licence" ? "Licence reveal unavailable." : "Identifier unavailable.")
+      setNotice(labels.error)
     } finally {
       setBusy(false)
     }
@@ -46,12 +52,12 @@ export function Reveal({ reference, field }: { reference: string; field: "phone"
 
   return <form className="review-controls" onSubmit={show}>
     <button className="outline" disabled={busy || !!evidence}>
-      {field === "licence" ? "Reveal licence" : "Reveal synthetic phone"}
+      {labels.show}
     </button>
     {evidence && <div className={field === "licence" ? "revealed-licence" : undefined}>
       {field === "phone" && <output aria-label="synthetic phone">{evidence.value}</output>}{" "}
       <button className="outline" type="button" onClick={() => setEvidence(undefined)}>
-        {field === "licence" ? "Hide licence" : "Hide identifier"}
+        {labels.hide}
       </button>
       {field === "licence" && <div className="revealed-licence-images">
         {[

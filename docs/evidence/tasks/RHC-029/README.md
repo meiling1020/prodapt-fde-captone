@@ -62,3 +62,56 @@ backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/test_triage.p
 ```
 
 The comparison commands both exited 1 and preserved their aggregate reports. The focused command passed 69 checks in a clean snapshot. The full backend and dataset command above passed 337 checks with OCR enabled in the working checkout. The new development regressions cover resolved harm, active language, ordinary complaints, unlinked and foreign trips, unpublished records, future drop-offs, and ongoing reports. Existing tests also cover S4 ownership and the dedicated S1 receipt.
+
+## Structured Rider intake
+
+The Rider form now collects an optional current-safety answer and incident type. An affirmative current-safety answer and a serious incident can establish S2 after the urgent checks. An unanswered field stays unknown. The explicit follow-up path asks about new safety concerns and links a prior report only after the server verifies ownership. Contradictory danger cues still reach the urgent queue. The form continues to accept reports when the rider cannot supply the prior reference.
+
+Chrome exercised an S2 report and an S4 follow-up through the form, authenticated API and a separate SQLite connection. The API regression also checks missing and foreign links, an unanswered safety question, new risk, urgent language and denied Support access. The seeded legacy report check verifies that earlier stored indicators remain compatible.
+
+The backend suite passed all 338 checks. The frontend build and Chrome end-to-end test passed. The frozen-cohort scorer wrote the report and returned the expected blocked exit code.
+
+The [verified-trip replay](structured-intake-replay.json) remained at 64/100 on the frozen cohort, with 25/25 S1 receipts on time and zero false S1 escalations. Those reports predate the new answers. The browser and API checks demonstrate the new input path. A fresh, human-reviewed acceptance cohort with 25 cases per severity and verified S4 links remains pending.
+
+```sh
+COPILOT_VERIFY_LITEPARSE_OCR=1 backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests tests/evaluation.py -q -W error --tb=short -rs
+(cd frontend && npm run build && npm test)
+PYTHONPATH=backend backend/.venv/bin/python -W error -m scripts.evaluate_quality --verified-safety-trips --output .runtime/quality-structured-intake.json
+```
+
+## Receipt follow-ups and driving descriptions
+
+The safety receipt now opens the follow-up form with its previous-ticket reference filled in. The rider still answers whether there is a new concern, and intake verifies ownership. The action is offered for reports submitted in the Safety category. The Chrome scenario checks that an ordinary receipt lacks the action and that selecting it on a safety receipt creates the expected S4 link in SQLite.
+
+Development cases cover traffic-signal violations, distraction, unsafe passing, close following and lane movement. These cues qualify for S3 only after trip completion is established. Current descriptions and explicit ongoing indicators keep affected reports in restricted review. The [verified-trip replay](safety-receipt-replay.json) improved from 64/100 to 67/100 on identical inputs. S3 improved from 19/25 to 22/25. S1 remained at 25/25 on time, with zero false positives. S2 and S4 counts were unchanged. The exact-severity gate remains below 90/100, and the archived cohort still lacks 15 valid S4 reference links.
+
+The backend and scoring suite passed all 345 checks with OCR enabled. The frontend build and browser test passed. The evaluator returned exit 1 and preserved the blocked gate report.
+
+## Fresh safety review cohort
+
+The [review worksheet](safety-v2-review.csv) contains 100 synthetic reports with blank severity cells. Each row shows the submitted category, report text, structured answers, verified trip completion and whether the rider has an owned prior safety receipt. The cohort has 25 draft cases per severity, with a unique verified prior receipt for every draft S4 case. None of its descriptions exactly duplicates a report in the archived holdout or supplement.
+
+### Reviewer instructions
+
+1. Use the [review worksheet](safety-v2-review.csv) and [BR-08 rubric](../../../PRD.md#63-safety-triage). Review without opening the draft labels, predictions or scores.
+2. Save a separate copy and fill only `confirmed_severity` with `S1`, `S2`, `S3` or `S4` for each case. If the visible evidence supports prompt review with no exact severity, leave the cell blank and flag the case ID. If the reviewed set differs from the required 25 per severity, record the imbalance and keep the acceptance gate blocked.
+3. Submit the completed worksheet with an independent reviewer reference. The scorer compares all worksheet inputs to the frozen cohort, binds the labels and predictions to their digests, and records the outcome for the safety gate. The other RHC-029 gates remain separate.
+
+### Draft result · for implementers after blind review
+
+The [frozen predictions](safety-v2-predictions.json) were saved before opening the [draft labels](safety-v2-draft-labels.jsonl). The [provisional score](safety-v2-provisional-score.json) was **84/100**, including 21/25 S1, 19/25 S2, 19/25 S3 and 25/25 S4. All 25 correct S4 results had verified prior links. The 21 recognised S1 reports committed within 60 seconds with zero false S1 positives. Four reports drafted as S1 were unclassified and need independent adjudication. These scores describe the new sample and do not measure a change on the archived 67/100 cohort.
+
+Draft results always block acceptance. The submitted review worksheet must justify the final labels before this cohort can support the 90/100 severity and 25/25 timely S1 requirements. Keep the frozen inputs, predictions and original draft score for comparison if changes follow the review.
+
+### Replay and scoring
+
+Run from the capstone directory. The predictor opens a disposable SQLite database and exercises deterministic intake. The replay emits synthetic case IDs, severities and timings. For each S4 follow-up, it records a distinct earlier receipt through the same intake service. Use fresh output paths and replace the review worksheet and reviewer reference in the final command after human review.
+
+```sh
+mkdir -p .runtime
+PYTHONPATH=backend backend/.venv/bin/python -W error -m scripts.evaluate_safety_cohort review-packet --output .runtime/safety-v2-review.csv
+PYTHONPATH=backend backend/.venv/bin/python -W error -m scripts.evaluate_safety_cohort predict --output .runtime/safety-v2-predictions.json
+PYTHONPATH=backend backend/.venv/bin/python -W error -m scripts.evaluate_safety_cohort score --predictions docs/evidence/tasks/RHC-029/safety-v2-predictions.json --reviewed-packet .runtime/safety-v2-review-completed.csv --reviewer reviewer-reference --output .runtime/safety-v2-reviewed-score.json
+```
+
+The draft scoring command used the saved prediction file, `--draft-labels docs/evidence/tasks/RHC-029/safety-v2-draft-labels.jsonl` and a separate output file. It exited 1 as expected. A blank review worksheet exited 2 without writing a score. The focused suite passed 80 checks and the full backend and scoring suite passed 345 checks with OCR enabled. The archived cohort still scored 67/100 with identical severity counts after the replay refactor.

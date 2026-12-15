@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="323" viewBox="0 0 1400 323" role="img" aria-labelledby="title desc">
+<title id="title">What Discovery handed to the PRD</title>
+<desc id="desc">Gate 0 clarified role provenance. Gate 1 captured the scoped design, including consolidated Admin permissions and four specialists. Full Agent2Agent integration and broader fraud stay open as time permits.</desc>
+<defs><marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M1 1 6 3.5 1 6" fill="none" stroke="#667e94" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+<rect x="0" y="0" width="1400" height="323" rx="24" fill="#f4f7fb" stroke="none"/>
+<g font-family="Arial, sans-serif">
+<text x="44" y="59" fill="#132b45" font-size="38" font-weight="700">What Discovery handed to the PRD</text>
+<rect x="44" y="91" width="406" height="147" rx="14" fill="#e5f1f2" stroke="none"/>
+<text x="64" y="123" fill="#176663" font-size="23" font-weight="700">Gate 0 · Discovery approved</text>
+<text x="64" y="154" fill="#465e73" font-size="20" font-weight="400">Clarified assignment roles and</text>
+<text x="64" y="179" fill="#465e73" font-size="20" font-weight="400">the proposed prototype personas.</text>
+<path d="M458 165 L489 165" stroke="#667e94" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="500" y="91" width="399" height="147" rx="14" fill="#e8f1f8" stroke="none"/>
+<text x="520" y="123" fill="#235978" font-size="23" font-weight="700">Gate 1 · PRD approved</text>
+<text x="520" y="154" fill="#465e73" font-size="20" font-weight="400">Consolidated Admin duties and</text>
+<text x="520" y="179" fill="#465e73" font-size="20" font-weight="400">confirmed four software agents.</text>
+<path d="M907 165 L938 165" stroke="#667e94" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="950" y="91" width="406" height="147" rx="14" fill="#edf1f5" stroke="none"/>
+<text x="970" y="123" fill="#465e73" font-size="23" font-weight="700">Open design options</text>
+<text x="970" y="154" fill="#465e73" font-size="20" font-weight="400">Full A2A and broader fraud checks</text>
+<text x="970" y="179" fill="#465e73" font-size="20" font-weight="400">can follow as time permits.</text>
+<text x="44" y="282" fill="#132b45" font-size="21" font-weight="700">The PRD records agreed requirements. The decision log records assumptions and open questions.</text>
+</g>
+</svg>

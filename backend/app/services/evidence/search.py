@@ -26,6 +26,12 @@ MODEL = Path(__file__).resolve().parents[4] / ".runtime" / "minilm"
 MODEL_FILES = ("config.json", "model.onnx", "special_tokens_map.json",
                  "tokenizer_config.json", "tokenizer.json", "vocab.txt")
 WORKER = ThreadPoolExecutor(max_workers=1)
+EVIDENCE_COLLECTION = "protected_minilm_v1"
+POLICY_PDF_COLLECTION = "policy_pdf_minilm_v1"
+
+
+def index_path(db_path):
+    return Path(db_path).resolve().with_suffix(".chroma")
 
 
 def fuse(*rankings):
@@ -57,8 +63,8 @@ def model():
     return encoder
 
 
-@lru_cache(maxsize=4)
-def collection(path):
+@lru_cache(maxsize=8)
+def collection(path, name=EVIDENCE_COLLECTION):
     # Chroma 1.5 uses this deprecated asyncio helper during import on Python 3.14.
     with warnings.catch_warnings():
         warnings.filterwarnings("ignore", "'asyncio.iscoroutinefunction' is deprecated",
@@ -67,34 +73,66 @@ def collection(path):
         from chromadb.config import Settings
 
     client = chromadb.PersistentClient(path=str(path), settings=Settings(anonymized_telemetry=False))
-    return client.get_or_create_collection("protected_minilm_v1", embedding_function=None)
+    return client.get_or_create_collection(name, embedding_function=None)
 
 
-def vectors(path, partition, chunks, query):
-    """Reuse unchanged embeddings. Chroma stores opaque IDs, never source text."""
-    store = collection(path)
-    old = set(store.get(where={"partition": partition}, include=[])["ids"])
-    stale = old - chunks.keys()
-    if stale:
-        store.delete(ids=sorted(stale))
+def sync_vectors(path, partition, chunks, *, metadata=None, collection_name=EVIDENCE_COLLECTION):
+    """Reconcile one partition. Never store passage text in Chroma."""
+    store = collection(path, collection_name)
+    existing = store.get(where={"partition": partition}, include=["metadatas"] if metadata else [])
+    old = set(existing["ids"])
+    rows = {key: dict(metadata[key] if metadata else {}, partition=partition) for key in chunks}
     missing = sorted(chunks.keys() - old)
     if missing:
         store.upsert(ids=missing, embeddings=model()([chunks[k] for k in missing]),
-                     metadatas=[{"partition": partition} for _ in missing])
+                     metadatas=[rows[key] for key in missing])
+    if metadata:
+        changed = [key for key, previous in zip(existing["ids"], existing["metadatas"])
+                   if key in rows and previous != rows[key]]
+        if changed:
+            store.update(ids=changed, metadatas=[rows[key] for key in changed])
+    stale = old - chunks.keys()
+    if stale:
+        store.delete(ids=sorted(stale))
+    return store
+
+
+def model_ready():
+    return all((MODEL / "onnx" / name).is_file() for name in MODEL_FILES)
+
+
+def vectors(path, partition, chunks, query):
+    store = sync_vectors(path, partition, chunks)
+    return query_vectors(store, chunks, query)
+
+
+def indexed_vectors(path, partition, chunks, query):
+    """Use a published PDF partition only when all selected vectors are present."""
+    if not (path / "chroma.sqlite3").is_file():
+        return []
+    store = collection(path, POLICY_PDF_COLLECTION)
+    ids = store.get(ids=sorted(chunks), where={"partition": partition}, include=[])["ids"]
+    if set(ids) != chunks.keys():
+        return []
+    return query_vectors(store, chunks, query)
+
+
+def query_vectors(store, chunks, query):
     # Restrict candidates before nearest-neighbour ranking, including after a rebuild.
     return store.query(ids=sorted(chunks), query_embeddings=model()([query]),
                        n_results=min(settings.search_candidates, len(chunks)), include=[])["ids"][0]
 
 
-def rank(path, partition, chunks, query):
+def rank(path, partition, chunks, query, *, preindexed=False):
     """A missing model or a slow vector index must never widen permissions."""
     started = monotonic()
     lexical = keywords(chunks, query) if chunks else []
     mode, result = "bm25_only", lexical[:settings.search_top_k]
     try:
         # Only explicit setup may download model files. Offline starts remain usable.
-        if chunks and all((MODEL / "onnx" / name).is_file() for name in MODEL_FILES):
-            job = WORKER.submit(vectors, path, partition, chunks, query)
+        if chunks and model_ready():
+            vector_search = indexed_vectors if preindexed else vectors
+            job = WORKER.submit(vector_search, path, partition, chunks, query)
             try:
                 semantic = job.result(timeout=settings.vector_timeout_seconds)
             finally:
@@ -149,7 +187,7 @@ def policy_search(db, scope, route=None):
     citation, clauses = source
     # The stable key binds the exact reviewed wording to its source and version.
     chunks = {sha256(f"{citation}/{line}".encode()).hexdigest(): line for line in clauses}
-    path = Path(db.get_bind().url.database).with_suffix(".chroma")
+    path = index_path(db.get_bind().url.database)
     partition = sha256(citation.encode()).hexdigest()
     # The full policy already passed the mandatory checks. Rank explanatory text only.
     query = "fare fixed fee rate refundable balance"
@@ -220,7 +258,7 @@ def similar(engine, actor_id, city, category, start, end):
             return []
         chunks = {key: text for key, (_, text) in sources.items()}
         partition = sha256(str(args).encode()).hexdigest()
-        result = rank(Path(engine.url.database).with_suffix(".chroma"), partition, chunks, category)
+        result = rank(index_path(engine.url.database), partition, chunks, category)
         if connection.exec_driver_sql("PRAGMA data_version").scalar() != version:
             db.expire_all()
             current = related_sources(db, *args)

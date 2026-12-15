@@ -3396,6 +3396,7 @@ dependencies = [
     { name = "mcp" },
     { name = "pillow" },
     { name = "pydantic-settings" },
+    { name = "pypdf" },
     { name = "pyproj", version = "3.7.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "pyproj", version = "3.8.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "rank-bm25" },
@@ -3411,7 +3412,6 @@ ocr = [
 [package.dev-dependencies]
 dev = [
     { name = "pyarrow" },
-    { name = "pypdf" },
     { name = "pyshp" },
     { name = "pytest" },
 ]
@@ -3428,6 +3428,7 @@ requires-dist = [
     { name = "mcp", specifier = ">=1.12,<2" },
     { name = "pillow", specifier = ">=13.0.0" },
     { name = "pydantic-settings", specifier = ">=2.12,<3" },
+    { name = "pypdf", specifier = ">=7.3.1" },
     { name = "pyproj", specifier = ">=3.7.2" },
     { name = "rank-bm25", specifier = ">=0.2.2,<1" },
     { name = "sqlalchemy", specifier = ">=2.0,<3" },
@@ -3438,7 +3439,6 @@ provides-extras = ["ocr"]
 [package.metadata.requires-dev]
 dev = [
     { name = "pyarrow", specifier = ">=26.0.1" },
-    { name = "pypdf", specifier = ">=7.3.1" },
     { name = "pyshp", specifier = ">=3.1.14" },
     { name = "pytest", specifier = ">=8" },
 ]

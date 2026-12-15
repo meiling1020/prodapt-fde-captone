@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="498" viewBox="0 0 1400 498" role="img" aria-labelledby="title desc">
+<title id="title">Which path does the evidence take?</title>
+<desc id="desc">Normal investigations use scoped evidence, while S1 routing goes directly to the restricted team independently of model and MCP availability. Refund and temporary suspension proposals require separate authority before simulated execution.</desc>
+<defs><marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M1 1 6 3.5 1 6" fill="none" stroke="#667e94" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+<rect x="0" y="0" width="1400" height="498" rx="24" fill="#f4f7fb" stroke="none"/>
+<g font-family="Arial, sans-serif">
+<text x="44" y="59" fill="#132b45" font-size="38" font-weight="700">Which path does the evidence take?</text>
+<text x="44" y="108" fill="#286582" font-size="17" font-weight="700">EVIDENCE-BASED INVESTIGATION</text>
+<rect x="44" y="124" width="406" height="100" rx="14" fill="#e8f1f8" stroke="none"/>
+<text x="64" y="156" fill="#235978" font-size="23" font-weight="700">Load and link evidence</text>
+<text x="64" y="187" fill="#465e73" font-size="20" font-weight="400">Validate and reconcile sources.</text>
+<path d="M458 173 L489 173" stroke="#667e94" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="500" y="124" width="399" height="100" rx="14" fill="#e8f1f8" stroke="none"/>
+<text x="520" y="156" fill="#235978" font-size="23" font-weight="700">Check permitted evidence</text>
+<text x="520" y="187" fill="#465e73" font-size="20" font-weight="400">Reconstruct, compare or rank.</text>
+<path d="M907 173 L938 173" stroke="#667e94" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="950" y="124" width="406" height="100" rx="14" fill="#e5f1f2" stroke="none"/>
+<text x="970" y="156" fill="#176663" font-size="23" font-weight="700">Cite or abstain</text>
+<text x="970" y="187" fill="#465e73" font-size="20" font-weight="400">Give a finding or refer for review.</text>
+<text x="44" y="266" fill="#97382d" font-size="17" font-weight="700">IMMEDIATE SAFETY ROUTE</text>
+<rect x="44" y="280" width="406" height="100" rx="14" fill="#fff0ec" stroke="none"/>
+<text x="64" y="312" fill="#97382d" font-size="23" font-weight="700">Deterministic intake rules</text>
+<text x="64" y="343" fill="#465e73" font-size="20" font-weight="400">Check danger across categories.</text>
+<path d="M458 329 L489 329" stroke="#667e94" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="500" y="280" width="399" height="100" rx="14" fill="#fff0ec" stroke="none"/>
+<text x="520" y="312" fill="#97382d" font-size="23" font-weight="700">Restricted human queue</text>
+<text x="520" y="343" fill="#465e73" font-size="20" font-weight="400">S1 receipt within 60 seconds.</text>
+<path d="M907 329 L938 329" stroke="#667e94" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="950" y="280" width="406" height="100" rx="14" fill="#fff0ec" stroke="none"/>
+<text x="970" y="312" fill="#97382d" font-size="23" font-weight="700">Guidance and acknowledgement</text>
+<text x="970" y="343" fill="#465e73" font-size="20" font-weight="400">Model and MCP are optional here.</text>
+<rect x="44" y="401" width="1312" height="66" rx="14" fill="#fff0d9" stroke="none"/>
+<text x="64" y="429" fill="#83541d" font-size="21" font-weight="700">Sensitive actions</text>
+<text x="64" y="453" fill="#465e73" font-size="19" font-weight="400">Evidence, impact and policy → separate authorised decision → simulated execution → verification and audit.</text>
+</g>
+</svg>

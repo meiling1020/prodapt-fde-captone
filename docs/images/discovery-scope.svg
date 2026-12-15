@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="374" viewBox="0 0 1400 374" role="img" aria-labelledby="title desc">
+<title id="title">What the prototype is designed to cover</title>
+<desc id="desc">The scope calls for a working core, explicitly simulated external actions and deferred production extensions. The internal Support-to-Fraud GPS handoff belongs to the working scope, while full Agent2Agent protocol integration stays open.</desc>
+<defs><marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M1 1 6 3.5 1 6" fill="none" stroke="#667e94" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+<rect x="0" y="0" width="1400" height="374" rx="24" fill="#f4f7fb" stroke="none"/>
+<g font-family="Arial, sans-serif">
+<text x="44" y="59" fill="#132b45" font-size="38" font-weight="700">What the prototype is designed to cover</text>
+<rect x="44" y="90" width="421" height="198" rx="14" fill="#e8f1f8" stroke="none"/>
+<text x="64" y="122" fill="#235978" font-size="23" font-weight="700">Working slice</text>
+<text x="64" y="153" fill="#465e73" font-size="20" font-weight="400">Four sources and ranked incidents</text>
+<text x="64" y="178" fill="#465e73" font-size="20" font-weight="400">Disputes, safety and licence OCR</text>
+<text x="64" y="203" fill="#465e73" font-size="20" font-weight="400">Four agents with shared MCP tools</text>
+<text x="64" y="228" fill="#465e73" font-size="20" font-weight="400">One Support–Fraud GPS handoff</text>
+<text x="64" y="253" fill="#465e73" font-size="20" font-weight="400">Protected console and audit</text>
+<rect x="489" y="90" width="421" height="198" rx="14" fill="#fff0d9" stroke="none"/>
+<text x="509" y="122" fill="#83541d" font-size="23" font-weight="700">Simulated services</text>
+<text x="509" y="153" fill="#465e73" font-size="20" font-weight="400">Maps and routing</text>
+<text x="509" y="178" fill="#465e73" font-size="20" font-weight="400">Refunds and temporary suspensions</text>
+<text x="509" y="203" fill="#465e73" font-size="20" font-weight="400">Telephony and notifications</text>
+<text x="509" y="228" fill="#465e73" font-size="20" font-weight="400">Background checks</text>
+<rect x="934" y="90" width="422" height="198" rx="14" fill="#edf1f5" stroke="none"/>
+<text x="954" y="122" fill="#465e73" font-size="23" font-weight="700">Production design</text>
+<text x="954" y="153" fill="#465e73" font-size="20" font-weight="400">Full Agent2Agent protocol</text>
+<text x="954" y="178" fill="#465e73" font-size="20" font-weight="400">Wider fraud, surge and ETA checks</text>
+<text x="954" y="203" fill="#465e73" font-size="20" font-weight="400">Capacity and data retention</text>
+<text x="954" y="228" fill="#465e73" font-size="20" font-weight="400">Legal disclosure at scale</text>
+<text x="44" y="334" fill="#132b45" font-size="22" font-weight="700">Refunds and temporary suspensions require separate human approval before simulated execution.</text>
+</g>
+</svg>

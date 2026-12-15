@@ -1,0 +1,597 @@
+{
+  "schema_version": 1,
+  "corpus": "RideDesk synthetic policy RAG fixtures",
+  "synthetic": true,
+  "sources_reviewed": "2026-12-15",
+  "sources": {
+    "uber-fare": {
+      "title": "Uber Help / Upfront fare differences",
+      "url": "https://help.uber.com/riders/article/my-fare-doesnt-match-the-upfront-fare-i-was-shown?nodeId=8e7a91c7-f4c5-40d5-a4e3-6a8f483340d0"
+    },
+    "uber-hold": {
+      "title": "Uber Help / Authorization holds",
+      "url": "https://help.uber.com/en/riders/article/authorization-holds---faq?nodeId=76f2f840-9780-4f14-96bd-6551c96c8bee"
+    },
+    "uber-india": {
+      "title": "Uber Help / India customer support",
+      "url": "https://help.uber.com/riders/article/india-customer-support?nodeId=9de54d31-c25e-4020-8873-62a3165b2bfd"
+    },
+    "uber-cancel": {
+      "title": "Uber Help / Cancellation fee review",
+      "url": "https://help.uber.com/riders/article/%E8%A6%86%E6%A0%B8%E5%8F%96%E6%B6%88%E8%B2%BB%E7%94%A8?nodeId=1bfea6b2-05cf-410f-bab7-52216e4f104b"
+    },
+    "uber-docs": {
+      "title": "Uber India / Required driver documents",
+      "url": "https://www.uber.com/in/en/drive/requirements/documents/"
+    },
+    "uber-community": {
+      "title": "Uber India / General community guidelines",
+      "url": "https://www.uber.com/in/en/legal/general-community-guidelines/"
+    },
+    "lyft-pricing": {
+      "title": "Lyft Help / Ride pricing and charges",
+      "url": "https://help.lyft.com/hc/en-us/all/articles/115012925707-Fares-and-Payment"
+    },
+    "lyft-lost": {
+      "title": "Lyft Help / Lost and found for riders",
+      "url": "https://help.lyft.com/hc/en-us/all/articles/115012922987-Lost-"
+    },
+    "morth": {
+      "title": "India MoRTH / Motor Vehicle Aggregator Guidelines 2025, section 11",
+      "url": "https://morth.nic.in/sites/default/files/circulars_document/MV-Aggregators-Guidelines-2025%20-%20English%20and%20Hindi.pdf#page=12"
+    },
+    "nyc-311": {
+      "title": "NYC311 / Car Services",
+      "url": "https://portal.311.nyc.gov/article/?kanumber=KA-03372"
+    },
+    "uber-privacy": {
+      "title": "Uber / Rider privacy notice, location data",
+      "url": "https://tb-static.uber.com/prod/udam-documents/01480a84-2138-4f2d-a1d6-a4e73e41424a.pdf#page=8"
+    }
+  },
+  "documents": [
+    {
+      "doc_id": "RD-FAR-BLR",
+      "policy_id": "RD-FAR-BLR-v1",
+      "version": 1,
+      "title": "Fare disputes and route evidence",
+      "file": "pdfs/RD-FAR-BLR-v1.pdf",
+      "sha256": "6ae71fd3b464d8aacca77124bb7f5fd6ddc7a0ac6c6a29c8c423f2bc8248b8da",
+      "city": "Bengaluru",
+      "category": "fare",
+      "access_label": "support",
+      "effective_from": "2025-01-01T00:00:00Z",
+      "effective_to": "2026-01-01T00:00:00Z",
+      "event_basis": "trip_pickup",
+      "overrides_global": false,
+      "source_ids": [
+        "uber-fare"
+      ],
+      "sections": [
+        {
+          "clause_id": "RD-FAR-BLR-v1-01",
+          "heading": "Booking estimate and disputed charge",
+          "page": 1
+        },
+        {
+          "clause_id": "RD-FAR-BLR-v1-02",
+          "heading": "Distance excess and GPS quality",
+          "page": 1
+        },
+        {
+          "clause_id": "RD-FAR-BLR-v1-03",
+          "heading": "Verified overcharge and refund cap",
+          "page": 1
+        },
+        {
+          "clause_id": "RD-FAR-BLR-v1-04",
+          "heading": "Archived fare review record",
+          "page": 1
+        },
+        {
+          "clause_id": "RD-FAR-BLR-v1-05",
+          "heading": "Independent refund approval",
+          "page": 1
+        }
+      ]
+    },
+    {
+      "doc_id": "RD-FAR-BLR",
+      "policy_id": "RD-FAR-BLR-v2",
+      "version": 2,
+      "title": "Fare disputes and route evidence",
+      "file": "pdfs/RD-FAR-BLR-v2.pdf",
+      "sha256": "72d48ea07e4e484803cb5558a3e4bd0277288442c1214d38cf0d7bbf9f5cadc9",
+      "city": "Bengaluru",
+      "category": "fare",
+      "access_label": "support",
+      "effective_from": "2026-01-01T00:00:00Z",
+      "effective_to": "2027-01-01T00:00:00Z",
+      "event_basis": "trip_pickup",
+      "overrides_global": false,
+      "source_ids": [
+        "uber-fare",
+        "lyft-pricing"
+      ],
+      "sections": [
+        {
+          "clause_id": "RD-FAR-BLR-v2-01",
+          "heading": "Upfront estimate and final fare",
+          "page": 1
+        },
+        {
+          "clause_id": "RD-FAR-BLR-v2-02",
+          "heading": "Distance excess and GPS quality",
+          "page": 1
+        },
+        {
+          "clause_id": "RD-FAR-BLR-v2-03",
+          "heading": "Verified overcharge and refund cap",
+          "page": 1
+        },
+        {
+          "clause_id": "RD-FAR-BLR-v2-04",
+          "heading": "Itemised fare review record",
+          "page": 1
+        },
+        {
+          "clause_id": "RD-FAR-BLR-v2-05",
+          "heading": "Independent refund approval",
+          "page": 1
+        }
+      ]
+    },
+    {
+      "doc_id": "RD-FAR-NYC",
+      "policy_id": "RD-FAR-NYC-v1",
+      "version": 1,
+      "title": "For-hire trip fare disputes",
+      "file": "pdfs/RD-FAR-NYC-v1.pdf",
+      "sha256": "2df0bb282a7aceca0334734770e6f05962dba869cfc30b41d1cee951d6c52a55",
+      "city": "NYC",
+      "category": "fare",
+      "access_label": "support",
+      "effective_from": "2026-01-01T00:00:00Z",
+      "effective_to": "2027-01-01T00:00:00Z",
+      "event_basis": "trip_pickup",
+      "overrides_global": false,
+      "source_ids": [
+        "nyc-311",
+        "lyft-pricing"
+      ],
+      "sections": [
+        {
+          "clause_id": "RD-FAR-NYC-v1-01",
+          "heading": "Prearranged trip price and USD receipt",
+          "page": 1
+        },
+        {
+          "clause_id": "RD-FAR-NYC-v1-02",
+          "heading": "Distance excess and GPS quality",
+          "page": 1
+        },
+        {
+          "clause_id": "RD-FAR-NYC-v1-03",
+          "heading": "Verified overcharge and refund cap",
+          "page": 1
+        },
+        {
+          "clause_id": "RD-FAR-NYC-v1-04",
+          "heading": "Toll and surcharge reconciliation",
+          "page": 1
+        },
+        {
+          "clause_id": "RD-FAR-NYC-v1-05",
+          "heading": "Independent refund approval",
+          "page": 1
+        }
+      ]
+    },
+    {
+      "doc_id": "RD-FAR-DEM",
+      "policy_id": "RD-FAR-DEM-v1",
+      "version": 1,
+      "title": "Demo fare disputes and route evidence",
+      "file": "pdfs/RD-FAR-DEM-v1.pdf",
+      "sha256": "85d5953813bc837afa6e9eab7f2990d4ad6b052ceba36b16044a9912399bc79f",
+      "city": "Demo",
+      "category": "fare",
+      "access_label": "support",
+      "effective_from": "2026-01-01T00:00:00Z",
+      "effective_to": "2027-01-01T00:00:00Z",
+      "event_basis": "trip_pickup",
+      "overrides_global": false,
+      "source_ids": [
+        "uber-fare"
+      ],
+      "sections": [
+        {
+          "clause_id": "RD-FAR-DEM-v1-01",
+          "heading": "Verified detour overcharge and refund cap",
+          "page": 1
+        },
+        {
+          "clause_id": "RD-FAR-DEM-v1-02",
+          "heading": "Distance excess and GPS quality",
+          "page": 1
+        },
+        {
+          "clause_id": "RD-FAR-DEM-v1-03",
+          "heading": "Route change evidence and manual review",
+          "page": 1
+        },
+        {
+          "clause_id": "RD-FAR-DEM-v1-04",
+          "heading": "Independent refund approval",
+          "page": 1
+        }
+      ]
+    },
+    {
+      "doc_id": "RD-PAY-GLB",
+      "policy_id": "RD-PAY-GLB-v1",
+      "version": 1,
+      "title": "Card holds and duplicate settlements",
+      "file": "pdfs/RD-PAY-GLB-v1.pdf",
+      "sha256": "f17b2a13d8b32527cfc21e1d9253d20e49738754ba4c6b449e23f13ffbf29e69",
+      "city": "global",
+      "category": "payment",
+      "access_label": "support",
+      "effective_from": "2026-01-01T00:00:00Z",
+      "effective_to": "2027-01-01T00:00:00Z",
+      "event_basis": "payment_event",
+      "overrides_global": false,
+      "source_ids": [
+        "uber-hold"
+      ],
+      "sections": [
+        {
+          "clause_id": "RD-PAY-GLB-v1-01",
+          "heading": "Pending authorisation hold",
+          "page": 1
+        },
+        {
+          "clause_id": "RD-PAY-GLB-v1-02",
+          "heading": "Duplicate capture evidence",
+          "page": 1
+        },
+        {
+          "clause_id": "RD-PAY-GLB-v1-03",
+          "heading": "Prior corrections and refund overlap",
+          "page": 1
+        },
+        {
+          "clause_id": "RD-PAY-GLB-v1-04",
+          "heading": "Uncertain settlement",
+          "page": 1
+        }
+      ]
+    },
+    {
+      "doc_id": "RD-PAY-BLR",
+      "policy_id": "RD-PAY-BLR-v1",
+      "version": 1,
+      "title": "Bengaluru digital payment disputes",
+      "file": "pdfs/RD-PAY-BLR-v1.pdf",
+      "sha256": "ccd06231786c6598133b984d45b2980e35866a9d1e2dfb00c089ca51f2ba8566",
+      "city": "Bengaluru",
+      "category": "payment",
+      "access_label": "support",
+      "effective_from": "2026-01-01T00:00:00Z",
+      "effective_to": "2027-01-01T00:00:00Z",
+      "event_basis": "payment_event",
+      "overrides_global": true,
+      "source_ids": [
+        "uber-hold",
+        "uber-india"
+      ],
+      "sections": [
+        {
+          "clause_id": "RD-PAY-BLR-v1-01",
+          "heading": "Pending hold and completed payment",
+          "page": 1
+        },
+        {
+          "clause_id": "RD-PAY-BLR-v1-02",
+          "heading": "Card and UPI duplicate capture evidence",
+          "page": 1
+        },
+        {
+          "clause_id": "RD-PAY-BLR-v1-03",
+          "heading": "Cash on a digital trip",
+          "page": 1
+        },
+        {
+          "clause_id": "RD-PAY-BLR-v1-04",
+          "heading": "Correction and refund approval",
+          "page": 1
+        }
+      ]
+    },
+    {
+      "doc_id": "RD-CAN-GLB",
+      "policy_id": "RD-CAN-GLB-v1",
+      "version": 1,
+      "title": "Cancellation and no-show fees",
+      "file": "pdfs/RD-CAN-GLB-v1.pdf",
+      "sha256": "b115347809508fdadd22502557c8912b48938d6e5f788f18d5b45f3a0ef816c1",
+      "city": "global",
+      "category": "cancellation",
+      "access_label": "support",
+      "effective_from": "2026-01-01T00:00:00Z",
+      "effective_to": "2027-01-01T00:00:00Z",
+      "event_basis": "cancellation_event",
+      "overrides_global": false,
+      "source_ids": [
+        "uber-cancel",
+        "uber-india"
+      ],
+      "sections": [
+        {
+          "clause_id": "RD-CAN-GLB-v1-01",
+          "heading": "Review evidence for a cancellation fee",
+          "page": 1
+        },
+        {
+          "clause_id": "RD-CAN-GLB-v1-02",
+          "heading": "Driver arrival and rider no-show",
+          "page": 1
+        },
+        {
+          "clause_id": "RD-CAN-GLB-v1-03",
+          "heading": "Safety-related cancellation",
+          "page": 1
+        },
+        {
+          "clause_id": "RD-CAN-GLB-v1-04",
+          "heading": "Fee correction",
+          "page": 1
+        }
+      ]
+    },
+    {
+      "doc_id": "RD-LOST-GLB",
+      "policy_id": "RD-LOST-GLB-v1",
+      "version": 1,
+      "title": "Lost property and masked contact",
+      "file": "pdfs/RD-LOST-GLB-v1.pdf",
+      "sha256": "bef5cdc158aefe51a06cd80a3798086e4a41b91a60a08d7e45e0be65bf6474c8",
+      "city": "global",
+      "category": "lost_item",
+      "access_label": "support",
+      "effective_from": "2026-01-01T00:00:00Z",
+      "effective_to": "2027-01-01T00:00:00Z",
+      "event_basis": "report_intake",
+      "overrides_global": false,
+      "source_ids": [
+        "lyft-lost",
+        "uber-india"
+      ],
+      "sections": [
+        {
+          "clause_id": "RD-LOST-GLB-v1-01",
+          "heading": "Trip and item identification",
+          "page": 1
+        },
+        {
+          "clause_id": "RD-LOST-GLB-v1-02",
+          "heading": "Masked driver contact",
+          "page": 1
+        },
+        {
+          "clause_id": "RD-LOST-GLB-v1-03",
+          "heading": "Return and case closure",
+          "page": 1
+        },
+        {
+          "clause_id": "RD-LOST-GLB-v1-04",
+          "heading": "Unsafe contact",
+          "page": 1
+        }
+      ]
+    },
+    {
+      "doc_id": "RD-SAF-GLB",
+      "policy_id": "RD-SAF-GLB-v1",
+      "version": 1,
+      "title": "Safety triage and queue delivery",
+      "file": "pdfs/RD-SAF-GLB-v1.pdf",
+      "sha256": "71e6ebaf145edb92a77d555eee0eabc0bf6ee484f2b01ca2e77aa25135aafe8e",
+      "city": "global",
+      "category": "safety",
+      "access_label": "safety",
+      "effective_from": "2026-01-01T00:00:00Z",
+      "effective_to": "2027-01-01T00:00:00Z",
+      "event_basis": "validated_intake",
+      "overrides_global": false,
+      "source_ids": [
+        "uber-india",
+        "uber-community"
+      ],
+      "sections": [
+        {
+          "clause_id": "RD-SAF-GLB-v1-01",
+          "heading": "S1 critical: immediate danger",
+          "page": 1
+        },
+        {
+          "clause_id": "RD-SAF-GLB-v1-02",
+          "heading": "S2 high: serious incident after reaching safety",
+          "page": 1
+        },
+        {
+          "clause_id": "RD-SAF-GLB-v1-03",
+          "heading": "S3 medium and S4 low",
+          "page": 1
+        },
+        {
+          "clause_id": "RD-SAF-GLB-v1-04",
+          "heading": "Receipt, acknowledgement and unknown facts",
+          "page": 1
+        }
+      ]
+    },
+    {
+      "doc_id": "RD-SUS-GLB",
+      "policy_id": "RD-SUS-GLB-v1",
+      "version": 1,
+      "title": "Temporary driver suspension and review",
+      "file": "pdfs/RD-SUS-GLB-v1.pdf",
+      "sha256": "2ae893efd50bc7e51c9eec951003597252296a36f4f03370d816a7a3d879e109",
+      "city": "global",
+      "category": "suspension",
+      "access_label": "safety",
+      "effective_from": "2026-01-01T00:00:00Z",
+      "effective_to": "2027-01-01T00:00:00Z",
+      "event_basis": "proposal_time",
+      "overrides_global": false,
+      "source_ids": [
+        "uber-community"
+      ],
+      "sections": [
+        {
+          "clause_id": "RD-SUS-GLB-v1-01",
+          "heading": "Evidence and scope",
+          "page": 1
+        },
+        {
+          "clause_id": "RD-SUS-GLB-v1-02",
+          "heading": "Independent trust and safety approval",
+          "page": 1
+        },
+        {
+          "clause_id": "RD-SUS-GLB-v1-03",
+          "heading": "Simulated suspension and verification",
+          "page": 1
+        },
+        {
+          "clause_id": "RD-SUS-GLB-v1-04",
+          "heading": "Reversal and unresolved effects",
+          "page": 1
+        }
+      ]
+    },
+    {
+      "doc_id": "RD-LIC-BLR",
+      "policy_id": "RD-LIC-BLR-v1",
+      "version": 1,
+      "title": "Driver licence and document review",
+      "file": "pdfs/RD-LIC-BLR-v1.pdf",
+      "sha256": "b80811b31617479c235340b6510d8789ac7e3a4718be5ba8038322ca1e368498",
+      "city": "Bengaluru",
+      "category": "licence",
+      "access_label": "compliance",
+      "effective_from": "2026-01-01T00:00:00Z",
+      "effective_to": "2027-01-01T00:00:00Z",
+      "event_basis": "document_review",
+      "overrides_global": false,
+      "source_ids": [
+        "uber-docs",
+        "morth"
+      ],
+      "sections": [
+        {
+          "clause_id": "RD-LIC-BLR-v1-01",
+          "heading": "Document type and scope",
+          "page": 1
+        },
+        {
+          "clause_id": "RD-LIC-BLR-v1-02",
+          "heading": "Licence expiry in the issuing jurisdiction",
+          "page": 1
+        },
+        {
+          "clause_id": "RD-LIC-BLR-v1-03",
+          "heading": "Tokenised field and prior-record comparison",
+          "page": 1
+        },
+        {
+          "clause_id": "RD-LIC-BLR-v1-04",
+          "heading": "Protected originals and safe preview",
+          "page": 1
+        }
+      ]
+    },
+    {
+      "doc_id": "RD-GPS-GLB",
+      "policy_id": "RD-GPS-GLB-v1",
+      "version": 1,
+      "title": "GPS inconsistencies and fare investigation",
+      "file": "pdfs/RD-GPS-GLB-v1.pdf",
+      "sha256": "9e4369d9ec0121bc048354552adc3d9a564f2e32910b0eb562fe97802ed29bdf",
+      "city": "global",
+      "category": "fraud",
+      "access_label": "support",
+      "effective_from": "2026-01-01T00:00:00Z",
+      "effective_to": "2027-01-01T00:00:00Z",
+      "event_basis": "trip_pickup",
+      "overrides_global": false,
+      "source_ids": [
+        "uber-fare"
+      ],
+      "sections": [
+        {
+          "clause_id": "RD-GPS-GLB-v1-01",
+          "heading": "Implausible jump and route deviations",
+          "page": 1
+        },
+        {
+          "clause_id": "RD-GPS-GLB-v1-02",
+          "heading": "Sampling integrity",
+          "page": 1
+        },
+        {
+          "clause_id": "RD-GPS-GLB-v1-03",
+          "heading": "Scoped handoff and evidence version",
+          "page": 1
+        },
+        {
+          "clause_id": "RD-GPS-GLB-v1-04",
+          "heading": "Manual review",
+          "page": 1
+        }
+      ]
+    },
+    {
+      "doc_id": "RD-PRI-GLB",
+      "policy_id": "RD-PRI-GLB-v1",
+      "version": 1,
+      "title": "Privacy and protected policy retrieval",
+      "file": "pdfs/RD-PRI-GLB-v1.pdf",
+      "sha256": "26231ffeecc72289b1dbd69a61ec7eed34b7743246004b509d7bd3bdfc957448",
+      "city": "global",
+      "category": "privacy",
+      "access_label": "support",
+      "effective_from": "2026-01-01T00:00:00Z",
+      "effective_to": "2027-01-01T00:00:00Z",
+      "event_basis": "request_time",
+      "overrides_global": false,
+      "source_ids": [
+        "uber-privacy",
+        "uber-india"
+      ],
+      "sections": [
+        {
+          "clause_id": "RD-PRI-GLB-v1-01",
+          "heading": "Data minimisation before indexing",
+          "page": 1
+        },
+        {
+          "clause_id": "RD-PRI-GLB-v1-02",
+          "heading": "Pre-filter both retrieval branches",
+          "page": 1
+        },
+        {
+          "clause_id": "RD-PRI-GLB-v1-03",
+          "heading": "Source and citation verification",
+          "page": 1
+        },
+        {
+          "clause_id": "RD-PRI-GLB-v1-04",
+          "heading": "Entitled unmasking",
+          "page": 1
+        }
+      ]
+    }
+  ]
+}

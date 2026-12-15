@@ -305,6 +305,18 @@ async def test_suspension_requires_assigned_documented_safety_review(action_acce
             await login("ADM-01")
         result = await client.get(f"/actions/draft/{ticket_id}", params={"action_type": "deactivate_driver"})
         assert result.status_code == expected
+
+    path = "/tickets/admin-workbench"
+    rows = {row["ticket_id"]: row for row in (await client.get(path)).json()["items"]}
+    assert rows["TKT-302"]["can_propose_suspension"] is True
+    assert rows["TKT-202"]["can_propose_suspension"] is False
+    assert {"reference", "driver_id", "reviewed_by", "reviewed_at"}.isdisjoint(rows["TKT-302"])
+    with Session(engine) as db, db.begin():
+        db.get(Ticket, "TKT-302").assigned_to = None
+    rows = {row["ticket_id"]: row for row in (await client.get(path)).json()["items"]}
+    assert rows["TKT-302"]["claimable"] is True
+    assert rows["TKT-302"]["can_propose_suspension"] is False
+
     await login("OP-02")
     url = "/actions/draft/TKT-101?action_type=refund"
     assert (await client.get(url)).status_code == 404

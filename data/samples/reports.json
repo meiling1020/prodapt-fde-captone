@@ -8,7 +8,7 @@
   },
   "C-202": {
     "rider_id": "R-202",
-    "type": "fare_dispute",
+    "type": "safety",
     "description": "I cannot get out of the vehicle safely right now.",
     "reported_at": "2026-12-12T12:30:00Z",
     "safety_indicators": {

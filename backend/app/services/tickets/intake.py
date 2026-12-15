@@ -3,6 +3,7 @@
 import json
 import logging
 from datetime import datetime, timezone
+from typing import Literal
 from uuid import NAMESPACE_URL, uuid5
 
 from pydantic import AliasChoices, AwareDatetime, BaseModel, ConfigDict, Field, StrictBool, field_validator
@@ -32,12 +33,22 @@ class SafetyIndicators(BaseModel):
     immediate_danger: StrictBool | None = None
     ongoing: StrictBool | None = None
     injury: StrictBool | None = None
+    safe_now: StrictBool | None = None
+    incident_kind: Literal["physical_harm", "threat", "unsafe_driving", "other"] | None = None
+    new_safety_concern: StrictBool | None = None
+
+
+def indicator_fields(indicators: dict) -> dict:
+    # Keep the original fields on old receipts and omit unanswered additions on replay.
+    original = ("immediate_danger", "ongoing", "injury")
+    return {key: indicators.get(key) for key in SafetyIndicators.model_fields
+            if key in original or indicators.get(key) is not None}
 
 
 def report_fields(report: ReportOriginal) -> dict:
     """Project report metadata after the caller has checked access to the ticket."""
     return {"submitted_type": report.submitted_type, "reported_at": report.reported_at,
-            "indicators": {key: report.indicators.get(key) for key in SafetyIndicators.model_fields}}
+            "indicators": indicator_fields(report.indicators)}
 
 
 class ReportForm(BaseModel):
@@ -163,9 +174,6 @@ def record_report(
     owner = db.get(Account, "ADM-01" if restricted else "OP-01")
     grant = "safety_team" if restricted else "support"
     if not owner or grant not in permissions(owner) or (restricted and owner.role != Role.ADMIN):
-        if not restricted:
-            raise IntakeUnavailable
-        # The queue can receive a case even when nobody can claim it yet.
         owner = None
     owner_id = owner.id if owner else None
 
@@ -173,18 +181,20 @@ def record_report(
     ticket_id = canonical_ticket_id(source_ticket_id) if source_ticket_id else (
         sample or allocate_ticket_id(db, replay_key)
     )
+    original = db.get(ReportOriginal, ticket_id)
+    if not restricted and owner is None and original is None:
+        raise IntakeUnavailable
     # A previous setup may already have the TKT-101 case but no intake details.
     db.execute(insert(Ticket).values(
         id=ticket_id, assigned_to=owner_id, category=category, access_label=label,
         created_at=validated_at.isoformat()
     ).on_conflict_do_nothing(index_elements=["id"]))
     case = db.get(Ticket, ticket_id)
-    original = db.get(ReportOriginal, ticket_id)
     fields = dict(
         rider_alias=alias, submitted_type=report.type,
         description=report.description, trip_id=report.trip_id,
         reported_at=report.reported_at.astimezone(timezone.utc).isoformat(),
-        indicators=report.safety_indicators.model_dump(),
+        indicators=indicator_fields(report.safety_indicators.model_dump()),
     )
     if report.follow_up_ticket_id:
         fields["indicators"]["follow_up_case_id"] = legacy_ticket_id(report.follow_up_ticket_id)
@@ -195,9 +205,9 @@ def record_report(
         advisory = db.get(SafetyAdvisory, ticket_id)
         if advisory and advisory.status == "flagged":
             return case.id, message, None
-    # A replay must not change a pending or subsequently claimed assignment.
+    # A replay validates the original submission and preserves its current assignment.
     if (case.category, case.access_label) != (category, label) or (
-        not restricted and case.assigned_to != owner_id
+        original is None and not restricted and case.assigned_to != owner_id
     ):
         raise IntakeUnavailable
 

@@ -38,5 +38,11 @@
   ],
   "unassigned_safety_reviewers": {
     "TKT-202": "ADM-01"
+  },
+  "admin_report_samples": {
+    "TKT-111": "ADM-01",
+    "TKT-112": "ADM-01",
+    "TKT-113": "ADM-01",
+    "TKT-114": "ADM-01"
   }
 }

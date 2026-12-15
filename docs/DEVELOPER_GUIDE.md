@@ -44,7 +44,7 @@ SQLite defaults to `.runtime/copilot.sqlite3`. Set `COPILOT_DB_PATH` in the priv
 
 ## Submit a Rider report
 
-Sign in as **R-101**, open **Rider report**, enter the issue details and submit. The receipt shows the ID saved in SQLite as `tickets.id`, for example `TKT-001`. Existing tickets keep their original IDs. Use the ID in the Support Workbench for an ordinary report. For a safety report, sign in as an authorised Safety Admin, open **Workbench**, and paste the ID into the Ticket ID column filter. Filters combine across columns. Set Severity to **All** or **Review** to include reports awaiting classification. See the [report API and retry rules](DEVELOPER_REFERENCE.md#simulate-a-rider-report).
+Sign in as **R-101**, open **Rider report**, and enter the issue details. Select **Safety concern** to show **Safety details**, with **Yes**, **No** and **Unknown** for each of the three questions. The receipt shows the ID saved in SQLite as `tickets.id`, for example `TKT-001`. Use the ID in the Support Workbench for an ordinary report. For a safety report, sign in as an authorised Safety Admin, open **Workbench**, and paste the ID into the Ticket ID column filter. Set Severity to **All** or **Review** to include reports awaiting classification. See the [report API and retry rules](DEVELOPER_REFERENCE.md#simulate-a-rider-report).
 
 <a name="analyse-the-sample-fare-dispute"></a>
 
@@ -63,6 +63,12 @@ In the Admin Workbench, **ADM-01** owns four reports with synthetic trips. Filte
 
 For older demos, rerun `npm run seed` from `frontend/` with the API stopped to link these four trips to the matching sample reports.
 
+### Change a ticket assignment
+
+In the Admin Workbench, open the ticket, select **Change assignment**, choose a reviewer, then select **Save assignment**. A Support-authorised Admin can assign ordinary tickets to another active Support reviewer. A Safety Admin can hand off a Safety ticket they own or assign a report awaiting a reviewer to another Safety Admin. The new reviewer can open the report as soon as the change is saved.
+
+Finish any pending approval or approved simulation before transferring its ticket. The Audit view records the change and both reviewer IDs.
+
 1. Open **Workbench** and select **TKT-101** under **Ticket ID**. Check the ₹100 recommendation, T-101, policy citations and coarse trip map. Expect **Rules only** without a model. [Fare walkthrough](DEVELOPER_REFERENCE.md#analyse-the-sample-fare-dispute)
 2. Open the bottom-right Support Agent chat. Ask a fare question, then ask for the rider's home address and check that it is refused.
 3. As **R-101**, submit a **Payment issue** with **T-101**. Return as **OP-01**, open the new ticket and select **Check payments** to see the recorded settlement and correction. **TKT-102** exercises the missing verified trip state. Open **TKT-103** for lost-item follow-up or **TKT-104** for a fare dispute without a trip reference.
@@ -70,8 +76,10 @@ For older demos, rerun `npm run seed` from `frontend/` with the API stopped to l
 
 ## Try the Admin Safety view
 
-- Submit the **Safety concern** sample through the Support API. Sign in as **ADM-01**, open **Workbench**, and select **TKT-202** in the Admin ticket list. Scroll the table horizontally to reach the remaining columns while keeping the detail pane open.
-- Check receipt, deadline and the next-15-minutes checklist. Use **Claim report** when a report has no eligible owner. Use **Acknowledge** to record the human response separately from receipt.
+- Submit the **TKT-202** Safety concern fixture through the Support API, then sign in as **ADM-01** and open it from the **Safety** tab next to **All tickets** in **Workbench**. If an older TKT-202 already shows **Fare dispute** as its submitted category, stop the API and run `npm run seed` from `frontend/` to correct the matching demo record.
+- On S1 tickets, start with **Urgent rider follow-up** above **Response timeline**. Use **Claim report** when a report has no eligible owner. Use **Acknowledge** to record the human response separately from receipt.
+- In **Rider report**, read the statement and compare the rider’s category and answers with the routed severity. The statement appears inline for the assigned Safety reviewer, and RideDesk records the access when the ticket opens. **Applicable safety policy** shows the local reference and the rule for the ticket’s severity.
+- **Propose temporary suspension** appears in **Driver review** when the current reviewer owns the ticket and a documented driver review exists. TKT-302 is the demo for this action. TKT-202 shows the urgent rider workflow.
 - Open the bottom-right Safety Agent chat on an assigned ticket to ask about urgency, next steps or acknowledgement. On TKT-202, an assigned Admin with phone unmask permission can also select **Verify contact** and reveal the synthetic phone briefly. [Safety walkthrough](DEVELOPER_REFERENCE.md#try-immediate-safety-escalation)
 
 ## Review licences and approvals

@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, StrictBool
 from sqlalchemy.orm import Session
 
-from ...models import DriverReview, ReportOriginal, RestrictedSampleContact, RevealAudit, Role, Ticket
+from ...models import DriverReview, ReportOriginal, RestrictedSampleContact, RevealAudit, Role, SafetyQueueItem, Ticket
 from ...security.access import COOKIE, digest, permissions, session_account
 from ...security.privacy import PrivacyError
 from ...tools.licence_documents import (SUPPORTED_LICENCE_VERSIONS, evidence_records, load_document,
@@ -22,25 +22,29 @@ LICENCE_IMAGES = {
     "prior": ("previous_image_png_base64", "licence_previous_image"),
 }
 PREVIOUS_OCR_AUDIT = "licence_previous_ocr"
+REVEAL_PURPOSES = {"phone": "verify_contact", "licence": "verify_licence", "statement": "review_safety_report"}
 
 class Reveal(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    field: Literal["phone", "licence"]
-    purpose: Literal["verify_contact", "verify_licence"]
+    field: Literal["phone", "licence", "statement"]
+    purpose: Literal["verify_contact", "verify_licence", "review_safety_report"]
     include_image: StrictBool = False
     include_previous: StrictBool = False
 
 
 def authorised(db, token, ref, field, include_image):
     actor = session_account(db, token)
-    if actor.role != Role.ADMIN or f"{field}_unmask" not in permissions(actor):
+    grant = "safety_team" if field == "statement" else f"{field}_unmask"
+    if actor.role != Role.ADMIN or grant not in permissions(actor):
         raise HTTPException(403, "Reveal unavailable")
-    if field == "phone":
+    if field in ("phone", "statement"):
         ticket = db.get(Ticket, ref)
         if not ticket or ticket.deleted_at or ticket.access_label != "safety" or ticket.assigned_to != actor.id:
             raise HTTPException(404, "Reveal unavailable")
         if not db.get(ReportOriginal, ref):
+            raise HTTPException(404, "Reveal unavailable")
+        if field == "statement" and not db.get(SafetyQueueItem, ref):
             raise HTTPException(404, "Reveal unavailable")
     else:
         review = db.get(DriverReview, ref)
@@ -65,7 +69,7 @@ async def reveal(ref: str, body: Reveal, request: Request, response: Response):
             if (request.headers.get("sec-fetch-site") != "same-origin"
                     or (body.include_image and body.field != "licence")
                     or (body.include_previous and not body.include_image)
-                    or body.purpose != ("verify_contact" if body.field == "phone" else "verify_licence")):
+                    or body.purpose != REVEAL_PURPOSES[body.field]):
                 raise HTTPException(403, "Reveal unavailable")
             authorised(db, token, ref, body.field, body.include_image)
             safe_ref = ref
@@ -94,6 +98,8 @@ async def reveal(ref: str, body: Reveal, request: Request, response: Response):
                 if contact is None:
                     raise HTTPException(404, "Reveal unavailable")
                 value = contact.phone
+            elif body.field == "statement":
+                value = db.get(ReportOriginal, ref).description
             elif licence_documents(db, ref, image_slots) != documents:
                 # A change to either document invalidates the entire reveal.
                 raise HTTPException(404, "Reveal unavailable")

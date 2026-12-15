@@ -12,7 +12,8 @@ from sqlalchemy.orm import Session
 
 from ..models import (AccessAudit, ActionAudit, ActionProposal, AuditEvent, LicenceApproval, LicenceRejection,
                       Refund, ReportOriginal,
-                      RevealAudit, SafetyQueueItem, SourceEvent, StoredTrip, Ticket, ToolAudit, TraceEvent)
+                      RevealAudit, SafetyQueueItem, SourceEvent, StoredTrip, Ticket, TicketAssignmentAudit,
+                      ToolAudit, TraceEvent)
 from .evidence.geography import trip_city
 
 LOG = logging.getLogger(__name__)
@@ -64,6 +65,11 @@ def audit_feed(db: Session, limit: int, ticket_id: str | None = None) -> list[di
                case((denied_ticket, "denied"), else_="recorded"),
                case((denied_ticket, func.substr(AuditEvent.event, len(denial_prefix) + 1)), else_=None),
                AuditEvent.ticket_id, literal(None), literal(None)),
+        select(literal("assignment"), TicketAssignmentAudit.id, TicketAssignmentAudit.occurred_at,
+               TicketAssignmentAudit.actor_id, literal("ticket_assignment_changed"), literal("ticket"),
+               literal("recorded"), func.coalesce(TicketAssignmentAudit.previous_assignee, "Unassigned")
+               + literal(" → ") + TicketAssignmentAudit.assignee,
+               TicketAssignmentAudit.ticket_id, literal(None), literal(None)),
         select(literal("tool"), ToolAudit.id, ToolAudit.occurred_at, ToolAudit.actor_id,
                ToolAudit.tool, literal("tool"), case((ToolAudit.allowed, "allowed"), else_="denied"),
                case((ToolAudit.allowed, None), else_="tool_read_unavailable"),
