@@ -1,0 +1,36 @@
+name: Capstone smoke
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - name: Install locked environment
+        run: |
+          python -m pip install uv==0.12.5
+          uv sync --project backend --locked
+      - name: Run offline smoke checks
+        run: backend/.venv/bin/python ci/smoke.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Build React and verify the local HTTPS workflow
+        working-directory: frontend
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+          npm test

@@ -14,7 +14,7 @@ See the [assignment alignment review](assignment-alignment.md) for requirements 
 | RHC-004 | FR-05, BR-08, NFR-02, SEC-09 | Offline S1 receipt, deadline, queue visibility, retries and rollback | Passed locally | [S1 checks](tasks/RHC-004/README.md) |
 | RHC-005 | FR-03, FR-04, BR-02, NEG-01 | Cited fare recommendation, missing evidence, correction cap and audited refusals | Passed locally | [Dispute checks](tasks/RHC-005/README.md) |
 | RHC-006 | EV-01, EV-03, SEC-08 | Broken health response, then restored response. Check process exits, build identity and suppression of fixture output. | Passed locally, including an expected failing run | [Replay steps](tasks/RHC-006/README.md) and [captured results](tasks/RHC-006/local-runs.txt) |
-| RHC-006 | EV-03 | Hosted workflow invocation | Untested | [Workflow](../../../.github/workflows/capstone-smoke.yml) |
+| RHC-006 | EV-03 | Hosted workflow invocation | Untested | [Workflow](../../.github/workflows/capstone-smoke.yml) |
 | RHC-007 | FR-18, BR-10, SEC-04 | Record validation, four tool allowlists, pending assignment and denial contract | Passed locally | [Contracts and permissions](tasks/RHC-007/README.md) |
 | RHC-008 | FR-11, FR-18, SEC-03 | Seeded public sampling, synthetic exercises and frozen holdouts | Passed locally | [Generation evidence](tasks/RHC-008/README.md) |
 | RHC-008A | FR-11, FR-18, SEC-03 | Five monthly files, chronological split and holdout isolation | Passed locally | [Temporal sample](tasks/RHC-008A/README.md) |

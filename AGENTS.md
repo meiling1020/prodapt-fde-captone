@@ -1,6 +1,6 @@
 # Ride-hailing copilot engineering guide
 
-**Prompt 4 · Approved 12 December 2026** · Applies to `capstone/` alongside the [parent guidance](../AGENTS.md).
+**Prompt 4 · Approved 12 December 2026** · Applies to this repository.
 
 ## Scope and decisions
 

@@ -27,7 +27,7 @@ The first browser attempt could not bind a local server with restricted permissi
 
 ## Implementation and boundaries
 
-The [frontend](../../../../frontend/) adds React and React DOM for the interface, Vite for local HTTPS proxying and bundling, TypeScript and type packages for checks, and Playwright Core to drive installed Chrome. The [browser test](../../../../frontend/tests/workbench.test.mjs) uses the actual API. The [smoke workflow](../../../../../.github/workflows/capstone-smoke.yml) now runs the frontend build and test. README, task status and evidence index were updated.
+The [frontend](../../../../frontend/) adds React and React DOM for the interface, Vite for local HTTPS proxying and bundling, TypeScript and type packages for checks, and Playwright Core to drive installed Chrome. The [browser test](../../../../frontend/tests/workbench.test.mjs) uses the actual API. The [smoke workflow](../../../../.github/workflows/capstone-smoke.yml) now runs the frontend build and test. README, task status and evidence index were updated.
 
 Hosted CI and other browsers remain untested. The map illustration is decorative. Incident views, real route maps, chat, operational Admin and Driver views, and approval controls are later tasks.
 

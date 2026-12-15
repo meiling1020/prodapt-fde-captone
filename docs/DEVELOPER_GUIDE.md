@@ -128,7 +128,7 @@ backend/.venv/bin/python ci/smoke.py
 backend/.venv/bin/python ci/verify_smoke.py
 ```
 
-The second command reproduces a blocked run and a corrected run in a temporary copy. See the [workflow](../../.github/workflows/capstone-smoke.yml) and [evidence index](evidence/index.md).
+The second command reproduces a blocked run and a corrected run in a temporary copy. See the [workflow](../.github/workflows/capstone-smoke.yml) and [evidence index](evidence/index.md).
 
 ### Local security checks
 

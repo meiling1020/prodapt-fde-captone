@@ -2,7 +2,7 @@
 
 12 December 2026 · EV-01, EV-03 and SEC-08 · Local, offline, no model or dataset
 
-The [workflow](../../../../../.github/workflows/capstone-smoke.yml) uses read-only repository permissions and invokes [the smoke runner](../../../../ci/smoke.py) directly. A failed test returns a nonzero job step status. The [local verifier](../../../../ci/verify_smoke.py) exercises the failure separately with a temporary copy of the backend and tests. Only the copy’s health response changes.
+The [workflow](../../../../.github/workflows/capstone-smoke.yml) uses read-only repository permissions and invokes [the smoke runner](../../../../ci/smoke.py) directly. A failed test returns a nonzero job step status. The [local verifier](../../../../ci/verify_smoke.py) exercises the failure separately with a temporary copy of the backend and tests. Only the copy’s health response changes.
 
 ## Replay
 
