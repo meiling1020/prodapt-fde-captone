@@ -156,12 +156,18 @@ def pending_ids(engine):
             .order_by(SafetyAdvisory.ticket_id).limit(8)))
 
 
-async def worker(engine):
-    """One local worker resumes pending checks after restart, outside intake."""
-    while True:
-        await asyncio.sleep(0.5)
+async def worker(engine, stop: asyncio.Event):
+    """Resume committed advisory checks until the API requests shutdown."""
+    while not stop.is_set():
+        try:
+            await asyncio.wait_for(stop.wait(), timeout=0.5)
+            return
+        except TimeoutError:
+            pass
         try:
             for ticket_id in await run_in_threadpool(pending_ids, engine):
+                if stop.is_set():
+                    return
                 await screen_case(engine, ticket_id)
         except SQLAlchemyError:
             LOG.warning("Safety advisory worker could not access storage. Pending checks can retry.")

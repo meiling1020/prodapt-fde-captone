@@ -31,6 +31,7 @@ class Settings(BaseSettings):
                                       repr=False)
     openai_model: str = Field("", pattern=r"^[a-zA-Z0-9._:/-]{0,100}$")
     local_slm_model: str = Field("", pattern=r"^[a-zA-Z0-9._:/-]{0,100}$")
+    reply_local_slm_model: str = Field("", pattern=r"^[a-zA-Z0-9._:/-]{0,100}$")
     openai_session_budget_usd: Decimal = Field(Decimal("0"), ge=0, le=100)
     openai_max_usd_per_million_tokens: Decimal = Field(Decimal("0"), ge=0, le=10000)
     generation_timeout_seconds: float = Field(4, gt=0, le=8)

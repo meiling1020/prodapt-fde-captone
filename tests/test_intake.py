@@ -18,6 +18,7 @@ from app.models import (
 )
 from app.routers.tickets import intake_reports
 from app.seeds.demo import update_urgent_demo_category
+from app.services import generation
 from app.services.tickets.intake import SAMPLES, RiderReport, record_report
 
 pytestmark = pytest.mark.anyio
@@ -39,7 +40,7 @@ async def test_form_and_fixtures_require_sign_in(access, sign_in, request_header
     assert (await client.post("/reports", headers=request_headers, json=form())).status_code == 403
 
 
-async def test_outcome_replies_are_durable_and_scoped_to_reviewer_and_rider(access, sign_in, request_headers):
+async def test_outcome_replies_are_durable_and_scoped_to_reviewer_and_rider(access, sign_in, request_headers, monkeypatch):
     client, engine, passwords = access
     await sign_in("R-101")
     body = form()
@@ -60,9 +61,19 @@ async def test_outcome_replies_are_durable_and_scoped_to_reviewer_and_rider(acce
     assert (await client.post(f"{support_path}/draft", headers=request_headers)).status_code == 404
     await sign_in()
     assert (await client.get(support_path)).json() == {"available": True, "reply": None}
+    unavailable = await client.post(f"{support_path}/draft", headers=request_headers)
+    assert unavailable.status_code == 503 and "model draft is unavailable" in unavailable.json()["detail"]
+
+    async def model_reply(self, facts, deadline):
+        assert facts.category == "fare_dispute" and not facts.refund_verified
+        assert facts.policy_clause_id == "RD-FAR-DEM-v1-01"
+        return generation.Guidance("local_slm", "We received your report about your trip fare.")
+
+    monkeypatch.setattr(generation.Generator, "reply", model_reply)
     draft = await client.post(f"{support_path}/draft", headers=request_headers)
-    assert draft.status_code == 200 and draft.json()["generation_mode"] == "rules_only"
+    assert draft.status_code == 200 and draft.json()["generation_mode"] == "local_slm"
     assert "your trip fare" in draft.json()["message"]
+    assert draft.json()["policy_citation"]["clause_id"] == "RD-FAR-DEM-v1-01"
     assert body["description"] not in draft.text
     assert (await client.get(support_path)).json() == {"available": True, "reply": None}
     assert (await client.get("/reports/replies")).status_code == 403

@@ -1,7 +1,7 @@
 """Local ride-hailing copilot API."""
 
 import asyncio
-from contextlib import asynccontextmanager, suppress
+from contextlib import asynccontextmanager
 from pathlib import Path
 from time import monotonic
 
@@ -26,17 +26,20 @@ def create_app(database_path: Path | None = None) -> FastAPI:
         """Open the database at startup and release its connections at shutdown."""
         app.state.engine = open_database(database_path)
         screening = None
+        stop_screening = asyncio.Event()
         try:
             # Resume committed evidence after an interrupted local import.
             drain(app.state.engine)
-            screening = asyncio.create_task(safety_worker(app.state.engine))
+            screening = asyncio.create_task(safety_worker(app.state.engine, stop_screening))
             yield
         finally:
-            if screening is not None:
-                screening.cancel()
-                with suppress(asyncio.CancelledError):
+            # A threadpool database operation can outlive cancellation of its caller.
+            stop_screening.set()
+            try:
+                if screening is not None:
                     await screening
-            app.state.engine.dispose()
+            finally:
+                app.state.engine.dispose()
 
     api = FastAPI(title="Ride-hailing copilot", lifespan=lifespan)
 

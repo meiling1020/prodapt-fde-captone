@@ -112,42 +112,61 @@ async def test_budget_deadline_and_recovery(monkeypatch):
     (503, "local_slm", ["api.openai.com", "127.0.0.1"]),
     (403, "rules_only", ["api.openai.com"]),
 ])
-async def test_reply_draft_uses_only_reviewed_text_and_bitext_signals(
+async def test_model_writes_reply_with_bitext_style_cues(
     monkeypatch, tmp_path, caplog, primary_status, mode, hosts,
 ):
     source = tmp_path / "bitext.csv"
-    source.write_text(f"intent,response\npayment_issue,I'm sorry. {MARKER}\ncomplaint,{MARKER}\n",
+    source.write_text(f"intent,response\npayment_issue,I'm sorry to hear. {MARKER}\ncomplaint,{MARKER}\n",
                       encoding="utf-8")
     monkeypatch.setattr(reply_drafts, "BITEXT", source)
-    reply_drafts.bitext_tone_signals.cache_clear()
+    reply_drafts.bitext_style_cues.cache_clear()
     seen = []
+    written = "Thank you for telling us about your trip payment. Please share any further details through RideDesk."
 
     def endpoint(request):
         seen.append(request.url.host)
         assert MARKER not in request.content.decode()
         payload = json.loads(request.content)
         context = json.loads(payload["messages"][1]["content"])
-        assert context["facts"] == {"category": "payment", "refund_verified": False}
+        assert context == {
+            "report_topic": "your trip payment", "bitext_style_cues": {"i'm sorry to hear": 1},
+            "reviewed_policy_guidance": reply_drafts.RIDER_GUIDANCE["RD-PAY-GLB-v1-02"],
+        }
+        assert "RD-PAY-GLB-v1-02" not in request.content.decode()
+        assert "Confirm two distinct settled transaction references" not in request.content.decode()
+        assert written not in request.content.decode()
         if request.url.host == "127.0.0.1":
             assert "Authorization" not in request.headers
-            assert context["bitext_tone_counts"] == {"acknowledge": 0, "empathy": 1, "direct": 0}
+            assert payload["model"] == "fixture-reply"
         else:
-            assert "bitext_tone_counts" not in context
             if primary_status != 200:
                 return httpx.Response(primary_status, content=MARKER)
         return httpx.Response(200, json={"choices": [{
-            "message": {"content": '{"tone":"empathy"}'}, "finish_reason": "stop",
+            "message": {"content": written}, "finish_reason": "stop",
         }]})
 
     caplog.set_level("INFO")
-    adapter = generation.Generator(configured(monkeypatch), httpx.MockTransport(endpoint))
+    adapter = generation.Generator(configured(monkeypatch, reply_local_slm_model="fixture-reply"),
+                                   httpx.MockTransport(endpoint))
     try:
-        draft = await adapter.reply(reply_drafts.ReplyFacts(category="payment"), monotonic() + 2)
+        draft = await adapter.reply(reply_drafts.ReplyFacts(
+            category="payment", policy_clause_id="RD-PAY-GLB-v1-02"), monotonic() + 2)
     finally:
-        reply_drafts.bitext_tone_signals.cache_clear()
+        reply_drafts.bitext_style_cues.cache_clear()
     assert draft.mode == mode and seen == hosts
-    assert "trip payment" in draft.note and "refund has been processed" not in draft.note
+    assert draft.note == ("" if mode == "rules_only" else written)
     assert MARKER not in draft.note + caplog.text
+
+
+@pytest.mark.parametrize("message", [
+    "Please reach us at rider@example.com for help.",
+    "Thank you, Maria, for sharing your safety concern.",
+    "We will resolve your safety concern by tomorrow.",
+    "The refund is approved and we have confirmed your report.",
+])
+def test_reject_generated_identifiers_and_unverified_outcomes(message):
+    with pytest.raises(ValueError, match="Invalid reply draft"):
+        reply_drafts.validate_reply(reply_drafts.ReplyFacts(category="safety"), message)
 
 
 async def test_analysis_keeps_rules_amount_and_rechecks_access(access, sign_in, request_headers, monkeypatch):

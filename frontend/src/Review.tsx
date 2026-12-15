@@ -12,7 +12,7 @@ type RevealedEvidence = {
 }
 
 const revealFields = {
-  phone: { purpose: "verify_contact", show: "Reveal synthetic phone", hide: "Hide identifier", error: "Identifier unavailable." },
+  phone: { purpose: "verify_contact", show: "Reveal phone", hide: "Hide identifier", error: "Identifier unavailable." },
   licence: { purpose: "verify_licence", show: "Reveal licence", hide: "Hide licence", error: "Licence reveal unavailable." },
 } as const
 

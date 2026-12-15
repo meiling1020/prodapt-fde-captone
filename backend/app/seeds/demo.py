@@ -176,8 +176,8 @@ def seed_suspension(db: Session) -> None:
     db.add(SuspensionReview(ticket_id=ticket_id, **sample["review"]))
 
 
-def seed_admin_trip(db: Session, ticket: Ticket, report: RiderReport) -> None:
-    """Give a known synthetic Admin report its own trip and applicable published evidence."""
+def seed_admin_trip(db: Session, ticket: Ticket, report: RiderReport, *, template: dict | None = None) -> None:
+    """Give a known synthetic report its own trip and applicable published evidence."""
     original = db.get(ReportOriginal, ticket.id)
     rider = db.get(RiderAlias, report.rider_id)
     if (not report.trip_id or not original or not rider or original.rider_alias != rider.alias
@@ -187,7 +187,8 @@ def seed_admin_trip(db: Session, ticket: Ticket, report: RiderReport) -> None:
             or original.trip_id not in (None, report.trip_id)):
         return
 
-    template = load_sample("fare.json")
+    if template is None:
+        template = load_sample("fare.json")
     dropoff = datetime.fromisoformat(template["trip"]["dropoff_time"])
     offset = report.reported_at - timedelta(minutes=5) - dropoff
 
@@ -228,9 +229,10 @@ def seed_admin_trip(db: Session, ticket: Ticket, report: RiderReport) -> None:
         db.add(AuditEvent(ticket_id=ticket.id, event="sample_trip_linked", occurred_at=datetime.now(timezone.utc).isoformat()))
 
 
-def seed_workbench(db: Session) -> None:
+def seed_workbench(db: Session, *, examples: dict | None = None) -> None:
     # Use regular intake so the same triage and assignment rules apply to the examples.
-    examples = load_sample("workbench.json")
+    if examples is None:
+        examples = load_sample("workbench.json")
     for ticket_id, fields in examples.items():
         ticket_id = canonical_ticket_id(ticket_id)
         ticket = db.get(Ticket, ticket_id)

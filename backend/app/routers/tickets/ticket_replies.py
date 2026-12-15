@@ -14,7 +14,9 @@ from ...models import Account, ActionProposal, AuditEvent, Refund, ReportOrigina
 from ...security.access import COOKIE, current_account, digest, permissions, session_account
 from ...services import generation
 from ...services.audit import model_traces, record_access_denial, store_traces
-from ...services.tickets.reply_drafts import ReplyFacts, TOPICS
+from ...services.evidence import policy_pdfs
+from ...services.tickets.policy import find_ticket_policy, resolve_ticket_policy, ticket_policy_scope
+from ...services.tickets.reply_drafts import REVIEWED_POLICY_HASHES, RIDER_GUIDANCE, ReplyFacts, TOPICS
 from ..auth import require_same_origin
 
 router = APIRouter()
@@ -41,7 +43,7 @@ def reply_fields(reply: TicketReply) -> dict[str, str]:
     return {"ticket_id": reply.ticket_id, "message": reply.message, "sent_at": reply.sent_at}
 
 
-def draft_facts(engine, token_hash: str, ticket_id: str) -> ReplyFacts:
+def draft_context(engine, token_hash: str, ticket_id: str):
     with Session(engine) as db:
         actor_id = None
         try:
@@ -62,19 +64,40 @@ def draft_facts(engine, token_hash: str, ticket_id: str) -> ReplyFacts:
                 Refund.reversed_at.is_(None),
             ).limit(1)
         ) is not None
-        return ReplyFacts(category=category, refund_verified=refund)
+        return ReplyFacts(category=category, refund_verified=refund), ticket_policy_scope(db, actor, ticket_id)
 
 
 @router.post("/tickets/{ticket_id}/reply/draft", dependencies=[Depends(require_same_origin)])
 async def generate_reply(ticket_id: str, request: Request):
     engine = request.app.state.engine
     token = digest(request.cookies.get(COOKIE, ""))
-    facts = await run_in_threadpool(draft_facts, engine, token, ticket_id)
-    draft = await generation.generator.reply(facts, monotonic() + 8)
-    if facts != await run_in_threadpool(draft_facts, engine, token, ticket_id):
-        raise HTTPException(409, "The ticket outcome changed. Generate a new draft.")
+    facts, scope = await run_in_threadpool(draft_context, engine, token, ticket_id)
+    try:
+        result, document = await run_in_threadpool(find_ticket_policy, engine, scope)
+        if (facts, scope) != await run_in_threadpool(draft_context, engine, token, ticket_id):
+            raise HTTPException(409, "The ticket or applicable policy changed. Generate a new draft.")
+        citation = next(iter(result["citations"]), None)
+        if (not citation or not document or REVIEWED_POLICY_HASHES.get(document.policy_id) != document.sha256
+                or citation["clause_id"] not in RIDER_GUIDANCE):
+            raise HTTPException(409, "No verified policy guidance is available. Write the reply manually.")
+        grounded = ReplyFacts(category=facts.category, refund_verified=facts.refund_verified,
+                              policy_clause_id=citation["clause_id"])
+        draft = await generation.generator.reply(grounded, monotonic() + 8)
+        if (facts, scope) != await run_in_threadpool(draft_context, engine, token, ticket_id):
+            raise HTTPException(409, "The ticket or applicable policy changed. Generate a new draft.")
+        if document != await run_in_threadpool(resolve_ticket_policy, scope):
+            raise HTTPException(409, "The applicable policy changed. Generate a new draft.")
+        await run_in_threadpool(policy_pdfs.extract_clauses, policy_pdfs.CORPUS, document)
+    except policy_pdfs.CatalogueError:
+        raise HTTPException(503, "Policy search is unavailable. Try again or write the reply manually.") from None
     await run_in_threadpool(store_traces, engine, model_traces(ticket_id, draft))
-    return {"message": draft.note, "generation_mode": draft.mode}
+    if not draft.note:
+        raise HTTPException(503, "A model draft is unavailable. Try again or write your reply.")
+    return {
+        "message": f"{draft.note}\n\n{RIDER_GUIDANCE[citation['clause_id']]}",
+        "generation_mode": draft.mode,
+        "policy_citation": {key: citation[key] for key in ("clause_id", "file", "page")},
+    }
 
 
 @router.get("/tickets/{ticket_id}/reply")

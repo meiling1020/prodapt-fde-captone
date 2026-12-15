@@ -1,6 +1,8 @@
 """Synthetic safety acceptance checks with offline provider adapters."""
 
+import asyncio
 import json
+from threading import Event
 from uuid import uuid4
 from datetime import datetime, timedelta, timezone
 from time import monotonic
@@ -8,10 +10,11 @@ from time import monotonic
 import anyio
 import httpx
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import event, func, select
 from sqlalchemy.orm import Session
 
 from app.agents import safety
+from app.main import create_app
 from app.models import Account, AuditEvent, Ticket, ReportOriginal, SafetyAdvisory, SafetyQueueItem, ToolAudit
 from app.security.access import COOKIE
 from app.services import generation
@@ -32,6 +35,47 @@ async def submit(client, headers, report):
     response = await client.post("/reports", headers=headers, json=report)
     assert response.status_code == 200
     return response.json()["ticket_id"]
+
+
+async def test_shutdown_waits_for_safety_storage(tmp_path, monkeypatch):
+    entered, release, finished = Event(), Event(), Event()
+    shutdown = asyncio.Event()
+    order = []
+    app = create_app(tmp_path / "shutdown.sqlite3")
+
+    def delayed_read(engine):
+        entered.set()
+        try:
+            assert release.wait(timeout=5)
+            with engine.connect() as db:
+                db.exec_driver_sql("SELECT 1")
+            order.append("read finished")
+            return []
+        finally:
+            finished.set()
+
+    monkeypatch.setattr(safety, "pending_ids", delayed_read)
+
+    async def run_app():
+        async with app.router.lifespan_context(app):
+            event.listen(app.state.engine, "engine_disposed", lambda _: order.append("engine disposed"))
+            await shutdown.wait()
+
+    running = asyncio.create_task(run_app())
+    try:
+        assert await asyncio.to_thread(entered.wait, 5)
+        shutdown.set()
+        stopped_early, _ = await asyncio.wait({running}, timeout=0.1)
+    finally:
+        shutdown.set()
+        release.set()
+        await asyncio.wait_for(running, timeout=5)
+        assert await asyncio.to_thread(finished.wait, 5)
+    if stopped_early:
+        # Close any connection the previous implementation opened after shutdown.
+        app.state.engine.dispose()
+    assert not stopped_early
+    assert order == ["read finished", "engine disposed"]
 
 
 async def test_severity_review_deadlines_and_owned_follow_up(access, sign_in, request_headers):

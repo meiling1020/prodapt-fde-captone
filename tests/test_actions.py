@@ -1,6 +1,7 @@
 """Check proposed actions using real sign-in and isolated SQLite fixtures."""
 
 import asyncio
+import json
 import secrets
 
 import httpx
@@ -74,13 +75,20 @@ async def test_refund_traces_link_published_evidence_to_the_verified_action(
     ingest_token = secrets.token_urlsafe(32)
     monkeypatch.setenv("COPILOT_INGEST_TOKEN", ingest_token)
     monkeypatch.setenv("OPENAI_API_KEY", "fixture-trace-key")
+    def model_response(request):
+        payload = json.loads(request.content)
+        context = json.loads(payload["messages"][1]["content"])
+        output = ("Thank you for sharing your concern about the trip fare. Please use RideDesk for any updates."
+                  if "bitext_style_cues" in context else '{"note":"approval"}')
+        return httpx.Response(200, json={
+            "choices": [{"message": {"content": output}, "finish_reason": "stop"}],
+            "usage": {"total_tokens": 57},
+        })
+
     model = generation.Generator(Settings(
         _env_file=None, openai_model="fixture", openai_session_budget_usd="1",
         openai_max_usd_per_million_tokens="10",
-    ), httpx.MockTransport(lambda request: httpx.Response(200, json={
-        "choices": [{"message": {"content": '{"note":"approval"}'}, "finish_reason": "stop"}],
-        "usage": {"total_tokens": 57},
-    })))
+    ), httpx.MockTransport(model_response))
     monkeypatch.setattr(generation, "generator", model)
     scope = dict(city="Bengaluru", zone="A", service="payments", error_family="timeout_retry",
                  occurred_at="2026-12-12T12:30:00Z")
@@ -135,6 +143,7 @@ async def test_refund_traces_link_published_evidence_to_the_verified_action(
         fixture_marker, "fixture-trace-key", ingest_token, "trace-signal", "trace-alert",
     ))
     draft_path = "/tickets/TKT-101/reply/draft"
+    monkeypatch.setattr(generation, "bitext_style_cues", lambda: {"fare_dispute": {"i understand": 1}})
     await login("OP-01")
     draft = await client.post(draft_path, headers=request_headers)
     assert draft.status_code == 200 and "A refund has been processed" in draft.json()["message"]

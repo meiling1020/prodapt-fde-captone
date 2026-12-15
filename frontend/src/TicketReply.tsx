@@ -1,15 +1,15 @@
 import { useEffect, useState, type FormEvent } from "react"
 import { api, RequestError } from "./api"
+import type { PolicyCitation } from "./TicketPolicy"
 import { TicketTimestamp } from "./TicketTable"
 
 export type Reply = { ticket_id: string; message: string; sent_at: string }
 type ReplyState = { available: boolean; reply: Reply | null }
 const draftSources = {
-  openai: "Draft prepared with OpenAI.",
-  local_slm: "Draft prepared with the local model and Bitext.",
-  rules_only: "A template draft is ready.",
+  openai: "OpenAI + Bitext draft.",
+  local_slm: "Local model + Bitext draft.",
 }
-type Draft = { message: string; generation_mode: keyof typeof draftSources }
+type Draft = { message: string; generation_mode: keyof typeof draftSources; policy_citation: PolicyCitation }
 
 export function TicketReply({ ticketId, disabled = false }: { ticketId: string; disabled?: boolean }) {
   const [state, setState] = useState<ReplyState>()
@@ -17,7 +17,10 @@ export function TicketReply({ ticketId, disabled = false }: { ticketId: string; 
   const [sending, setSending] = useState(false)
   const [generating, setGenerating] = useState(false)
   const [draftSource, setDraftSource] = useState("")
-  const [previousDraft, setPreviousDraft] = useState<{ message: string; source: string } | null>(null)
+  const [citation, setCitation] = useState<PolicyCitation>()
+  const [previousDraft, setPreviousDraft] = useState<{
+    message: string; source: string; citation?: PolicyCitation
+  } | null>(null)
   const [error, setError] = useState("")
   const [sent, setSent] = useState(false)
   const [revision, setRevision] = useState(0)
@@ -46,14 +49,15 @@ export function TicketReply({ ticketId, disabled = false }: { ticketId: string; 
     setError("")
     try {
       const draft = await api<Draft>(path + "/draft", {})
-      setPreviousDraft(message ? { message, source: draftSource } : null)
+      setPreviousDraft(message ? { message, source: draftSource, citation } : null)
       setMessage(draft.message)
       setDraftSource(draftSources[draft.generation_mode])
+      setCitation(draft.policy_citation)
     } catch (err) {
       if (err instanceof RequestError && err.status === 404 && err.detail === "Not Found") {
         setError("The running API needs an update to generate replies. Restart the API and try again.")
       } else {
-        setError(err instanceof RequestError && err.status === 409 && err.detail
+        setError(err instanceof RequestError && (err.status === 409 || err.status === 503) && err.detail
           ? err.detail : "Draft unavailable. Check the ticket assignment and try again.")
       }
     } finally {
@@ -91,11 +95,17 @@ export function TicketReply({ ticketId, disabled = false }: { ticketId: string; 
           onChange={event => {
             setMessage(event.currentTarget.value)
             setDraftSource("")
+            if (!event.currentTarget.value.trim()) setCitation(undefined)
             setPreviousDraft(null)
           }} />
       </label>
-      <p className="form-hint">The rider can read this in RideDesk. Leave out private details about others.</p>
-      {draftSource && <p className="form-hint" role="status">{draftSource} Review the message before sending.</p>}
+      <p className="form-hint" role={draftSource ? "status" : undefined}>
+        Visible to the rider. Omit others’ private details.
+        {draftSource && ` ${draftSource} Review before sending.`}
+      </p>
+      {citation && <p className="form-hint">
+        Policy: <strong>{citation.clause_id}</strong> · Page {citation.page}
+      </p>}
       <div className="ticket-reply-actions">
         <button type="button" className="outline ticket-review-button" onClick={generate}
           disabled={disabled || sending || generating}>
@@ -105,6 +115,7 @@ export function TicketReply({ ticketId, disabled = false }: { ticketId: string; 
           disabled={disabled || sending || generating} onClick={() => {
             setMessage(previousDraft.message)
             setDraftSource(previousDraft.source)
+            setCitation(previousDraft.citation)
             setPreviousDraft(null)
             setError("")
           }}>Undo generation</button>}

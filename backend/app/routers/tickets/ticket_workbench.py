@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from ...agents.support import FareFollowUp, answer_route_question, answer_ticket_overview, investigate
 from ...database import get_db
 from ...models import (
-    Account, ActionProposal, AuditEvent, ReportOriginal, RiderAlias, Role, SafetyQueueItem, SourceEvent, Ticket,
+    Account, ActionProposal, AuditEvent, ReportOriginal, Role, SafetyQueueItem, SourceEvent, Ticket,
     TicketAssignmentAudit,
 )
 from ...security.access import COOKIE, assigned_case, current_account, digest, permissions, session_account
@@ -21,7 +21,8 @@ from ...tools.mcp_server import binding
 from ...services.audit import record_access_denial, store_traces, trace_event
 from ...services.evidence import policy_pdfs
 from ...services.evidence.geography import coarse_zone, trip_city
-from ...services.tickets.intake import REPORT_TRIP_SOURCES, report_fields
+from ...services.tickets.intake import report_fields
+from ...services.tickets.policy import find_ticket_policy, resolve_ticket_policy, ticket_policy_scope, verified_report_trip
 from ..auth import require_same_origin
 from .safety import visible_safety_items
 
@@ -65,18 +66,6 @@ OVERVIEW_QUESTIONS = {
     "who is assigned": "assignment", "who is assigned to this ticket": "assignment",
 }
 ASSIGNMENT_GRANTS = {"support": "support", "safety": "safety_team"}
-SUPPORT_POLICY_QUERIES = {
-    "fare_dispute": ("fare", "verified detour overcharge prior corrections refund cap refundable balance"),
-    "route": ("fare", "distance excess GPS quality sampling coverage route deviation"),
-    "payment": ("payment", "duplicate capture evidence distinct settled transactions"),
-    "lost_item": ("lost_item", "masked driver contact relay lost property"),
-}
-SAFETY_POLICY_QUERIES = {
-    "S1": "critical immediate danger restricted human queue validated intake",
-    "S2": "serious incident after reaching safety human review",
-    "S3": "concerning driving completed trip medium review",
-    "S4": "follow up no new risk existing safety ticket low",
-}
 
 
 class AnalysisRequest(BaseModel):
@@ -303,90 +292,22 @@ def case_summary(ticket_id: str, account: Account = Depends(current_account),
     return ticket_metadata(assigned_case(db, account, ticket_id))
 
 
-def verified_report_trip(db: Session, ticket: Ticket, report: ReportOriginal | None) -> SourceEvent | None:
-    source = REPORT_TRIP_SOURCES.get(ticket.category)
-    if not source or not report or not report.trip_id:
-        return None
-    link = db.get(SourceEvent, (source, ticket.id))
-    if (not link or not link.processed_at or link.trip_id != report.trip_id
-            or link.payload.get("access_label") != "support"):
-        return None
-    rider = db.scalar(select(RiderAlias.reference).where(RiderAlias.alias == report.rider_alias))
-    trip = db.get(SourceEvent, ("trips", report.trip_id))
-    if not rider or not trip or not trip.processed_at or trip.payload.get("rider_id") != rider:
-        return None
-    return trip
-
-
-def ticket_policy_scope(db: Session, account: Account, ticket_id: str):
-    """Derive retrieval inputs from verified records without reading a narrative for ranking."""
-    case = db.get(Ticket, ticket_id)
-    if case and case.access_label == "safety" and "safety_team" in permissions(account):
-        try:
-            binding(db, account, "safety", "safety_review", ticket_id)
-        except PermissionError:
-            record_access_denial(db, "ticket_policy", "assignment_check_failed", account.id)
-            raise HTTPException(404, "Record unavailable") from None
-        queued = db.get(SafetyQueueItem, ticket_id)
-        query = SAFETY_POLICY_QUERIES.get(queued.severity, "ambiguous safety concerns unknown facts human review")
-        # Safety policy is global and applies at validated intake, including without a trip.
-        return None, "safety", queued.validated_at, query
-
-    case = assigned_case(db, account, ticket_id)
-    spec = SUPPORT_POLICY_QUERIES.get(case.category)
-    if spec is None:
-        return None
-    category, query = spec
-    report = db.get(ReportOriginal, ticket_id)
-    trip = verified_report_trip(db, case, report)
-    city = trip_city(db, trip.payload["provenance"]) if trip else None
-    if category == "lost_item":
-        return (city, category, report.reported_at, query) if report else None
-    if not trip or not city:
-        return None
-    if category == "payment":
-        payment = db.scalar(select(SourceEvent).where(
-            SourceEvent.source == "payments", SourceEvent.trip_id == trip.reference,
-            SourceEvent.processed_at.is_not(None), SourceEvent.event_time.is_not(None),
-            SourceEvent.payload["status"].as_string().in_(("pending", "failed", "settled")),
-        ).order_by(SourceEvent.event_time.desc(), SourceEvent.reference).limit(1))
-        if payment is None:
-            return None
-        if payment.payload.get("status") == "pending":
-            query = "pending authorisation hold reserved funds settled capture"
-        elif payment.payload.get("status") == "failed":
-            query = "uncertain settlement processor status manual review"
-        return city, category, payment.event_time, query
-    return city, category, trip.payload["pickup_time"], query
-
-
 @router.get("/tickets/{ticket_id}/policy")
 def ticket_policy(ticket_id: str, request: Request, account: Account = Depends(current_account),
                   db: Session = Depends(get_db)):
     scope = ticket_policy_scope(db, account, ticket_id)
-    no_match = {"status": "needs_review", "citations": []}
-    if scope is None:
-        return no_match
-    city, category, timestamp, query = scope
     try:
-        event_at = datetime.fromisoformat(timestamp)
-    except (TypeError, ValueError):
-        return no_match
-    if event_at.utcoffset() is None:
-        return no_match
-    try:
-        doc = policy_pdfs.applicable(policy_pdfs.CORPUS, city, category, event_at)
-        if doc is None:
-            return no_match
         bind = db.get_bind()
-        result = policy_pdfs.lookup(policy_pdfs.index_path(bind.url.database), policy_pdfs.CORPUS, doc, query)
+        result, doc = find_ticket_policy(bind, scope)
+        if doc is None:
+            return result
         with Session(bind) as fresh:
             actor = session_account(fresh, digest(request.cookies[COOKIE]))
             if ticket_policy_scope(fresh, actor, ticket_id) != scope:
-                return no_match
-        if policy_pdfs.applicable(policy_pdfs.CORPUS, city, category, event_at) != doc:
-            return no_match
-        return {**result, "citations": result["citations"][:1]}
+                return {"status": "needs_review", "citations": []}
+        if resolve_ticket_policy(scope) != doc:
+            return {"status": "needs_review", "citations": []}
+        return result
     except policy_pdfs.CatalogueError:
         raise HTTPException(503, "Policy catalogue unavailable") from None
 
