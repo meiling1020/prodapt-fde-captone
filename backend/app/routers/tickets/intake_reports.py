@@ -12,10 +12,9 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from ...database import get_db
-from ...models import SourceEvent
 from ...security.access import current_account, permissions
 from ...services.tickets.intake import (
-    SAMPLES, IntakeUnavailable, ReplayConflict, ReportForm, RiderReport, record_report, sample_id,
+    SAMPLES, IntakeUnavailable, ReplayConflict, ReportForm, RiderReport, owned_report_trip, record_report, sample_id,
 )
 from ..auth import require_same_origin
 
@@ -49,10 +48,8 @@ def submit_report(
             if rider_submission and not isinstance(body, (RiderReport, SampleChoice)):
                 fields = body.model_dump()
                 if body.trip_id:
-                    trip = db.get(SourceEvent, ("trips", body.trip_id))
                     # An unknown or foreign trip must not expose evidence or delay urgent intake.
-                    trip_unlinked = not (trip and trip.processed_at and trip.trip_id == body.trip_id
-                                         and trip.payload.get("rider_id") == actor.id)
+                    trip_unlinked = owned_report_trip(db, body.trip_id, actor.id) is None
                     if trip_unlinked:
                         fields["trip_id"] = None
                 report = RiderReport(rider_id=actor.id, **fields)

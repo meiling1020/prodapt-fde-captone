@@ -21,57 +21,108 @@ REASON_SEVERITY = {
 }
 POLICY = "DEMO-SAFETY-v1 §1"
 
+SAFE_NOW = re.compile(
+    r"\b(?:(?:i am|i'm|im) (?:safe now|now safe|safe at home|safe(?=[.!]?$)|somewhere safe|at a safe place|"
+    r"home and safe|back home safely|out of the (?:car|vehicle) and safe)|"
+    r"(?:got|made it|arrived) home safely|reached (?:a safe place|safety)|"
+    r"(?:i am|i'm|im) no longer in (?:immediate )?danger)\b(?!\s*\?)"
+)
+RESOLVED_DANGER = re.compile(
+    r"\b(?:was (?:trapped|locked in|in (?:immediate )?danger)|"
+    r"no longer in (?:immediate )?danger)\b"
+)
+CURRENT_DANGER = re.compile(
+    r"\b(?:(?:cannot|can't|can not|unable to) (?:get out|exit|leave)|"
+    r"(?:won't|will not|refusing to|refuses to) let me (?:out|leave|exit)|"
+    r"refuses to stop and i am still inside|trapped|locked in|"
+    r"(?:in |immediate )danger|in immediate danger|being attacked|attacking me now|"
+    r"(?:unsafe|not safe) right now)\b"
+)
+SERIOUS_INCIDENT = re.compile(
+    r"\b(?:was (?:trapped|locked in|in (?:immediate )?danger|assaulted|attacked)|"
+    r"(?:hit|struck|punched|shoved|pushed|grabbed|threatened) me|"
+    r"(?:after|there was) (?:an?|the) (?:assault|attack|physical altercation)|"
+    r"(?:driver|passenger) (?:assaulted|attacked) me)\b"
+)
+DENIED_HARM = re.compile(
+    r"\b(?:no one |nobody |did not |didn't )(?:hit|strike|struck|punch(?:ed)?|shov(?:e|ed)|push(?:ed)?|"
+    r"grab(?:bed)?|threaten(?:ed)?|assault(?:ed)?|attack(?:ed)?) me\b"
+)
+COMPLETED_TRIP = re.compile(
+    r"\b(?:(?:trip|ride) (?:that )?(?:just ended|ended|is over|was over|had ended)|"
+    r"(?:completed|last|most recent) (?:trip|ride)|after (?:the )?drop[ -]?off|"
+    r"(?:after|once) (?:i|we) (?:got out|left the (?:car|vehicle)))\b"
+)
+ONGOING_TRIP = re.compile(
+    r"\b(?:(?:i am|i'm|we are|we're) still (?:in (?:the|this) (?:car|vehicle)|on (?:the|this) (?:trip|ride))|"
+    r"(?:car|vehicle) is still moving|driver (?:keeps|is still) (?:driving|weaving|tailgating|speeding|texting)|"
+    r"(?:speeding|tailgating|weaving) right now)\b"
+)
+CONCERNING_DRIVING = re.compile(
+    r"\b(?:drove recklessly|reckless driving|erratic driving|distracted driving|speeding|unsafe turns|"
+    r"(?:unsafe|risky|dangerous) (?:lane changes|overtaking|passing)|"
+    r"(?:ran|running|ignored|ignoring) (?:red lights?|stop signs?|traffic signals?)|"
+    r"(?:ignored|ignoring) (?:traffic |road )?signs|"
+    r"(?:(?:texting|scrolling)(?: on (?:a|their|his|her) phone)?|using (?:a|their|his|her) phone) "
+    r"(?:while driving|behind the wheel)|"
+    r"(?:texting|scrolling) (?:on |throughout )?(?:the |my )?(?:trip|ride)|"
+    r"tailgating|weaving (?:through traffic|between lanes))\b"
+)
+POSSIBLE_HARM = re.compile(r"\b(?:injur\w*|hurt|bleeding|accident|crash\w*|assault\w*|attack\w*|threat\w*)\b")
+OTHER_RISK = re.compile(
+    r"\b(?:unsafe|safety|danger|"
+    r"trapped|locked in|asked (?:him|her|them|the driver) to stop|keeps driving|"
+    r"harass\w*|scared|not safe|reckless\w*|erratic|speeding)\b"
+)
+FOLLOW_UP = re.compile(
+    r"(?:please |could you )?(?:"
+    r"(?:share an update|checking for an update|following up|follow-up)(?: on my (?:safety )?(?:case|report))?|"
+    r"update my earlier safety report|"
+    r"(?:tell me the status of|confirm receipt of|give me an update on) "
+    r"my (?:earlier |previous |existing |open )?(?:safety )?(?:case|report|complaint)|"
+    r"(?:what is the status of|any update on) my (?:earlier |previous |existing |open |old )?"
+    r"(?:safety )?(?:case|report|complaint)|"
+    r"has my (?:earlier |previous |existing )?(?:safety )?(?:case|report) been reviewed"
+    r")[.!?]?(?: no new (?:issues|incidents)[.!?]?)?"
+)
 
-def assess(report: "RiderReport") -> str | None:
+
+def assess(report: "RiderReport", *, completed_trip: bool = False) -> str | None:
     """Return a safe reason code, keeping the original text out of the queue."""
-    return assess_signals(report.type, report.description, report.safety_indicators, bool(report.follow_up_ticket_id))
+    return assess_signals(report.type, report.description, report.safety_indicators, bool(report.follow_up_ticket_id),
+                          completed_trip=completed_trip)
 
 
-def assess_signals(category, description, signals, follow_up=False):
+def assess_signals(category, description, signals, follow_up=False, *, completed_trip=False):
     text = " ".join(description.lower().replace("’", "'").split())
     # A conflicting checkbox or fare category cannot cancel a clear danger signal.
     if signals.immediate_danger:
         return "immediate_danger"
+    ongoing = signals.ongoing is True or ONGOING_TRIP.search(text) is not None
     # A past incident can still need review. Remove only the resolved phrase
     # so a separate current threat in the same report still triggers S1.
-    current = text
-    safe_now = signals.ongoing is not True and bool(re.search(r"\b(?:(?:i am|i'm|im) safe now|got home safely|reached safety)\b", text))
-    if safe_now:
-        current = re.sub(r"\bwas (?:trapped|locked in|in danger)\b", "", text)
-    if re.search(
-        r"\b(?:(?:cannot|can't|can not|unable to) (?:get out|exit|leave)|"
-        r"(?:won't|will not|refusing to|refuses to) let me (?:out|leave|exit)|"
-        r"refuses to stop and i am still inside|trapped|locked in|"
-        r"(?:in |immediate )danger|in immediate danger|being attacked|attacking me now|"
-        r"(?:unsafe|not safe) right now)\b", current
-    ):
+    safe_now = not ongoing and bool(SAFE_NOW.search(text))
+    current = RESOLVED_DANGER.sub("", text) if safe_now else text
+    if CURRENT_DANGER.search(current):
         return "danger_in_text"
     if signals.ongoing and signals.injury:
         return "ongoing_injury"
 
-    # Require an explicit past-tense cue before assigning a less urgent severity.
-    if safe_now and re.search(
-        r"\b(?:was trapped|was locked in|was in danger|was assaulted|driver hit me|"
-        r"after an assault|threatened me|there was an attack)\b", text
-    ):
+    harm_text = DENIED_HARM.sub("", text)
+    serious = SERIOUS_INCIDENT.search(harm_text)
+    if safe_now and serious:
         return "serious_past_incident"
-    finished = signals.ongoing is not True and (signals.ongoing is False or re.search(
-        r"\b(?:(?:trip|ride) (?:ended|is over|was over)|completed (?:trip|ride))\b", text))
-    if finished and re.search(r"\b(?:drove recklessly|erratic driving|speeding|unsafe turns)\b", text) and not signals.injury:
+    finished = not ongoing and (completed_trip or signals.ongoing is False or COMPLETED_TRIP.search(text))
+    driving = CONCERNING_DRIVING.search(text)
+    possible_harm = serious or POSSIBLE_HARM.search(harm_text)
+    if finished and driving and not possible_harm and not signals.injury:
         return "past_concerning_driving"
 
-    risky = re.search(
-        r"\b(?:unsafe|safety|danger|injur\w*|hurt|accident|crash\w*|assault\w*|"
-        r"trapped|locked in|asked (?:him|her|them|the driver) to stop|keeps driving|"
-        r"harass\w*|threat\w*|scared|not safe|reckless\w*|erratic|speeding)\b", text
-    )
     # A reference only makes this a candidate. Intake checks ownership before linking.
-    if follow_up and not signals.ongoing and not signals.injury:
-        if re.fullmatch(r"(?:please )?(?:(?:share an update|checking for an update|following up|follow-up)"
-                        r"(?: on my (?:safety )?(?:case|report))?|update my earlier safety report)"
-                        r"[.!?]?(?: no new issues[.!?]?)?", text):
-            return "safety_follow_up"
-    if category == "safety" or follow_up or risky or any(signals.model_dump().values()):
+    if follow_up and not ongoing and not signals.injury and FOLLOW_UP.fullmatch(text):
+        return "safety_follow_up"
+    if (category == "safety" or follow_up or possible_harm or driving or OTHER_RISK.search(text)
+            or any(signals.model_dump().values())):
         return "needs_review"
     return None
 

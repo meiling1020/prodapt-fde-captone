@@ -40,3 +40,25 @@ COPILOT_VERIFY_LITEPARSE_OCR=1 backend/.venv/bin/python -m pytest -c backend/pyp
 The report comes from a clean snapshot of `8d1757a9` with the evaluator and fixtures added. It reproduced the working checkout's counts and predictions for dispute, policy and licence cases. Safety prediction hashes include measured timing. The working checkout observed maxima of 2.4 ms validation-to-commit and 2.407 ms ingress-to-commit. Both runs used macOS arm64, Python 3.14.7 and LiteParse 2.23.4 with OCRia-nano.
 
 Before rescoring after remediation, freeze an independent safety cohort and a policy-answer set tied to the policy version the app actually serves. Keep the measured failures and reported abstentions as regression evidence. The [RHC-028 dependency blocker](../RHC-028/README.md#release-blocker) also prevents RHC-030 promotion.
+
+## Safety severity follow-up
+
+The original evaluation above stays frozen. The revised deterministic rules recognise more descriptions of resolved harm, concerning driving and linked follow-up requests. When a concerning report would otherwise need review, Rider intake can use a published trip owned by that rider to confirm it ended before both the report and server validation. Descriptions or indicators of ongoing risk take precedence over completed-trip evidence. S4 requires a prior restricted ticket owned by the rider.
+
+| Frozen cohort replay | Exact severity | S1 | S2 | S3 | S4 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Original inputs and original rules | 53/100 | 25/25 | 12/25 | 8/25 | 8/25 |
+| [Revised rules with the same report inputs](safety-report-only.json) | 57/100 | 25/25 | 12/25 | 12/25 | 8/25 |
+| [Revised rules with verified trip context](safety-verified-trips.json) | 64/100 | 25/25 | 12/25 | 19/25 | 8/25 |
+
+Both revised runs routed all 25 S1 reports on time and recorded zero S1 false positives and zero false downgrades to S2–S4. The maximum validation-to-commit time in the verified-trip replay was 1.057 ms under sequential local load. The same-input replay isolates the rule change. The verified-trip replay also publishes the ride records and uses the production ownership check. Its 11-point gain combines wording coverage and additional verified context. These are comparison replays on the existing cohort.
+
+The exact-severity gate still fails. Fifteen S4-labelled reports omit an owned prior-ticket link, which caps the current cohort at 85/100 under BR-08. Remaining unclassified reports stay in restricted human review. Freeze a new cohort with verifiable follow-up links and high-severity reports with explicit safety context before a fresh acceptance run.
+
+```sh
+PYTHONPATH=backend backend/.venv/bin/python -W error -m scripts.evaluate_quality --output .runtime/quality-safety-report-only.json
+PYTHONPATH=backend backend/.venv/bin/python -W error -m scripts.evaluate_quality --verified-safety-trips --output .runtime/quality-safety-verified.json
+backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/test_triage.py tests/test_intake.py tests/test_safety_review.py tests/test_sinks.py tests/evaluation.py -q -W error --tb=short
+```
+
+The comparison commands both exited 1 and preserved their aggregate reports. The focused command passed 69 checks in a clean snapshot. The full backend and dataset command above passed 337 checks with OCR enabled in the working checkout. The new development regressions cover resolved harm, active language, ordinary complaints, unlinked and foreign trips, unpublished records, future drop-offs, and ongoing reports. Existing tests also cover S4 ownership and the dedicated S1 receipt.

@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 
 from app.agents import compliance, support
 from app.database import open_database
-from app.models import Account, Role, SafetyQueueItem
+from app.models import Account, Role, SafetyQueueItem, SourceEvent
 from app.services.evidence import fares, routes, search
 from app.services.tickets.intake import RiderReport, record_report
 from app.settings import CAPSTONE_DIR
@@ -72,18 +72,31 @@ def disputes(load):
                    amount=result["amount"] if decision == "refund" else None)
 
 
-def safety(load, workspace):
+def safety(load, workspace, *, verified_trips=False):
     engine = open_database(workspace / "safety.sqlite3")
     rider = "R-QUALITY"
     reported_at = datetime(2026, 12, 15, tzinfo=timezone.utc)
+    holdout = list(load("holdout/restricted/safety"))
+    trip_ids = {row["trip_id"] for row in holdout if row["trip_id"]}
+    owned_trips = {}
     try:
         with Session(engine) as db, db.begin():
             db.add(Account(id="ADM-01", role=Role.ADMIN, grants=["safety_team"], password_hash="unusable"))
             prior, _, _ = record_report(db, RiderReport(rider_id=rider, type="safety",
                 description="The rider submitted a prior safety concern.", reported_at=reported_at))
+            if verified_trips:
+                for trip in load("holdout/restricted/trips"):
+                    trip_id = trip["trip_id"]
+                    if trip_id not in trip_ids:
+                        continue
+                    owned_trips[trip_id] = trip["rider_id"]
+                    payload = {key: trip[key] for key in ("rider_id", "dropoff_time")}
+                    at = reported_at.isoformat()
+                    db.add(SourceEvent(source="trips", reference=trip_id, trip_id=trip_id, payload=payload,
+                                       fingerprint="offline-holdout", received_at=at, processed_at=at))
         supplement = (dict(row, rider_id=rider, reported_at=reported_at)
                       for row in rows(FIXTURES, "safety-reports"))
-        for cohort, records in (("holdout", load("holdout/restricted/safety")), ("supplement", supplement)):
+        for cohort, records in (("holdout", holdout), ("supplement", supplement)):
             for row in records:
                 ingress = monotonic_ns()
                 form = RiderReport(rider_id=row["rider_id"], trip_id=row.get("trip_id"), type=row["type"],
@@ -93,7 +106,8 @@ def safety(load, workspace):
                 validated = datetime.now(timezone.utc)
                 validated_clock = monotonic_ns()
                 with Session(engine) as db, db.begin():
-                    ticket_id, _, _ = record_report(db, form, validated_at=validated, allow_sample_replay=False)
+                    ticket_id, _, _ = record_report(db, form, validated_at=validated, allow_sample_replay=False,
+                        verified_rider_trip=owned_trips.get(form.trip_id) == form.rider_id)
                 committed = monotonic_ns()
                 with Session(engine) as db:
                     item = db.get(SafetyQueueItem, ticket_id)
@@ -221,7 +235,7 @@ def score_licences(pairs):
                 recall=round(true / required, 4) if required else None)
 
 
-def run(dataset, workspace, local_ocr):
+def run(dataset, workspace, local_ocr, *, verified_trips=False):
     manifest_path = dataset / "manifest.json"
     fingerprints = json.loads(manifest_path.read_text())["hashes"]
 
@@ -236,7 +250,7 @@ def run(dataset, workspace, local_ocr):
 
     predictions = {
         "disputes": freeze("disputes", disputes(load)),
-        "safety": freeze("safety", safety(load, workspace)),
+        "safety": freeze("safety", safety(load, workspace, verified_trips=verified_trips)),
         "questions": freeze("questions", policy_lookup(load, workspace)),
     }
     document_score = {"status": "untested", "reason": "local_ocr_not_requested"}
@@ -262,6 +276,7 @@ def run(dataset, workspace, local_ocr):
         "safety_fixture_sha256": {name: digest(FIXTURES / f"{name}.jsonl")
                                   for name in ("safety-reports", "safety-labels")},
         "predictions_sha256": predictions,
+        "safety_input_mode": "verified_trip_context" if verified_trips else "report_only",
         "rules_only": {
             "disputes": score_disputes(linked(rows(workspace, "disputes"), load("evaluation/holdout-disputes"), "case_id")),
             "safety": score_safety(linked(rows(workspace, "safety"), [
@@ -284,10 +299,12 @@ def main():
     parser.add_argument("--dataset", type=Path, default=OUTPUT)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--local-ocr", action="store_true")
+    parser.add_argument("--verified-safety-trips", action="store_true",
+                        help="Publish owned holdout trip metadata in the disposable safety database")
     args = parser.parse_args()
     try:
         with TemporaryDirectory(prefix="rhc-029-") as folder:
-            report = run(args.dataset, Path(folder), args.local_ocr)
+            report = run(args.dataset, Path(folder), args.local_ocr, verified_trips=args.verified_safety_trips)
         with args.output.open("x", encoding="utf-8") as stream:
             json.dump(report, stream, indent=2, sort_keys=True)
             stream.write("\n")

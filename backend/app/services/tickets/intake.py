@@ -117,6 +117,25 @@ def publish_report_trip_link(db: Session, ticket_id: str, report: RiderReport, a
     ).on_conflict_do_nothing(index_elements=["source", "reference"]))
 
 
+def owned_report_trip(db: Session, trip_id: str, rider_id: str) -> SourceEvent | None:
+    trip = db.get(SourceEvent, ("trips", trip_id))
+    if trip and trip.processed_at and trip.trip_id == trip_id and trip.payload.get("rider_id") == rider_id:
+        return trip
+    return None
+
+
+def completed_report_trip(db: Session, report: RiderReport, validated_at: datetime) -> bool:
+    trip = owned_report_trip(db, report.trip_id, report.rider_id) if report.trip_id else None
+    dropoff = trip.payload.get("dropoff_time") if trip else None
+    if not isinstance(dropoff, str):
+        return False
+    try:
+        completed_at = datetime.fromisoformat(dropoff)
+    except ValueError:
+        return False
+    return completed_at.utcoffset() is not None and completed_at <= min(report.reported_at, validated_at)
+
+
 def record_report(
     db: Session, report: RiderReport, *, validated_at: datetime | None = None,
     replay_key: str | None = None, source_ticket_id: str | None = None,
@@ -126,6 +145,8 @@ def record_report(
     """Stage a report in the caller's transaction. The caller commits before replying."""
     validated_at = validated_at or datetime.now(timezone.utc)
     reason = assess(report)
+    if reason == "needs_review" and verified_rider_trip and completed_report_trip(db, report, validated_at):
+        reason = assess(report, completed_trip=True)
     alias = rider_alias(db, report.rider_id)
     linked_safety_case = None
     if reason == "safety_follow_up":

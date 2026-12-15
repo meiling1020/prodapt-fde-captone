@@ -6,7 +6,7 @@
 
 - Follow the [delivery order](PLANS.md#delivery-order). In each row, **After** lists prerequisite RHC tickets and **Hours** includes verification and evidence.
 - RHC-027 completed the [local workflow replay](evidence/tasks/RHC-027/README.md#four-langgraph-agent-replay). RHC-028 ran all six checks locally. Five passed, and [dependency advisories block promotion](evidence/tasks/RHC-028/README.md#release-blocker).
-- RHC-029 ran the [AI-quality evaluation](evidence/tasks/RHC-029/README.md). Exact severity failed, and policy-answer quality and live model evidence remain open. RHC-030 requires passing results from both RHC-028 and RHC-029. Reassess capacity before taking the next increment.
+- RHC-029 improved the [exact severity replay](evidence/tasks/RHC-029/README.md#safety-severity-follow-up) to 57/100 on the same inputs and 64/100 with verified trip context. The 90/100 target, policy-answer quality and live model evidence remain open. RHC-030 requires passing results from both RHC-028 and RHC-029.
 - Start at the relevant milestone below. Earlier estimates and results are in the [delivery checkpoint history](evidence/delivery-checkpoints.md).
 
 ## Record each increment

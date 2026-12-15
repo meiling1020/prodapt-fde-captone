@@ -51,6 +51,8 @@ Open **Audit** as ADM-01 and select **View trace** on a **TKT-101** event to fol
 
 Support checks the assigned trip, reconciles settlement and earlier credits, and calculates the recommendation from the verified route and fare policy. Fraud reviews unexplained GPS jumps. Refunds go through independent approval and an idempotent simulated execution. [Fare-dispute walkthrough](docs/DEVELOPER_REFERENCE.md#reconstruct-an-imported-fare)
 
+For a concerning-driving report, Rider intake can use an owned trip’s verified drop-off to confirm completion. Current risk stays eligible for urgent routing, and S4 follow-ups require an owned prior safety ticket. [Safety severity replay](docs/evidence/tasks/RHC-029/README.md#safety-severity-follow-up)
+
 ## Test and regenerate data
 
 Run backend tests from the capstone directory. Run the frontend build and Chrome check from `frontend/`. See the [Developer Guide](docs/DEVELOPER_GUIDE.md#run-checks) for prerequisites and CI smoke commands.
