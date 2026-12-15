@@ -1,6 +1,6 @@
 # RHC-008 · Frozen public sample and synthetic exercises
 
-Historical replay commands refer to the original generator. The current raw-data entry point is [ingest_data.py](../../../../scripts/ingest_data.py).
+Historical replay commands refer to the original generator. The current raw-data entry point is [build_operations_dataset.py](../../../../scripts/build_operations_dataset.py).
 
 12 December 2026 · EV-01 · FR-11, FR-18, SEC-03 · Passed locally in offline fixture mode, Python 3.14.7. RHC-007 supplied the trip and case contracts. See the [sanitised run summary](summary.json) for source hashes, counts and the frozen fingerprint. No source rows or evaluation answers are in Git.
 
@@ -38,7 +38,7 @@ Passing smoke input SHA-256 was `ce647fcd3e67a1efe92a9d203cdf2787d88c397e65f84fe
 
 ## Coverage and limitations
 
-The [sampler, now in the ingestion script](../../../../scripts/ingest_data.py) uses [development dependencies](../../../../backend/pyproject.toml) pinned in the [lockfile](../../../../backend/uv.lock). [CI tests](../../../../tests/test_data.py) use small synthetic inputs. [Full verification](../../../../tests/verify_dataset.py) requires local files. [Smoke](../../../../ci/smoke.py) and its [failure drill](../../../../ci/verify_smoke.py) include the generator source only. See [tasks](../../../TASKS.md) and [EV-01](../../index.md).
+The [sampler, now in the ingestion script](../../../../scripts/operations_data.py) uses [development dependencies](../../../../backend/pyproject.toml) pinned in the [lockfile](../../../../backend/uv.lock). [CI tests](../../../../tests/test_data.py) use small synthetic inputs. [Full verification](../../../../tests/verify_operations_dataset.py) requires local files. [Smoke](../../../../ci/smoke.py) and its [failure drill](../../../../ci/verify_smoke.py) include the generator source only. See [tasks](../../../TASKS.md) and [EV-01](../../index.md).
 
 NYC trip Parquet, zone CSV and shapefile, and Bitext CSV were read locally. Trip CSV was untested. Zone anchors approximate locations and can fall outside irregular polygons. GPS uses straight-line interpolation and favours short trips. The billing example deliberately links repeated contacts to three obligations. Adapted language may retain retail phrasing. Templates and balanced holdouts are synthetic exercises with limited linguistic diversity. Policy PDF extraction, image masking, OCR accuracy, live ingestion, high-frequency replay and evaluation remain untested. No model, embedding or vector calls were made. The isolated privacy probes do not establish release leakage results. Hosted CI is untested. EV-02 remains blocked on panel delivery.
 

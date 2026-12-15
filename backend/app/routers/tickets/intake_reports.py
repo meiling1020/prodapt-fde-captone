@@ -51,7 +51,8 @@ def submit_report(
                 if body.trip_id:
                     trip = db.get(SourceEvent, ("trips", body.trip_id))
                     # An unknown or foreign trip must not expose evidence or delay urgent intake.
-                    trip_unlinked = not (trip and trip.processed_at and trip.payload.get("rider_id") == actor.id)
+                    trip_unlinked = not (trip and trip.processed_at and trip.trip_id == body.trip_id
+                                         and trip.payload.get("rider_id") == actor.id)
                     if trip_unlinked:
                         fields["trip_id"] = None
                 report = RiderReport(rider_id=actor.id, **fields)
@@ -65,6 +66,7 @@ def submit_report(
             ticket_id, message, deadline = record_report(
                 db, report, validated_at=validated_at, replay_key=replay_key,
                 allow_sample_replay=not rider_submission,
+                verified_rider_trip=rider_submission and report.trip_id is not None,
             )
     except ReplayConflict:
         raise HTTPException(409, "Report key already used") from None

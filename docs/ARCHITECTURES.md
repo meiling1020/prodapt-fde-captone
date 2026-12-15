@@ -280,8 +280,8 @@ The backend selects tasks and supplies a short-lived context containing actor, g
 
 | Agent and instruction | Permitted scope and MCP inputs | Structured result |
 | --- | --- | --- |
-| Support · explain the dispute, cite policy and abstain on gaps | Assigned support ticket. Trip summary, route summary, fare breakdown, payment status, policy search | disposition, amount, currency, clause, references, missing facts |
-| Fraud · assess GPS reliability only | Delegated support ticket and trip. Route summary and GPS consistency | reliability, uncertainty, references, next step |
+| Support · explain route and fare evidence, cite policy for disputes and abstain on gaps | Assigned Support ticket. Route complaints use route summary. Fare disputes also use trip summary, fare breakdown, payment status and policy search | Route findings or fare recommendation, with evidence references |
+| Fraud · assess GPS reliability | Bound Support ticket and trip. The `fraud_review` scope permits route summary and GPS consistency reads | Scoped GPS reliability finding for manual review |
 | Safety · detect implicit danger after routing and explain the next 15 minutes | Ticket-scoped sanitised input for screening. Safety grant for recorded triage, read-only rule evaluation and policy review | Advisory flag, recorded severity, deadlines, checklist, references, missing information |
 | Driver Compliance · compare synthetic licences | Compliance grant. Driver profile and protected current/prior OCR findings | expiry, mismatches, confidence, review reason |
 
@@ -316,6 +316,12 @@ flowchart TB
 - The graphs run locally without checkpoints or LangSmith tracing. RideDesk records its protected tool and workflow events in Audit. The human approval service governs simulated refunds and suspensions.
 
 [Support](../backend/app/agents/support.py) · [Fraud](../backend/app/agents/fraud.py) · [Safety](../backend/app/agents/safety.py) · [Driver Compliance](../backend/app/agents/compliance.py) · [RHC-027 replay evidence](evidence/tasks/RHC-027/README.md#four-langgraph-agent-replay)
+
+### Rider evidence links and Fraud review
+
+Authenticated Rider intake publishes a trip association in the same transaction as the ticket when a Support fare or route report references a verified, owned trip. MCP checks the current assignment, access label, Rider and trip association at read time. Route complaint analysis reads GPS evidence and returns distance, coverage and a coarse map when available. The refund proposal only accepts fare dispute tickets.
+
+Support and Fraud use separate MCP sessions for the same authorised ticket and evidence version. GPS jumps trigger a scoped consistency check and stay in manual review. Route complaints read route evidence. Fare disputes additionally require a reconciled settlement and the policy effective at pickup. Approval and simulated execution recheck the current evidence before any refund.
 
 ## 4. Contracts and access
 

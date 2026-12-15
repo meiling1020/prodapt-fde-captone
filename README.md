@@ -38,7 +38,7 @@ Open [RideDesk](https://127.0.0.1:5173/). If your browser warns about HTTPS, [ve
 ## Try the demo
 
 1. Sign in as **R-101**. In **Rider report**, choose **Fare dispute**, enter trip **T-101**, describe the issue and submit. Save the new **Ticket ID**, for example `TKT-001`, then sign out.
-2. Sign in as **OP-01** and open **Workbench**. Select the new ticket to see its status and Rider report. Click the same row again to collapse its details. Both queues show receipt times in UTC as `DD/MM/YYYY HH:MM:SS`. Use the seeded **TKT-101** to demonstrate **Analyse dispute** and its ₹100 recommendation.
+2. Sign in as **OP-01** and open **Workbench**. Select the new ticket and click **Analyse dispute** to see the rules-based ₹100 recommendation on the linked sample trip. To inspect just the route, submit a **Route complaint** for the same trip and select **Analyse route** on that ticket. Click the selected row again to collapse its details. Both queues show receipt times in UTC as `DD/MM/YYYY HH:MM:SS`.
 3. In the same ticket, click the chat icon in the bottom right and ask **“How much can I refund?”**, then **“Why?”**. The Support Agent explains the recommendation using the ticket's MCP evidence. The sample works offline with rules and keyword search.
 4. As **R-101**, submit a **Safety concern** with **Yes** for immediate danger. Sign in as **ADM-01** and open **Workbench**. Use the Ticket ID column filter to find the report, then open the bottom-right chat and ask **“How urgent is this report?”**. The Admin list also includes ordinary tickets when the account has the Support grant.
 5. Sign in as **D-100**. **My trips and earnings** shows each trip with its recorded earnings in the same row. [Driver walkthrough](docs/DEVELOPER_GUIDE.md#try-the-driver-views)
@@ -49,6 +49,8 @@ Open **Licence reviews** as ADM-01 and select a review to compare expiry and OCR
 
 Open **Audit** as ADM-01 and select **View trace** on a **TKT-101** event to follow analysis and approval. [Audit walkthrough](docs/DEVELOPER_GUIDE.md#review-the-audit-trail)
 
+Support checks the assigned trip, reconciles settlement and earlier credits, and calculates the recommendation from the verified route and fare policy. Fraud reviews unexplained GPS jumps. Refunds go through independent approval and an idempotent simulated execution. [Fare-dispute walkthrough](docs/DEVELOPER_REFERENCE.md#reconstruct-an-imported-fare)
+
 ## Test and regenerate data
 
 Run backend tests from the capstone directory. Run the frontend build and Chrome check from `frontend/`. See the [Developer Guide](docs/DEVELOPER_GUIDE.md#run-checks) for prerequisites and CI smoke commands.
@@ -58,11 +60,11 @@ backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests -q -W error
 (cd frontend && npm run build && npm test)
 ```
 
-TLC trips, zones and synthetic scenarios live under `data/nyc_tlc/generated/`. Adapted Bitext text lives under `data/customer_support/generated/`. The [data guide](docs/DATA_GUIDE.md#import-v4-development-data) shows how one command builds missing exports from the raw files and joins them during development import. The [dataset history](docs/DATA_GUIDE.md#dataset-history) records how v1–v3 led to v4.
+The **Ride-Hailing Operations Dataset** rebuilds 99,541 records from January 2026 NYC TLC trips and zones, adapted Bitext support text and synthetic enrichment. The generated dataset lives in `data/generated/ride-hailing-operations/`. See the [data guide](docs/DATA_GUIDE.md#generate-the-local-dataset) for raw inputs, the record breakdown and [development import](docs/DATA_GUIDE.md#import-development-data).
 
 ```sh
-PYTHONPATH=backend backend/.venv/bin/python -m scripts.ingest_data --build-only
-backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/verify_dataset.py -q -W error --tb=short
+PYTHONPATH=backend backend/.venv/bin/python -m scripts.build_operations_dataset
+backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/verify_operations_dataset.py -q -W error --tb=short
 ```
 
 ## Schema extensions
@@ -72,6 +74,7 @@ backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/verify_datase
 | Trip | Add `currency`, `provenance` and `evidence_version`. Keep precise coordinates in the restricted processor. |
 | Ticket | Add optional `assigned_to` and `policy_version`, plus `evidence_version`. A missing trip can still enter Safety review. The intake keeps the submitted type in the restricted report and exposes the effective category as `type`. Safety queue records carry the reason, validation, receipt, deadline, acknowledgement and optional follow-up ticket reference. Keep `gt_decision` in offline evaluation. API responses use `ticket_id` and `/tickets`. Frozen import files retain `case_id`. |
 | Sensitive action | Add `ticket_id`, `impact`, `policy` and `policy_version`. Refunds add `amount` and `currency`. The proposal API binds evidence references to an evidence version and uses a proposal version for decisions. |
+| Operations dataset | Contacts carry Bitext row and channel, while incident records carry city, zone, service and time. Trace plans carry expected samples and interval; driver document rows link original and protected preview images. The manifest records the chronological cutoff, source and output digests, seed and counts. |
 
 See the [validation contracts](backend/app/contracts.py), [action API walkthrough](docs/DEVELOPER_REFERENCE.md#try-sensitive-action-approval) and [design contracts](docs/ARCHITECTURES.md#4-contracts-and-access).
 
@@ -107,7 +110,7 @@ See the [target entity relationships](docs/ENTITY_RELATIONSHIPS.md) for the inte
 | --- | --- |
 | [Backend](backend/app) | `main.py` starts FastAPI. [Routers and services](docs/ARCHITECTURES.md#backend-workflow-packages) are grouped by workflow. The four LangGraph specialists live in `agents/support.py`, `fraud.py`, `safety.py` and `compliance.py`. |
 | [Frontend](frontend/src) | `App.tsx` handles sign-in and navigation. `Workbench.tsx` and `Safety.tsx` contain the two ticket queues. |
-| [Data](data) and [scripts](scripts) | `data/samples/` supplies the ready-to-use demo fixtures. `scripts/ingest_data.py` builds and imports TLC and Bitext development data. |
+| [Data](data) and [scripts](scripts) | `data/samples/` supplies the ready-to-use demo fixtures. `scripts/build_operations_dataset.py` builds and imports the operations dataset. |
 | [Tests](tests) and [CI](ci) | `frontend/tests/` holds browser checks. `ci/smoke.py` runs the backend smoke suite. |
 | [Documentation](docs) | Product, design and delivery references. Verification records live in `docs/evidence/`. |
 

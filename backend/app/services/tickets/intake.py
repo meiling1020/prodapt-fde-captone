@@ -12,11 +12,18 @@ from sqlalchemy.orm import Session
 
 from ...contracts import CaseType
 from ...ticket_ids import TICKET_ID_PATTERN, canonical_ticket_id, legacy_ticket_id
-from ...models import Account, AuditEvent, IntakeTicketNumber, Ticket, ReportOriginal, Role, SafetyAdvisory
-from ...security.access import permissions
+from ...models import Account, AuditEvent, IntakeTicketNumber, Ticket, ReportOriginal, Role, SafetyAdvisory, SourceEvent
+from ...security.access import digest, permissions
 from ...security.privacy import rider_alias
 from ...settings import SAMPLE_DIR
 from .triage import REASON_SEVERITY, assess, enqueue
+
+REPORT_TRIP_SOURCES = {
+    "fare_dispute": "disputes",
+    "route": "disputes",
+    "payment": "payment_report_links",
+    "lost_item": "lost_item_report_links",
+}
 
 
 class SafetyIndicators(BaseModel):
@@ -25,6 +32,12 @@ class SafetyIndicators(BaseModel):
     immediate_danger: StrictBool | None = None
     ongoing: StrictBool | None = None
     injury: StrictBool | None = None
+
+
+def report_fields(report: ReportOriginal) -> dict:
+    """Project report metadata after the caller has checked access to the ticket."""
+    return {"submitted_type": report.submitted_type, "reported_at": report.reported_at,
+            "indicators": {key: report.indicators.get(key) for key in SafetyIndicators.model_fields}}
 
 
 class ReportForm(BaseModel):
@@ -89,10 +102,23 @@ def allocate_ticket_id(db: Session, replay_key: str | None) -> str:
             return ticket_id
 
 
+def publish_report_trip_link(db: Session, ticket_id: str, report: RiderReport, at: datetime) -> None:
+    """Publish a link after the caller has verified the trip and rider association."""
+    link = dict(ticket_id=ticket_id, access_label="support", evidence_version="rider-intake-v1")
+    clock = at.isoformat()
+    db.execute(insert(SourceEvent).values(
+        source=REPORT_TRIP_SOURCES[report.type], reference=ticket_id,
+        fingerprint=digest(json.dumps([link, report.trip_id], sort_keys=True)), trip_id=report.trip_id,
+        event_time=report.reported_at.astimezone(timezone.utc).isoformat(), payload=link,
+        received_at=clock, processed_at=clock,
+    ).on_conflict_do_nothing(index_elements=["source", "reference"]))
+
+
 def record_report(
     db: Session, report: RiderReport, *, validated_at: datetime | None = None,
     replay_key: str | None = None, source_ticket_id: str | None = None,
     allow_sample_replay: bool = True,
+    verified_rider_trip: bool = False,
 ) -> tuple[str, str, datetime | None]:
     """Stage a report in the caller's transaction. The caller commits before replying."""
     validated_at = validated_at or datetime.now(timezone.utc)
@@ -150,6 +176,11 @@ def record_report(
         not restricted and case.assigned_to != owner_id
     ):
         raise IntakeUnavailable
+
+    if (verified_rider_trip and report.trip_id and not case.deleted_at
+            and label == "support" and category in REPORT_TRIP_SOURCES):
+        # Publish the verified association atomically. The original complaint stays restricted.
+        publish_report_trip_link(db, ticket_id, report, validated_at)
 
     if original is None:
         if case.created_at is None:

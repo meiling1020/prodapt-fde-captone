@@ -55,26 +55,30 @@ def tariff(trip, fare, policy):
 
 
 def balance(events, currency):
-    """Return one reconciled charge. Multiple settlements need payment review first."""
+    """Project one settlement or a fixed reason for payment review."""
     paid = None
     credit = Decimal(0)
     for event in events:
         if event["status"] in ("pending", "failed"):
             continue
         if event["currency"] != currency:
-            return {}
+            return {"review_reason": "conflicting_payment"}
         if event["status"] == "settled" and paid is None:
             paid = event
+        if paid and event["status"] == "settled" and event["payment_id"] != paid["payment_id"]:
+            return {"review_reason": "multiple_settlements"}
         # A repeated settlement notice is harmless only if the figures agree.
         if not paid or any(event[k] != paid[k] for k in ("payment_id", "obligation")):
-            return {}
+            return {"review_reason": "conflicting_payment"}
         if event["status"] == "correction":
             credit += Decimal(event["amount"])
         elif (event["amount"] != paid["amount"]
               or event.get("refundable_cents") != paid.get("refundable_cents")):
-            return {}
-    if not paid or paid.get("refundable_cents") is None:
-        return {}
+            return {"review_reason": "conflicting_payment"}
+    if not paid:
+        return {"review_reason": "settlement_missing"}
+    if paid.get("refundable_cents") is None:
+        return {"review_reason": "refundable_balance_missing"}
     return {"settled": paid["amount"], "previous_corrections": str(credit),
             "remaining": str(Decimal(paid["refundable_cents"])/100), "currency": currency}
 

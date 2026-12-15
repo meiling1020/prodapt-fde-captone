@@ -120,7 +120,8 @@ def test_pending_safety_is_restricted_even_with_matching_grant():
 @pytest.mark.parametrize("agent,task,workspace,grant,tools", [
     ("support", "fare_dispute", "support", "support",
      ["trip_summary", "route_summary", "fare_breakdown", "payment_status", "policy_search"]),
-    ("fraud", "gps_investigation", "support", "support", ["route_summary", "gps_consistency"]),
+    ("fraud", "fraud_review", "support", "support", [
+        "route_summary", "gps_consistency"]),
     ("safety", "safety_review", "safety", "safety_team",
      ["get_safety_case_status", "get_safety_policy", "classify_safety_report"]),
     ("driver_compliance", "licence_review", "compliance", "compliance",

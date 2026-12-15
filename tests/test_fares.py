@@ -73,10 +73,11 @@ def test_payment_overlap_and_repeated_notifications():
     correction = dict(paid, status="correction", amount="40.00")
     ledger = [dict(paid, status="pending"), paid, dict(paid, event_id="repeat"), correction]
     assert balance(ledger, "INR") == PAYMENT
-    assert not balance(ledger[:1], "INR")
-    for other in (dict(paid, payment_id="B"), dict(paid, amount="639.00"),
+    assert balance(ledger[:1], "INR") == {"review_reason": "settlement_missing"}
+    assert balance(ledger + [dict(paid, payment_id="B")], "INR") == {"review_reason": "multiple_settlements"}
+    for other in (dict(paid, amount="639.00"),
                   dict(correction, obligation="other"), dict(correction, currency="USD")):
-        assert not balance(ledger+[other], "INR")
+        assert balance(ledger+[other], "INR") == {"review_reason": "conflicting_payment"}
 
 
 def disposition(evidence):

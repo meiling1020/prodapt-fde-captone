@@ -129,12 +129,12 @@ Expect HTTP 403 and a restricted-location denial event without the question text
 
 ## Reconstruct an imported fare
 
-After [importing v4 development data](DATA_GUIDE.md), use the same analysis request with an assigned dispute ID. Imported results use `mode: rules` and USD. The linked NYC policy must cover pickup time and match the reviewed clauses. The response includes route quality and fare components for verified decisions. Exact coordinates stay inside the route processor.
+After [importing development data](DATA_GUIDE.md#import-development-data), use the same analysis request with an assigned dispute ID. Imported results use `mode: rules` and USD. The linked NYC policy must cover pickup time and match the reviewed clauses. The workbench shows the settlement, justified fare, previous corrections, remaining refundable balance and applicable policy clauses. Exact coordinates stay inside the route processor.
 
 1. Measure the ordered WGS84 legs. Require both endpoints, at least 80% coverage and gaps of at most 60 seconds. Speeds over 100 m/s or delays exceeding both 30% and 300 seconds require review.
 2. Use the verified rider or dispatch change when present. Use the adjusted plan for excess above both 20% and 1 km. Otherwise use measured distance.
-3. Round to the nearest 100 m and apply the fixed fee and rate. The billed meter must match the trip total and a single settled payment. Multiple distinct settlements or unmatched credits require review.
-4. Subtract prior corrections once and cap the proposal at remaining refundable funds. See [RHC-014 results](evidence/tasks/RHC-014/README.md).
+3. Reconcile the settlement before the tariff lookup. A second distinct settlement sends the case to duplicate-charge review. Missing payment evidence, conflicting credits and a missing refundable balance also block a refund proposal. Round to the nearest 100 m for the NYC tariff and apply the fixed fee and rate. The billed meter must match the trip total and reconciled settlement.
+4. Subtract prior corrections once and cap the proposal at remaining refundable funds. A positive amount is a recommendation for independent refund approval. Zero means no refund due. Use the same action ID and proposal version to retry simulated execution. See [RHC-014 results](evidence/tasks/RHC-014/README.md).
 
 ## Investigate a GPS jump
 
@@ -152,7 +152,7 @@ An inconclusive, unavailable, mismatched or stale check cannot authorise a recom
 
 ## Rank incident causes locally
 
-After [importing v4 development data](DATA_GUIDE.md#import-v4-development-data), run this from the capstone directory with the same database setting.
+After [importing development data](DATA_GUIDE.md#import-development-data), run this from the capstone directory with the same database setting.
 
 ```sh
 PYTHONPATH=backend backend/.venv/bin/python -m app.services.operations.incidents

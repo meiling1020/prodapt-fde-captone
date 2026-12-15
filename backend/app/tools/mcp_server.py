@@ -77,9 +77,13 @@ def binding(db, account, agent, task, ticket_id):
             raise PermissionError
         return ToolScope(ticket_id=ticket_id, task=task, assigned_to=account.id, workspace="safety",
                          evidence_version=safety_review.evidence_version(queued, original))
-    if (task not in ("fare_dispute", "gps_investigation")
-            or case.assigned_to != account.id or case.access_label != "support"
-            or case.category != "fare_dispute"):
+    categories = {
+        "fare_dispute": ("fare_dispute",),
+        "route_complaint": ("route",),
+        "fraud_review": ("fare_dispute", "route"),
+    }
+    if (case.category not in categories.get(task, ())
+            or case.assigned_to != account.id or case.access_label != "support"):
         raise PermissionError
     link = db.execute(select(ReportOriginal.trip_id, RiderAlias.reference)
                       .join(RiderAlias, RiderAlias.alias == ReportOriginal.rider_alias)
@@ -90,14 +94,21 @@ def binding(db, account, agent, task, ticket_id):
     dispute = db.get(SourceEvent, ("disputes", ticket_id))
     trip = db.get(SourceEvent, ("trips", link.trip_id))
     if (not dispute or not trip or not dispute.processed_at or not trip.processed_at
-            or dispute.trip_id != link.trip_id or trip.payload["rider_id"] != link.reference
+            or dispute.trip_id != link.trip_id or trip.payload.get("rider_id") != link.reference
             or dispute.payload.get("access_label") != "support"):
         raise PermissionError
     # A newly published point or correction invalidates the previous snapshot.
+    sources = ("trips", "traces", "points")
+    route_only = case.category == "route"
+    if not route_only:
+        sources += ("fares", "payments")
     hashes = db.scalars(select(SourceEvent.fingerprint).where(
         SourceEvent.trip_id == link.trip_id, SourceEvent.processed_at.is_not(None),
-        SourceEvent.source.in_(("trips", "traces", "points", "fares", "payments"))
+        SourceEvent.source.in_(sources)
     ).order_by(SourceEvent.source, SourceEvent.reference))
+    if route_only:
+        return ToolScope(ticket_id=ticket_id, task=task, assigned_to=account.id, workspace="support",
+                         trip_id=link.trip_id, evidence_version=digest(dispute.fingerprint + "".join(hashes)))
     fare = db.get(SourceEvent, ("fares", link.trip_id))
     policy = db.get(SourceEvent, ("policies", fare.payload["policy_id"])) if fare and fare.processed_at else None
     policy_hash = policy.fingerprint if policy and policy.processed_at else ""
@@ -138,11 +149,12 @@ def project(db, scope, name, routes):
     if name in ("route_summary", "gps_consistency"):
         if route is None:
             plan = db.get(SourceEvent, ("traces", scope.trip_id))
-            if not plan or not plan.processed_at:
-                return {"status": "needs_review"}
-            _, points = evidence(db, "points", scope.trip_id)
-            route = reconstruct(trip, plan.payload, points)
-            routes[key] = route
+            if plan and plan.processed_at:
+                _, points = evidence(db, "points", scope.trip_id)
+                route = reconstruct(trip, plan.payload, points)
+                routes[key] = route
+        if route is None:
+            return {"status": "needs_review"}
         if name == "gps_consistency":
             return {"implausible_legs": route.implausible_legs}
         return route.summary()
@@ -154,18 +166,17 @@ def project(db, scope, name, routes):
                 return tariff(trip, fare.payload, policy.payload)
     elif name == "payment_status":
         _, events = evidence(db, "payments", scope.trip_id)
-        if events:
-            rows = [{k: row[k] for k in ("status", "amount", "currency")} for row in events]
-            projection = balance(events, trip["currency"])
-            if projection:
-                settled = next(row for row in events if row["status"] == "settled")
-                cents = db.scalar(select(func.sum(Refund.amount_cents)).where(
-                    Refund.trip_id == scope.trip_id, Refund.payment_id == settled["payment_id"],
-                    Refund.currency == trip["currency"], Refund.reversed_at.is_(None))) or 0
-                credit = Decimal(cents) / 100
-                projection["previous_corrections"] = str(Decimal(projection["previous_corrections"]) + credit)
-                projection["remaining"] = str(max(Decimal(0), Decimal(projection["remaining"]) - credit))
-            return {"events": rows, **projection}
+        rows = [{k: row[k] for k in ("status", "amount", "currency")} for row in events]
+        projection = balance(events, trip["currency"])
+        if "settled" in projection:
+            settled = next(row for row in events if row["status"] == "settled")
+            cents = db.scalar(select(func.sum(Refund.amount_cents)).where(
+                Refund.trip_id == scope.trip_id, Refund.payment_id == settled["payment_id"],
+                Refund.currency == trip["currency"], Refund.reversed_at.is_(None))) or 0
+            credit = Decimal(cents) / 100
+            projection["previous_corrections"] = str(Decimal(projection["previous_corrections"]) + credit)
+            projection["remaining"] = str(max(Decimal(0), Decimal(projection["remaining"]) - credit))
+        return {"events": rows, **projection}
     else:
         raise PermissionError
     return {"status": "needs_review"}

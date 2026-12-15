@@ -31,10 +31,14 @@ class Route:
         return extra > 1 and extra * 100 > self.expected_km * 20
 
     @property
-    def issue(self):
-        if (self.gps_jump or not 80 <= self.gps_coverage_pct <= 100
+    def gps_unreliable(self):
+        return (self.gps_jump or not 80 <= self.gps_coverage_pct <= 100
                 or not 0 < self.max_gap_seconds <= 60 or self.sample_interval_seconds <= 0
-                or self.expected_km <= 0 or self.actual_km <= 0):
+                or self.expected_km <= 0 or self.actual_km <= 0)
+
+    @property
+    def issue(self):
+        if self.gps_unreliable:
             return "The GPS trace has a gap, insufficient coverage or implausible travel."
         delay = self.actual_seconds - self.planned_seconds
         if delay > 300 and delay * 100 > self.planned_seconds * 30:

@@ -12,9 +12,14 @@ from sqlalchemy.orm import Session
 
 from ...agents.support import FareFollowUp, answer_ticket_overview, investigate
 from ...database import get_db
-from ...models import Account, ActionProposal, AuditEvent, Role, SafetyQueueItem, Ticket, ReportOriginal
-from ...security.access import COOKIE, assigned_case, current_account, permissions
+from ...models import (
+    Account, ActionProposal, AuditEvent, ReportOriginal, RiderAlias, Role, SafetyQueueItem, SourceEvent, Ticket,
+)
+from ...security.access import COOKIE, assigned_case, current_account, digest, permissions, session_account
+from ...tools.mcp_server import binding
 from ...services.audit import store_traces, trace_event
+from ...services.evidence.geography import coarse_zone, trip_city
+from ...services.tickets.intake import REPORT_TRIP_SOURCES, report_fields
 from ..auth import require_same_origin
 from .safety import visible_safety_items
 
@@ -58,7 +63,7 @@ OVERVIEW_QUESTIONS = {
 class AnalysisRequest(BaseModel):
     # The caller selects a task, never a fare, policy, trip or refund amount.
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    task: Literal["fare_dispute"] = "fare_dispute"
+    task: Literal["fare_dispute", "route_complaint"] | None = None
     version: Literal["v1"] = "v1"
     question: str | None = Field(default=None, min_length=1, max_length=1000, repr=False)
 
@@ -73,6 +78,7 @@ async def support_result(request: Request, db: Session, case: Ticket, question: 
                          *, actor_id: str, chat: bool = False, previous_topic: FareFollowUp | None = None) -> dict:
     """Accept only complete supported phrases for this case."""
     phrase = " ".join(question.casefold().split()).rstrip("?!.").rstrip() if question else ""
+    route_only = case.category == "route" and not chat
     follow_up = None
     if chat:
         phrase = phrase.replace("’", "'").removeprefix("and ").removeprefix("please ")
@@ -85,7 +91,8 @@ async def support_result(request: Request, db: Session, case: Ticket, question: 
             # The prior topic only selects an explanation. It supplies no evidence or permissions.
             follow_up = "refund_reason" if previous_topic == "refund" else previous_topic
     # Match the complete question so adding a private request still fails closed.
-    if question and phrase not in {"analyse dispute", "analyze dispute"} and follow_up is None:
+    commands = {"analyse route", "analyze route"} if route_only else {"analyse dispute", "analyze dispute"}
+    if question and phrase not in commands and follow_up is None:
         # Deny by default. Even an indirect request cannot trigger location reconstruction.
         location = any(word in question.casefold() for word in (
             "home", "address", "location", "history", "lives", "residence", "coordinates",
@@ -96,14 +103,29 @@ async def support_result(request: Request, db: Session, case: Ticket, question: 
                           occurred_at=datetime.now(timezone.utc).isoformat()))
         db.commit()
         detail = ("I can’t disclose or infer a rider’s home address or location history."
-                  if location else "Only fare dispute analysis is available.")
+                  if location else "Only route complaint analysis is available." if route_only
+                  else "Only fare dispute analysis is available.")
         raise HTTPException(403, detail)
 
     # MCP binds the case to the stored trip and rider. No question text leaves this handler.
     started = monotonic()
-    result = await investigate(db.get_bind(), request.cookies[COOKIE], case.id, follow_up=follow_up, use_model=not chat)
+    result = await investigate(db.get_bind(), request.cookies[COOKIE], case.id, follow_up=follow_up,
+                               use_model=not chat, route_only=route_only)
+    expected_version = result.pop("_evidence_version", None)
+    if expected_version:
+        # Recheck the session and scoped evidence before returning the recommendation.
+        try:
+            with Session(db.get_bind()) as fresh:
+                actor = session_account(fresh, digest(request.cookies[COOKIE]))
+                task = "route_complaint" if route_only else "fare_dispute"
+                current = binding(fresh, actor, "support", task, case.id)
+                if current.evidence_version != expected_version:
+                    raise HTTPException(409, "Evidence changed. Retry the analysis.")
+        except PermissionError:
+            raise HTTPException(404, "Record unavailable") from None
     await run_in_threadpool(store_traces, db.get_bind(), [trace_event(
-        "support_chat" if chat else "dispute_analysis", result["recommendation"], ticket_id=case.id,
+        "support_chat" if chat else "route_analysis" if route_only else "dispute_analysis",
+        result["recommendation"], ticket_id=case.id,
         duration_ms=round((monotonic() - started) * 1000))])
     if follow_up:
         result["chat_topic"] = follow_up
@@ -188,6 +210,21 @@ def case_summary(ticket_id: str, account: Account = Depends(current_account),
     return ticket_metadata(assigned_case(db, account, ticket_id))
 
 
+def verified_report_trip(db: Session, ticket: Ticket, report: ReportOriginal | None) -> SourceEvent | None:
+    source = REPORT_TRIP_SOURCES.get(ticket.category)
+    if not source or not report or not report.trip_id:
+        return None
+    link = db.get(SourceEvent, (source, ticket.id))
+    if (not link or not link.processed_at or link.trip_id != report.trip_id
+            or link.payload.get("access_label") != "support"):
+        return None
+    rider = db.scalar(select(RiderAlias.reference).where(RiderAlias.alias == report.rider_alias))
+    trip = db.get(SourceEvent, ("trips", report.trip_id))
+    if not rider or not trip or not trip.processed_at or trip.payload.get("rider_id") != rider:
+        return None
+    return trip
+
+
 @router.get("/tickets/{ticket_id}/report")
 def assigned_report(ticket_id: str, account: Account = Depends(current_account), db: Session = Depends(get_db)):
     # The assigned reviewer can read the narrative in the detail view, away from model tools.
@@ -195,7 +232,35 @@ def assigned_report(ticket_id: str, account: Account = Depends(current_account),
     report = db.get(ReportOriginal, ticket.id)
     if report is None:
         raise HTTPException(404, "Report unavailable")
-    return {"description": report.description, "trip_id": report.trip_id}
+    trip = verified_report_trip(db, ticket, report)
+    summary = None
+    if trip:
+        payload = trip.payload
+        city = trip_city(db, payload["provenance"])
+        summary = {key: coarse_zone(db, city, payload[key]) for key in ("pickup_zone", "dropoff_zone")}
+        summary.update({key: payload[key] for key in ("pickup_time", "dropoff_time")})
+    return {"description": report.description, "trip_id": report.trip_id,
+            "trip": summary, **report_fields(report)}
+
+
+@router.get("/tickets/{ticket_id}/payments")
+def ticket_payments(ticket_id: str, account: Account = Depends(current_account), db: Session = Depends(get_db)):
+    ticket = assigned_case(db, account, ticket_id)
+    if ticket.category != "payment":
+        raise HTTPException(404, "Record unavailable")
+    report = db.get(ReportOriginal, ticket.id)
+    trip = verified_report_trip(db, ticket, report)
+    if not trip:
+        return {"status": "trip_unavailable", "events": [], "has_more": False}
+
+    # Project only published payment activity for the currently verified trip.
+    limit = 20
+    rows = db.scalars(select(SourceEvent.payload).where(
+        SourceEvent.source == "payments", SourceEvent.trip_id == trip.reference,
+        SourceEvent.processed_at.is_not(None),
+    ).order_by(SourceEvent.event_time.desc(), SourceEvent.reference).limit(limit + 1)).all()
+    events = [{key: row[key] for key in ("status", "amount", "currency", "occurred_at")} for row in rows[:limit]]
+    return {"status": "available", "events": events, "has_more": len(rows) > limit}
 
 
 def ticket_metadata(ticket):
@@ -204,10 +269,15 @@ def ticket_metadata(ticket):
 
 
 @router.post("/tickets/{ticket_id}/analysis", dependencies=[Depends(require_same_origin)])
-async def analyse_case(request: Request, ticket_id: str, body: AnalysisRequest = AnalysisRequest(),
+async def analyse_case(request: Request, ticket_id: str,
+                       body: AnalysisRequest = AnalysisRequest(),
                        account: Account = Depends(current_account), db: Session = Depends(get_db)):
     """Recheck permissions and assignment on each request, including retries."""
     case = assigned_case(db, account, ticket_id)
+    if case.category not in ("fare_dispute", "route"):
+        raise HTTPException(422, "Analysis task does not match the ticket category")
+    if body.task and (body.task == "route_complaint") != (case.category == "route"):
+        raise HTTPException(422, "Analysis task does not match the ticket category")
     return await support_result(request, db, case, body.question, actor_id=account.id)
 
 

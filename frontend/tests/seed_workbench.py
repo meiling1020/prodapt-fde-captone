@@ -12,7 +12,7 @@ from app.security.access import PASSWORDS
 from app.seeds.demo import seed
 from app.services.operations.ingest import Importer, drain
 from app.settings import SAMPLE_DIR
-from scripts.ingest_data import START, bengaluru
+from scripts.operations_data import START, bengaluru
 
 
 def main():

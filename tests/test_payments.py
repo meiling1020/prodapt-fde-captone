@@ -11,7 +11,7 @@ from app.models import RiderAlias
 from app.services.operations.incidents import correlate
 from app.services.operations.ingest import Importer, drain
 from app.services.operations.payments import reconcile
-from scripts.ingest_data import START, bengaluru
+from scripts.operations_data import START, bengaluru
 
 pytestmark = pytest.mark.anyio
 

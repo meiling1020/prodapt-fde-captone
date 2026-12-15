@@ -9,6 +9,20 @@ const safetyQuestions = {
   injury: "Was anyone injured?",
 }
 
+export const reportCategories: Record<string, string> = {
+  fare_dispute: "Fare dispute",
+  route: "Route complaint",
+  payment: "Payment issue",
+  lost_item: "Lost item",
+  safety: "Safety concern",
+}
+
+export const safetyIndicatorLabels = {
+  immediate_danger: "Immediate danger",
+  ongoing: "Incident still happening",
+  injury: "Injury reported",
+}
+
 export function Report() {
   const [category, setCategory] = useState("")
   const [receipt, setReceipt] = useState<Receipt>()

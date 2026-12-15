@@ -12,7 +12,7 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import Account, AuditEvent, Ticket, ReportOriginal, RiderAlias, SafetyQueueItem
+from app.models import Account, AuditEvent, Ticket, ReportOriginal, RiderAlias, SafetyQueueItem, SourceEvent, ToolAudit
 from app.routers.tickets import intake_reports
 from app.services.tickets.intake import SAMPLES, RiderReport, record_report
 
@@ -59,16 +59,114 @@ async def test_signed_in_rider_creates_scoped_tickets(access, sign_in, request_h
     with Session(engine) as db:
         assert db.get(ReportOriginal, ticket_id).rider_alias == db.get(RiderAlias, "R-101").alias
         assert db.get(Ticket, ticket_id).assigned_to == "OP-01"
+        link = db.get(SourceEvent, ("disputes", ticket_id))
+        assert link.trip_id == "T-101" and link.processed_at and "description" not in link.payload
         assert db.get(ReportOriginal, safety_id).trip_id is None
+        assert db.get(SourceEvent, ("disputes", safety_id)) is None
         assert db.get(SafetyQueueItem, safety_id).severity == "S1"
     await sign_in("OP-02")
     assert (await client.get(f"/tickets/{ticket_id}/report")).status_code == 404
     await sign_in()
-    assert (await client.get(f"/tickets/{ticket_id}/report")).json() == {
+    report = await client.get(f"/tickets/{ticket_id}/report")
+    assert report.headers["cache-control"] == "no-store"
+    fields = report.json()
+    trip = fields.pop("trip")
+    assert fields == {
         "description": body["description"], "trip_id": "T-101",
+        "submitted_type": "fare_dispute", "reported_at": body["reported_at"].replace("Z", "+00:00"),
+        "indicators": {"immediate_danger": None, "ongoing": None, "injury": None},
     }
+    assert trip == {"pickup_zone": "DEMO-A", "dropoff_zone": "DEMO-B",
+                    "pickup_time": "2026-12-12T09:53:20Z", "dropoff_time": "2026-12-12T10:00:00Z"}
     assert any(row["ticket_id"] == ticket_id for row in (await client.get("/tickets")).json()["items"])
     assert (await client.get(f"/tickets/{safety_id}/report")).status_code == 404
+    analysis = (await client.post(f"/tickets/{ticket_id}/analysis", headers=request_headers)).json()
+    assert analysis["recommendation"] == "refund" and analysis["amount"] == "100.00"
+
+
+async def test_payment_activity_requires_verified_rider_trip_and_support_assignment(access, sign_in, request_headers):
+    client, engine, _ = access
+    body = form(type="payment", description="Please check this payment.", rider_id="R-101")
+    await sign_in("R-101")
+    receipt = await client.post("/reports", json={k: v for k, v in body.items() if k != "rider_id"},
+                                headers=request_headers)
+    assert receipt.status_code == 200
+    ticket_id = receipt.json()["ticket_id"]
+    path = f"/tickets/{ticket_id}/payments"
+    assert (await client.get(path)).status_code == 403
+    await sign_in("OP-02")
+    assert (await client.get(path)).status_code == 404
+    await sign_in("ADM-01")
+    assert (await client.get(path)).status_code == 403
+    await sign_in()
+    response = await client.get(path)
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    result = response.json()
+    assert result["status"] == "available"
+    assert {(row["status"], row["amount"]) for row in result["events"]} == {
+        ("settled", "640.00"), ("correction", "40.00"),
+    }
+    assert all(set(row) == {"status", "amount", "currency", "occurred_at"} for row in result["events"])
+    assert (await client.get("/tickets/TKT-101/payments")).status_code == 404
+    assert (await client.post(f"/tickets/{ticket_id}/analysis", headers=request_headers)).status_code == 422
+
+    fixture = await client.post("/reports", json=body, headers=request_headers)
+    assert fixture.status_code == 200
+    fixture_id = fixture.json()["ticket_id"]
+    unavailable = {"status": "trip_unavailable", "events": [], "has_more": False}
+    assert (await client.get(f"/tickets/{fixture_id}/payments")).json() == unavailable
+    with Session(engine) as db, db.begin():
+        trip = db.get(SourceEvent, ("trips", "T-101"))
+        trip.payload = {**trip.payload, "rider_id": "R-other"}
+    assert (await client.get(path)).json() == unavailable
+    assert (await client.get(f"/tickets/{ticket_id}/report")).json()["trip"] is None
+    with Session(engine) as db, db.begin():
+        db.get(Ticket, ticket_id).assigned_to = "OP-02"
+    assert (await client.get(path)).status_code == 404
+
+
+async def test_route_report_reads_only_owned_route_evidence(access, sign_in, request_headers):
+    client, engine, _ = access
+    await sign_in("R-101")
+    body = form(type="route", description="The car took a longer route than expected.")
+    del body["rider_id"]
+    receipt = await client.post("/reports", json=body, headers=request_headers)
+    assert receipt.status_code == 200
+    ticket_id = receipt.json()["ticket_id"]
+    urgent = await client.post("/reports", headers=request_headers, json={**body,
+        "safety_indicators": {"immediate_danger": True}})
+    assert urgent.status_code == 200
+
+    # Keep the foreign trip published, but bind it to a different Rider.
+    with Session(engine) as db, db.begin():
+        trip = db.get(SourceEvent, ("trips", "T-101"))
+        trip.payload = {**trip.payload, "rider_id": "R-other"}
+    foreign = await client.post("/reports", json=body, headers=request_headers)
+    assert foreign.status_code == 200 and "could not link" in foreign.json()["message"]
+    with Session(engine) as db, db.begin():
+        trip = db.get(SourceEvent, ("trips", "T-101"))
+        trip.payload = {**trip.payload, "rider_id": "R-101"}
+        assert db.get(SourceEvent, ("disputes", foreign.json()["ticket_id"])) is None
+        assert db.get(SourceEvent, ("disputes", urgent.json()["ticket_id"])) is None
+        assert db.get(SafetyQueueItem, urgent.json()["ticket_id"]).severity == "S1"
+
+    path = f"/tickets/{ticket_id}/analysis"
+    await sign_in("OP-02")
+    assert (await client.post(path, headers=request_headers)).status_code == 404
+    await sign_in()
+    response = await client.post(path, headers=request_headers, json={"task": "route_complaint"})
+    assert response.status_code == 200
+    route = response.json()
+    assert route["recommendation"] == "route_deviation"
+    assert (route["route"]["expected_km"], route["route"]["actual_km"]) == ("10", "13")
+    assert {"amount", "fare_comparison", "policy_summary"}.isdisjoint(route)
+    assert (await client.post(path, headers=request_headers, json={"task": "fare_dispute"})).status_code == 422
+    with Session(engine) as db:
+        assert db.scalars(select(ToolAudit.tool).order_by(ToolAudit.id)).all() == [
+            "route_summary",
+        ]
+    assert (await client.get(f"/actions/draft/{ticket_id}?action_type=refund")).status_code == 404
 
 
 async def test_numbering_skips_existing_ids_and_preserves_legacy_retry(access, sign_in, request_headers):

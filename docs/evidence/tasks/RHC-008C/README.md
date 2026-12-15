@@ -2,7 +2,7 @@
 
 12 December 2026 · Passed locally · Offline dataset verification · FR-03, FR-11, FR-18, SEC-03, BR-02, BR-04, BR-06 and BR-07
 
-The [enrichment step, now in the ingestion command](../../../../scripts/ingest_data.py) verified v3 and the NYC zone inputs, reused seed 20261212 and built a separate local v4. The [verifier](../../../../tests/verify_dataset.py) matched every v1–v3 file against its pinned manifest. Both v4 trip files match v3 byte for byte. Sampling, source hashes, month isolation and all 50 held-out dispute trip IDs are unchanged. A second build in temporary storage reproduced the v4 manifest and file hashes.
+The [enrichment step, now in the ingestion command](../../../../scripts/operations_data.py) verified v3 and the NYC zone inputs, reused seed 20261212 and built a separate local v4. The [verifier](../../../../tests/verify_operations_dataset.py) matched every v1–v3 file against its pinned manifest. Both v4 trip files match v3 byte for byte. Sampling, source hashes, month isolation and all 50 held-out dispute trip IDs are unchanged. A second build in temporary storage reproduced the v4 manifest and file hashes.
 
 V4 manifest SHA-256 is `acf487b25c61159804661ac35d7bccc395d2b130f2bf5a95ac5f93adb4ca9444`.
 
@@ -37,6 +37,7 @@ The verifier ordered samples, checked times and coverage, measured each leg, mat
 The build command reuses existing outputs when present. The verification command rebuilds from raw inputs in temporary directories and exercises ingestion and replay.
 
 ```sh
+# Historical v4 command, recorded for evidence
 PYTHONPATH=backend backend/.venv/bin/python -m scripts.ingest_data --build-only
 backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/verify_dataset.py tests/verify_pipeline.py -q -W error --tb=short
 backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/test_data.py tests/verify_dataset.py -q -W error --tb=short

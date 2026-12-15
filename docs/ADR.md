@@ -118,3 +118,7 @@
 **Trade-off** LangGraph adds dependencies and makes specialist routing and verification steps explicit. The OpenAI Agents SDK also supports model-directed handoffs. Here the application chooses which specialist and tool permissions apply.
 
 **Boundary** Use the existing protected audit and compile the graphs without persistence. Disable LangSmith tracing for invocations. S1 routing stays in deterministic intake. Refunds and suspensions continue through the independent human approval service. OpenAI, local SLM and rules-only fallback retain their existing configuration. [LangGraph diagram](ARCHITECTURES.md#langgraph-agent-workflows) · [Replay verification](evidence/tasks/RHC-027/README.md#four-langgraph-agent-replay)
+
+**15 December implementation update.** Fraud uses one scoped GPS handoff for implausible jumps. Support checks the linked trip, the observed route, settlement and policy to reach a deterministic disposition. A separate authorised reviewer approves any refund. [Fare rules and approval](#adr-07--synthetic-fare-policy-and-deterministic-refunds)
+
+**Proxy threshold** Require at least 0.75 calibrated probability of the Yellow/Green Taxi disputed-payment code for an offline positive proxy prediction. The October evaluation has no positives at this threshold. Do not use the proxy for FHV case decisions; keep the refund calculation in ADR 07 independent of it.

@@ -28,13 +28,6 @@
       "f0ff4f90be4fa8712e3ff2e8bd32f535e79b57e2ffcab403359988531fd5b03d": "synthetic image checksum"
     }
   },
-  "scripts/ingest_data.py": {
-    "Hex High Entropy String": {
-      "0eaa17df8e7ff980b37e4a73f94df092b42db54b64c8ce2d82271b0091f88ffe": "dataset checksum",
-      "597409b9d5431b03fd0c06bc02046c6ada9f651805131cb44740a43859ae0d38": "dataset checksum",
-      "d5f7683fd480187fa8c0012132339fe4cec29f15dff92bb8140a46e5f6432165": "dataset checksum"
-    }
-  },
   "tests/conftest.py": {
     "Secret Keyword": {
       "6f0d7076a976e2a04ebd7ed48af158f81a78ec64d773ae082e838197b93332d0": "test environment variable name"
@@ -53,14 +46,6 @@
   "tests/test_search.py": {
     "Base64 High Entropy String": {
       "855382b52a596017526ca54f6d5fabff8ee10d0396c0d9b5cce8d342e330f568": "synthetic retrieval fixture identifier"
-    }
-  },
-  "tests/verify_dataset.py": {
-    "Hex High Entropy String": {
-      "128d129497e238476c3cc8f7f4ce6b7b2fb7f21bb3fc84adb5348d2857ef32c7": "dataset checksum",
-      "323ede712be1032e599936e350179b755a6273ed1fbd1d6ce988a55033689091": "dataset checksum",
-      "4ef4e10a457b0218758a14fdbe25532eeee48ca7ad60a054cf2a58a32a4f2fdc": "dataset checksum",
-      "8fe2b5a0ebf0ae225d8171f656d81f028ee1764e7878858e5a49ed852334caf7": "dataset checksum"
     }
   }
 }

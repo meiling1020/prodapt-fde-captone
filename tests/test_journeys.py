@@ -18,7 +18,7 @@ from app.services.actions.simulator import accepts_new_trips
 from app.services.operations.ingest import drain
 from app.settings import Settings
 from app.tools import licence_documents, mcp_server
-from scripts.ingest_data import START
+from scripts.operations_data import START
 from test_actions import APPROVER, SUSPENSION, action_access
 from test_compliance import offline_ocr, review_access
 from test_fraud import jump
@@ -61,6 +61,7 @@ async def test_uc01_route_and_refund(access, sign_in, request_headers, monkeypat
     assert answer["excess_km"] == 3 and answer["amount"] == "100.00" and answer["currency"] == "INR"
     assert answer["fare_comparison"] == {
         "estimate": "380.00", "settled": "640.00", "verified": "500.00", "prior_correction": "40.00",
+        "refundable_balance": "600.00",
     }
     assert "DEMO-FARE-v1 §2" in answer["evidence"]
     assert allowed_tools(engine, "OP-01") == {
@@ -238,7 +239,7 @@ async def test_support_to_fraud_specialist_replay(jump, request_headers):
         assert handoff.request["evidence_version"] and handoff.finding == answer["gps_review"]
     token = client.cookies[COOKIE]
     # Even an authorised handoff cannot read another ticket, a payment or a Safety tool.
-    async with mcp_server.connect(engine, token, agent="fraud", task="gps_investigation",
+    async with mcp_server.connect(engine, token, agent="fraud", task="fraud_review",
                                   ticket_id="TKT-301") as (tools, args):
         assert (await tools.call_tool("gps_consistency", {**args, "ticket_id": "TKT-101"})).isError
         assert (await tools.call_tool("payment_status", args)).isError

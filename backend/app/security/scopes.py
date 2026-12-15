@@ -14,7 +14,9 @@ TASKS = {
     "fare_dispute": ("support", "support", frozenset({
         "trip_summary", "route_summary", "fare_breakdown", "payment_status", "policy_search",
     })),
-    "gps_investigation": ("fraud", "support", frozenset({
+    "route_complaint": ("support", "support", frozenset({"route_summary"})),
+    # Fraud receives only the GPS evidence needed for the scoped handoff.
+    "fraud_review": ("fraud", "support", frozenset({
         "route_summary", "gps_consistency",
     })),
     "safety_review": ("safety", "safety_team", frozenset({
@@ -26,7 +28,8 @@ TASKS = {
 }
 
 
-CaseTask = Literal["fare_dispute", "gps_investigation", "safety_review", "ticket_overview"]
+CaseTask = Literal["fare_dispute", "route_complaint", "fraud_review",
+                   "safety_review", "ticket_overview"]
 
 
 class ToolScope(Contract):

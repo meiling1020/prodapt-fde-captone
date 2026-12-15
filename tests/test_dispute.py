@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.models import Account, AuditEvent, Ticket, ReportOriginal, SourceEvent
 from app.seeds.demo import seed_base, seed_evidence
+from app.services.operations.ingest import Importer, drain
 from app.services.tickets.intake import SAMPLES
 from app.settings import SAMPLE_DIR
 
@@ -31,6 +32,7 @@ async def test_first_dispute_is_cited_and_read_only(access, sign_in, request_hea
     assert (result["amount"], result["currency"]) == ("100.00", "INR")
     assert result["fare_comparison"] == {
         "estimate": "380.00", "settled": "640.00", "verified": "500.00", "prior_correction": "40.00",
+        "refundable_balance": "600.00",
     }
     assert result["evidence"] == ["T-101", "DEMO-FARE-v1 §2"]
     assert all(value in result["explanation"] for value in ("640.00", "500.00", "140.00", "40.00"))
@@ -43,6 +45,27 @@ async def test_first_dispute_is_cited_and_read_only(access, sign_in, request_hea
     assert chat.json() == result
     with Session(engine) as db:
         assert db.scalars(select(AuditEvent.event)).all() == ["report_received"]
+
+
+async def test_second_settlement_routes_to_payment_review(access, sign_in, request_headers):
+    client, engine, _ = access
+    await sign_in()
+    duplicate = token_hex(16)
+    with Session(engine) as db:
+        settled = db.get(SourceEvent, ("payments", "T-101-settled")).payload
+    loader = Importer(engine)
+    loader.load_links(["T-101"])
+    assert loader.ingest("payments", [dict(settled, event_id="EV-second-settlement",
+                                          payment_id=duplicate)])["accepted"] == 1
+    drain(engine)
+    response = await client.post(ANALYSIS, headers=request_headers)
+    assert response.status_code == 200
+    result = response.json()
+    assert result["recommendation"] == "needs_review" and "amount" not in result
+    assert "duplicate-charge evidence" in result["explanation"]
+    assert duplicate not in response.text
+    draft = await client.get("/actions/draft/TKT-101", params={"action_type": "refund"})
+    assert draft.status_code == 409
 
 
 @pytest.mark.parametrize(("question", "parts"), [

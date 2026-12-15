@@ -160,6 +160,15 @@ button[aria-pressed=true] { background: #e9f6ef; color: var(--green); border-col
 .ticket-delete:hover { background: #ffefed; color: #9d332c }
 .ticket-detail-section { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line) }
 .ticket-detail-section h3 { margin: 0; font-size: 16px }
+.ticket-lookup { max-width: 18rem }
+.ticket-review-button { margin-top: 14px; width: auto }
+.ticket-analysis-results { margin-top: 16px }
+.ticket-result { background: #f2f8f5; border: 1px solid #d6e7de; padding: 16px; border-radius: 12px }
+.ticket-result .next { background: white }
+.payment-activity-scroll { overflow-x: auto; margin-top: 14px }
+.payment-activity-table { width: 100%; border-collapse: collapse; text-align: left; font-size: 14px }
+.payment-activity-table :is(th, td) { padding: 8px; border-bottom: 1px solid var(--line) }
+.payment-activity-table th { background: #f3f7f8 }
 .ticket-detail-section + .case-tools { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line) }
 .case-tools { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 18px }
 .case-tools > label, .case-tools .analyse { margin: 0 }

@@ -82,9 +82,10 @@ async def test_fraud_delegation_is_route_only(access, sign_in):
     await sign_in()
     cookie = client.cookies[COOKIE]
     async with connect(engine, cookie, **SUPPORT) as (support, args):
-        async with connect(engine, cookie, agent="fraud", task="gps_investigation",
+        async with connect(engine, cookie, agent="fraud", task="fraud_review",
                            ticket_id="TKT-101") as (fraud, request):
-            assert {t.name for t in (await fraud.list_tools()).tools} == {"route_summary", "gps_consistency"}
+            assert {t.name for t in (await fraud.list_tools()).tools} == {
+                "route_summary", "gps_consistency"}
             assert (await fraud.call_tool("gps_consistency", request)).structuredContent == {"implausible_legs": 0}
             assert (await support.call_tool("gps_consistency", args)).isError
             assert not (await fraud.call_tool("route_summary", request)).isError
@@ -119,7 +120,7 @@ async def test_compliance_assignment_and_version(access, sign_in):
 
 async def test_late_published_payment_invalidates_read(access, sign_in):
     from app.services.operations.ingest import Importer, drain
-    from scripts.ingest_data import bengaluru
+    from scripts.operations_data import bengaluru
 
     client, engine, _ = access
     await sign_in()
@@ -133,7 +134,7 @@ async def test_late_published_payment_invalidates_read(access, sign_in):
     options = dict(SUPPORT, ticket_id="TKT-301")
     async with connect(engine, client.cookies[COOKIE], **options) as (mcp, args):
         result = await mcp.call_tool("payment_status", args)
-        assert result.structuredContent == {"status": "needs_review"}
+        assert result.structuredContent == {"events": [], "review_reason": "settlement_missing"}
         event = dict(event_id="evt", payment_id="private-payment", trip_id=trip.trip_id,
                      obligation="private-obligation", status="settled", amount="380.00",
                      currency="INR", occurred_at=trip.dropoff_time.isoformat())
@@ -144,6 +145,8 @@ async def test_late_published_payment_invalidates_read(access, sign_in):
     async with connect(engine, client.cookies[COOKIE], **options) as (mcp, new_args):
         assert new_args["evidence_version"] != args["evidence_version"]
         result = await mcp.call_tool("payment_status", new_args)
-        assert result.structuredContent == {"events": [
-            {"amount": "380.00", "currency": "INR", "status": "settled"}]}
+        assert result.structuredContent == {
+            "events": [{"amount": "380.00", "currency": "INR", "status": "settled"}],
+            "review_reason": "refundable_balance_missing",
+        }
         assert "private-" not in str(result)

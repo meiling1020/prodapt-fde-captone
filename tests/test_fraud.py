@@ -12,11 +12,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.agents import fraud
+from app.routers.tickets import ticket_workbench
 from app.security.access import COOKIE
 from app.tools import mcp_server
 from app.models import Account, GPSReview, SourceEvent, ToolAudit
 from app.services.operations.ingest import Importer, drain
-from scripts.ingest_data import bengaluru
+from scripts.operations_data import bengaluru
 
 pytestmark = pytest.mark.anyio
 ANALYSIS = "/tickets/TKT-301/analysis"
@@ -71,7 +72,7 @@ async def test_route_reuse_stops_at_evidence_change(jump):
 
     def investigation():
         return mcp_server.connect(engine, client.cookies[COOKIE], agent="fraud",
-                                  task="gps_investigation", ticket_id="TKT-301", routes=routes)
+                                  task="fraud_review", ticket_id="TKT-301", routes=routes)
 
     with patch.object(mcp_server, "reconstruct", wraps=mcp_server.reconstruct) as measure:
         async with investigation() as (tools, args):
@@ -96,6 +97,27 @@ async def test_longer_route_alone_does_not_delegate(access, sign_in, request_hea
     with Session(engine) as db:
         assert not db.scalar(select(GPSReview))
         assert "gps_consistency" not in db.scalars(select(ToolAudit.tool)).all()
+
+
+@pytest.mark.parametrize("change, status", [("revoked", 401), ("evidence", 409)])
+async def test_support_rechecks_after_fare_analysis(access, sign_in, request_headers, monkeypatch, change, status):
+    client, engine, _ = access
+    await sign_in()
+
+    investigate = ticket_workbench.investigate
+
+    async def change_after_analysis(*args, **kwargs):
+        result = await investigate(*args, **kwargs)
+        with Session(engine) as db, db.begin():
+            if change == "revoked":
+                db.get(Account, "OP-01").active = False
+            else:
+                db.get(SourceEvent, ("traces", "T-101")).fingerprint = "new-version"
+        return result
+
+    monkeypatch.setattr(ticket_workbench, "investigate", change_after_analysis)
+    response = await client.post("/tickets/TKT-101/analysis", headers=request_headers)
+    assert response.status_code == status
 
 
 async def test_graph_keeps_parallel_ticket_runs_separate(jump, request_headers, monkeypatch):

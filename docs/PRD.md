@@ -156,9 +156,13 @@ The production action design also covers rider blocking and law-enforcement disc
 1. Support reads the protected route summary through MCP. On an inconsistency signal, it sends Fraud the authorised ticket and trip references and the reason for review.
 2. Fraud checks the shared summary and GPS consistency result. It returns the ticket reference, evidence references, reliability assessment and uncertainty through the internal handoff.
 3. Support updates the same dispute to `needs_review` when the route is unreliable. Explain why the distance-based amount cannot be supported. A GPS anomaly alone cannot establish intentional spoofing, justify payment or suspend a driver.
-4. Verify the protected trace links the request, result and changed disposition. If the check is unavailable or inconclusive, preserve uncertainty and route the dispute for review. As a control, a consistent route follows the ordinary dispute path without a Fraud call.
+4. Verify the protected trace links the request, result and changed disposition. If the check is unavailable or inconclusive, preserve uncertainty and route the dispute for review. As a control, a consistent route follows the ordinary dispute path without delegating a GPS investigation.
 
 FR-16 establishes the first investigation type. Further fraud scenarios can follow under A-23. Payment reconciliation, document checks and ETA analysis remain outside the Fraud Agent’s prototype duties.
+
+Verified Rider trip links support analysis of both Fare dispute and Route complaint tickets. Route complaints expose route findings and manual review when evidence is insufficient. Support requests scoped Fraud GPS checks when needed and records the result in protected audit. Refund recommendations and approval continue to use deterministic rules. [Workflow verification](evidence/operations-dataset.md#deterministic-fare-dispute-workflow)
+
+Support determines the fare disposition from verified trip, route, payment and policy evidence. Fraud checks implausible GPS jumps under the same ticket and evidence version. A separate authorised reviewer approves any proposed refund.
 
 <a name="52-shared-case-context-and-four-agent-acceptance-fr-20"></a>
 

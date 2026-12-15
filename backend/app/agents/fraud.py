@@ -1,4 +1,4 @@
-"""Fraud checks GPS reliability only. A jump cannot establish intent."""
+"""Fraud checks the reliability of scoped GPS evidence."""
 
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, field

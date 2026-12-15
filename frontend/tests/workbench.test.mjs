@@ -224,9 +224,10 @@ print(json.dumps({"tickets": {row[0]: row[1:] for row in tickets}, "identical_re
   const content = await page.getByRole("main").boundingBox()
   assert.ok(sidebar && content && sidebar.x + sidebar.width <= content.x)
   await button("Analyse dispute").click()
+  await page.getByText("Refundable balance", { exact: true }).waitFor()
   await text("₹100.00")
   await text("DEMO-FARE-v1 §2")
-  await text("T-101")
+  await page.getByRole("listitem").filter({ hasText: /^T-101$/ }).waitFor()
   await text("Submit for independent refund approval")
   await text("Rules only")
   await text("Showing rules-based findings.")
@@ -235,8 +236,8 @@ print(json.dumps({"tickets": {row[0]: row[1:] for row in tickets}, "identical_re
   await text("Prior correction")
   await text("₹40.00")
   await text("Coarse trip map")
-  await text("DEMO-A")
-  await text("DEMO-B")
+  await page.locator(".zone-map").getByText("DEMO-A", { exact: true }).waitFor()
+  await page.locator(".zone-map").getByText("DEMO-B", { exact: true }).waitFor()
 
   // Keep real authentication and fare evidence. Change only model fields in the test response.
   const analysis = "**/tickets/TKT-101/analysis"

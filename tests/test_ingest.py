@@ -11,8 +11,8 @@ from sqlalchemy.orm import Session
 
 from app.models import AuditEvent, Ticket, ReportOriginal, SafetyQueueItem, SourceEvent
 from app.services.operations.ingest import Importer, drain, evidence
-from scripts.ingest_data import bengaluru
-from scripts.ingest_data import csv_trips
+from scripts.operations_data import bengaluru
+from scripts.operations_data import csv_trips
 
 pytestmark = pytest.mark.anyio
 

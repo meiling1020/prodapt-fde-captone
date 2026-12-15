@@ -59,6 +59,8 @@ RHC-010 closed the deterministic and import portions of A, C and G locally. See 
 
 #### D. Dispute answers and missing evidence
 
+Verified Rider trip links support deterministic route and fare analysis. Fraud provides scoped GPS reliability checks. Fare refunds use the reviewed policy, reconciled payment evidence and independent approval. RHC-029 still owns broader copilot evaluation.
+
 **RHC-008C** · In v1–v3 the four development disputes lack matching payments. The 50 test disputes lack traces and include settlement and precomputed justified fare on the ticket. The separate v4 now links evidence and isolates all answers. **RHC-014** now reconstructs the standalone TKT-101/T-101 fare from synthetic observations and a tariff. Keep that INR regression separate from NYC. **RHC-029** scores only unseen tickets after predictions are locked.
 
 #### E. Limited route variation
@@ -78,10 +80,10 @@ RHC-010 closed the deterministic and import portions of A, C and G locally. See 
 | Ticket | Block | Hours | After | PRD references | Objective and likely files | Acceptance test and evidence | Status |
 | --- | --- | ---: | --- | --- | --- | --- | --- |
 | RHC-007 | B | 1 | 002 | FR-18 BR-10 SEC-04 | Define trip, ticket and action contracts and four agent tool allowlists. `models.py`, `security/scopes.py`, `tests/test_contracts.py` | Validate §8.1 types, UTC, money and labels. Reject cross-ticket reads and keep evaluation labels inaccessible. Define [denial events](#b-missing-access-denial-audits) and [pending safety assignment](#c-s1-delivery-depends-on-one-reviewer). | [Done locally](evidence/tasks/RHC-007/README.md) |
-| RHC-008 | B | 1.5 | 007 | FR-11 FR-18 SEC-03 | Build seeded public-data sampler and synthetic generator. Freeze holdouts before tuning. `scripts/ingest_data.py`, `tests/test_data.py` | Same seed reproduces counts, provenance and labels. Check §8 targets, five incidents and trace intervals. Flag unavailable sources. | [Done locally](evidence/tasks/RHC-008/README.md) |
+| RHC-008 | B | 1.5 | 007 | FR-11 FR-18 SEC-03 | Build seeded public-data sampler and synthetic generator. Freeze holdouts before tuning. `scripts/build_operations_dataset.py`, `tests/test_data.py` | Same seed reproduces counts, provenance and labels. Check §8 targets, five incidents and trace intervals. Flag unavailable sources. | [Done locally](evidence/tasks/RHC-008/README.md) |
 | RHC-008A | On receipt | 0.05 | 008 | FR-11 FR-18 SEC-03 | Apply [A-24](CLIENTS.md) in a separate v2 dataset. Use 10,000 trips each from Oct 2025, Jan, Apr and Jul 2026 for development and 10,000 Oct 2026 trips for testing. | Verify source months, separate IDs by month, freeze before temporal testing, prevent holdout leakage and preserve frozen v1. Preserve the existing v1 ingestion baseline. | [Done locally](evidence/tasks/RHC-008A/README.md) |
 | RHC-008B | B | 0.05 | 008A | FR-11 FR-18 SEC-03 | Implement the A-25 stratified monthly sample in v3. | Verify proportional coverage, 40,000 development and 10,000 test trips, isolated links and unchanged v1/v2 hashes. | [Done locally](evidence/tasks/RHC-008B/README.md) |
-| RHC-008C | B | 0.1 | 008B | FR-03 FR-11 FR-18 SEC-03 BR-02 BR-04 BR-06 BR-07 | Link dispute evidence in a separate v4. Dataset preparation now runs through `scripts/ingest_data.py`. | Independently reconstruct development and test outcomes, check split isolation and verify unchanged v1–v3. | [Done locally](evidence/tasks/RHC-008C/README.md) |
+| RHC-008C | B | 0.1 | 008B | FR-03 FR-11 FR-18 SEC-03 BR-02 BR-04 BR-06 BR-07 | Link dispute evidence in a separate v4. Historical v4 workflow retired after the one-month operations rebuild. | Independently reconstruct development and test outcomes, check split isolation and verify unchanged v1–v3. | [Done locally](evidence/tasks/RHC-008C/README.md) |
 | RHC-009 | B | 1 | 007 | SEC-01 SEC-02 SEC-03 SEC-06 | Protect originals, blur faces and plates locally and sanitise tool text and outbound metadata. `security/privacy.py`, `tests/test_privacy.py` | Inspect masked synthetic image regions and assert seeded values absent from protected outputs. Reject unsafe transformations. | [Done locally](evidence/tasks/RHC-009/README.md) |
 
 ## M2 · Ingestion and incident correlation

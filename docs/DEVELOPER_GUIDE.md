@@ -52,10 +52,21 @@ Sign in as **R-101**, open **Rider report**, enter the issue details and submit.
 
 If an older demo is missing tickets, stop the API and rerun the seed to load the [sample rows](../data/samples/workbench.json).
 
+In the Admin Workbench, **ADM-01** owns four reports with synthetic trips. Filter by **Me** and expand a ticket to see the pickup and drop-off zones and times in **Trip details**.
+
+| Ticket | Trip | Workflow |
+| --- | --- | --- |
+| TKT-111 | T-111 | Select **Analyse dispute** for a cited ₹100 refund recommendation before any simulated refund has been applied. |
+| TKT-112 | T-112 | Select **Check payments** to see the pending ₹640 payment. |
+| TKT-113 | T-113 | Confirm the trip for manual lost-item follow-up. |
+| TKT-114 | T-114 | Select **Analyse route** to compare planned and measured distances. |
+
+For older demos, rerun `npm run seed` from `frontend/` with the API stopped to link these four trips to the matching sample reports.
+
 1. Open **Workbench** and select **TKT-101** under **Ticket ID**. Check the ₹100 recommendation, T-101, policy citations and coarse trip map. Expect **Rules only** without a model. [Fare walkthrough](DEVELOPER_REFERENCE.md#analyse-the-sample-fare-dispute)
 2. Open the bottom-right Support Agent chat. Ask a fare question, then ask for the rider's home address and check that it is refused.
-3. Try **TKT-102** for a payment requiring manual review or **TKT-104** for a fare dispute without a trip reference.
-4. After [importing v4 development data](DATA_GUIDE.md#import-v4-development-data), open **Incidents** and select **Bengaluru**. To check affected riders, [configure the payment token key](DEVELOPER_REFERENCE.md#check-affected-riders).
+3. As **R-101**, submit a **Payment issue** with **T-101**. Return as **OP-01**, open the new ticket and select **Check payments** to see the recorded settlement and correction. **TKT-102** exercises the missing verified trip state. Open **TKT-103** for lost-item follow-up or **TKT-104** for a fare dispute without a trip reference.
+4. After [importing development data](DATA_GUIDE.md#import-development-data), open **Incidents** and select **NYC**. The five exercises include payment, map, pricing, GPS and fare-rule incidents.
 
 ## Try the Admin Safety view
 

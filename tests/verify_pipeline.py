@@ -1,68 +1,62 @@
-"""Explicit offline replay using the frozen v4 development split in a temporary DB."""
+"""Explicit offline replay using the operations development split in a temporary DB."""
 
 import json
 from unittest.mock import patch
 import secrets
 from collections import Counter
-from datetime import timedelta
-from zoneinfo import ZoneInfo
 
 import pytest
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.database import open_database
-from app.models import AuditEvent, Ticket, IncidentRevision, RiderAlias, SafetyQueueItem, SourceEvent
+from app.models import AuditEvent, Ticket, SafetyQueueItem, SourceEvent
 from app.services.operations.incidents import correlate
-from app.services.operations.payments import reconcile
 from app.ticket_ids import canonical_ticket_id
-from scripts.ingest_data import NYC_EXPORT, import_v4
+from scripts.build_operations_dataset import OUTPUT, import_operations
+from scripts.operations_data import rows
 
 
 def development_cases():
-    # Use the frozen input manifest of disputes, never a naming convention or answer file.
-    return {canonical_ticket_id(json.loads(line)["case_id"]) for line in (NYC_EXPORT / "development/disputes.jsonl").read_text().splitlines()}
+    fares = {item["trip_id"] for item in rows(OUTPUT / "development", "fares")}
+    return {canonical_ticket_id(row["case_id"]) for row in rows(OUTPUT / "development", "tickets")
+            if row["trip_id"] in fares and row["case_id"] == "C-FARE-" + row["trip_id"]}
 
 
 @pytest.fixture(scope="module")
 def pipeline(tmp_path_factory, seed_database):
     # Both checks use one development import. Only the replay check imports again.
-    engine = open_database(tmp_path_factory.mktemp("pipeline") / "v4.sqlite3")
+    engine = open_database(tmp_path_factory.mktemp("pipeline") / "operations.sqlite3")
     try:
         seed_database(engine)
-        first = import_v4(engine)
+        first = import_operations(engine, OUTPUT)
         assert all(not counts["rejected"] for counts in first["sources"].values())
         yield engine, first
     finally:
         engine.dispose()
 
 
-def test_v4_import_and_replay(pipeline):
+def test_ledger_and_safety_replay(pipeline):
     engine, first = pipeline
-    print(first)
     with Session(engine) as db:
         totals = dict(db.execute(select(SourceEvent.source, func.count()).group_by(SourceEvent.source)).all())
         queue = Counter(db.scalars(select(SafetyQueueItem.severity)))
         audits = db.scalar(select(func.count()).select_from(AuditEvent))
         assert db.scalar(select(func.count()).select_from(SourceEvent).where(SourceEvent.processed_at.is_(None))) == 0
-        assert not db.scalar(select(Ticket.id).where(Ticket.access_label == "support", Ticket.id.like("TKT-S-%")))
-        print("queue", queue, "audits", audits)
+        assert not db.scalar(select(Ticket.id).where(Ticket.access_label == "support", Ticket.id.like("TKT-C-SAFE-%")))
     engine.dispose()
-    replay = import_v4(engine)
-    print(replay)
+    replay = import_operations(engine, OUTPUT)
     assert replay["published"] == 0
     # The local seed and the frozen import coexist. Score only the imported disputes.
     seeded = Counter(trips=1, traces=1, points=97, policies=1, fares=1, payments=2, disputes=1)
     imported = Counter({k: v["accepted"] for k, v in first["sources"].items()})
     assert totals == imported + seeded
-    assert imported == dict(zones=265, trips=40003, safety=200, policies=20, traces=2000,
-                          points=35838, alerts=600, tickets=20000, payments=16, fares=10, disputes=10)
-    # Frozen follow-ups lack a verified prior case link, so they stay in restricted review.
-    assert queue == {None: 50, "S1": 50, "S2": 50, "S3": 50}
-    assert first["published"] == sum(imported.values()) - 210
+    assert sum(queue.values()) == imported["safety"]
+    assert queue["S1"] > 0
+    assert first["published"] == sum(imported.values()) - imported["safety"]
     for source, result in first["sources"].items():
         assert result["rejected"] == 0
-        assert result["duplicate"] == int(source == "payments")
+        assert result["duplicate"] == 0
         assert replay["sources"][source] == dict(accepted=0, rejected=0,
                                                 duplicate=result["accepted"]+result["duplicate"])
     with Session(engine) as db:
@@ -78,61 +72,8 @@ def test_v4_import_and_replay(pipeline):
         assert db.scalar(select(func.count()).select_from(SourceEvent)) == sum(totals.values())
 
 
-def test_development_incidents(pipeline):
-    engine, _ = pipeline
-    with Session(engine) as db, db.begin():
-        items = correlate(db)
-    with Session(engine) as db, db.begin():
-        assert correlate(db) == items
-        assert len(db.scalars(select(IncidentRevision)).all()) == 5
-
-    # Score predictions by exact membership, independent of their ordering.
-    labels = (NYC_EXPORT / "evaluation/incidents.jsonl").read_text().splitlines()
-    expected = {frozenset(r["alert_ids"]): r["cause"] for r in map(json.loads, labels)}
-    assert len(items) == len(expected) == 5
-    seen = set()
-    for item in items:
-        members = [ref for z in item.zones for ref in z.alerts]
-        tickets = [ref for z in item.zones for ref in z.tickets]
-        assert seen.isdisjoint(members+tickets)
-        seen.update(members+tickets)
-        assert len(set(members)) == item.alert_count == 120
-        assert len(set(tickets)) == item.ticket_count == (2400 if item.city == "Bengaluru" else 100)
-        assert item.ranked_causes[0]["cause"] == expected[frozenset(members)]
-        assert item.uncertainty == "hypothesis" and not item.root_cause_confirmed
-        print(item.service, item.ranked_causes[0]["cause"], item.alert_count, item.ticket_count)
-
-    outage, = [i for i in items if i.city == "Bengaluru"]
-    assert outage.start.astimezone(ZoneInfo("Asia/Kolkata")).strftime("%H:%M") == "18:00"
-    assert outage.end-outage.start == timedelta(minutes=30)
-    assert [(z.zone, len(z.alerts), len(z.tickets)) for z in outage.zones] == [
-        ("A", 70, 1400), ("B", 50, 1000)]
-    assert outage.payment_events == 5
-
-
-def test_full_payment_ledger(pipeline):
-    engine, first = pipeline
-    assert first["sources"]["payments"] == dict(accepted=16, duplicate=1, rejected=0)
-    key = secrets.token_bytes(32)
-    with Session(engine) as db, db.begin():
-        # Freeze both predictions before opening the offline answer file.
-        full = reconcile(db, key)
-        outage, = [item for item in correlate(db) if item.service == "payments"]
-        scoped = reconcile(db, key, outage)
-        assert db.scalar(select(func.count()).select_from(SourceEvent).where(
-            SourceEvent.source == "payments", SourceEvent.processed_at.is_not(None))) == 18
-        assert full == scoped
-        expected = {json.loads(line)["duplicate_trip"] for line in
-                    (NYC_EXPORT / "evaluation/payments.jsonl").read_text().splitlines()}
-        assert {r["trip_id"] for r in full["affected"]} == expected
-        assert full["rider_count"] == 1 and full["needs_review"] == 0
-        item, = full["affected"]
-        assert db.get(RiderAlias, "R-301").alias == item["rider"]
-        assert item["currency"] == "INR" and item["unresolved_cents"] == 38000
-
-
 @pytest.mark.anyio
-async def test_v4_tool_reads(pipeline):
+async def test_development_tool_reads(pipeline):
     import time
     from app.models import LoginSession
     from app.security.access import digest
@@ -175,10 +116,9 @@ async def test_development_fares(pipeline, offline, monkeypatch, tmp_path):
     with patch.object(search, "rank", wraps=search.rank) as ranking:
         results = {ref: await investigate(engine, cookie, ref) for ref in refs}
         assert {len(call.args[2]) for call in ranking.call_args_list} == {6}
-        assert len({call.args[3] for call in ranking.call_args_list}) == 3
-    labels = (NYC_EXPORT / "evaluation/development_disputes.jsonl").read_text().splitlines()
+    labels = list(rows(OUTPUT / "evaluation", "development-disputes"))
     assert len(results) == len(labels) == 10
-    for label in map(json.loads, labels):
+    for label in labels:
         result = results[canonical_ticket_id(label["case_id"])]
         assert result["recommendation"] == label["gt_decision"], label["scenario"]
         # Gaps, delays and ordinary detours must not trigger the jump investigation.

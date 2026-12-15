@@ -31,10 +31,17 @@ from ..tools.mcp_server import binding, connect
 
 FareFollowUp = Literal["higher_fare", "refund", "refund_reason", "policy"]
 CURRENCY_SYMBOLS = {"INR": "₹", "USD": "US$"}
+PAYMENT_REVIEW_REASONS = {
+    "multiple_settlements": "Multiple settlements were recorded. Review the duplicate-charge evidence before proposing a fare refund.",
+    "conflicting_payment": "The payment records conflict. Reconcile the settlement and corrections before proposing a fare refund.",
+    "settlement_missing": "There is no verified settlement. Check for pending or failed payments before proposing a fare refund.",
+    "refundable_balance_missing": "The remaining refundable balance could not be verified.",
+}
 
 
 class EvidenceState(TypedDict):
     ticket_id: str
+    route_only: NotRequired[bool]
     trip_id: NotRequired[str]
     evidence_version: NotRequired[str]
     records: NotRequired[dict[str, dict] | None]
@@ -53,20 +60,28 @@ class EvidenceContext:
 async def read_support_evidence(state: EvidenceState, runtime: Runtime[EvidenceContext]) -> dict:
     context = runtime.context
     ticket_id = state["ticket_id"]
-    async with connect(context.engine, context.token, agent="support", task="fare_dispute",
+    route_only = state.get("route_only", False)
+    task = "route_complaint" if route_only else "fare_dispute"
+    names = ("route_summary",) if route_only else (
+        "route_summary", "payment_status", "trip_summary", "fare_breakdown", "policy_search",
+    )
+    async with connect(context.engine, context.token, agent="support", task=task,
                        ticket_id=ticket_id, routes=context.routes) as (client, args):
         records = {}
-        for name in ("route_summary", "trip_summary", "fare_breakdown", "payment_status", "policy_search"):
+        for name in names:
             inputs = args if name != "policy_search" else {
                 "ticket_id": ticket_id, "evidence_version": args["evidence_version"],
             }
             result = await client.call_tool(name, inputs)
             if result.isError or not result.structuredContent:
                 return {"records": None}
-            # An unreliable route stops Support reads before fare, payment and policy evidence.
             if name == "route_summary" and result.structuredContent.get("gps_jump") is True:
                 return {"handoff": fraud.GPSRequest(**args)}
             records[name] = result.structuredContent
+            if (name == "route_summary" and (records[name].get("status") == "needs_review"
+                                              or Route.from_summary(records[name]).issue)
+                    or name == "payment_status" and "settled" not in records[name]):
+                break
         return {"records": records, "trip_id": args["trip_id"], "evidence_version": args["evidence_version"]}
 
 
@@ -80,7 +95,7 @@ async def investigate_gps(state: EvidenceState, runtime: Runtime[EvidenceContext
     try:
         # Start the separate Fraud graph after Support has closed its MCP session.
         async with asyncio.timeout(5):
-            tools = connect(context.engine, context.token, agent="fraud", task="gps_investigation",
+            tools = connect(context.engine, context.token, agent="fraud", task="fraud_review",
                             ticket_id=request.ticket_id, routes=context.routes)
             return {"finding": await fraud.investigate(tools, request)}
     except Exception:
@@ -97,10 +112,11 @@ builder.add_edge("investigate_gps", END)
 workflow = builder.compile()
 
 
-async def collect_evidence(engine: Engine, token: str, ticket_id: str) -> EvidenceState:
+async def collect_evidence(engine: Engine, token: str, ticket_id: str, *, route_only=False) -> EvidenceState:
     # RideDesk records scoped audit events locally.
     with tracing_context(enabled=False):
-        return await workflow.ainvoke({"ticket_id": ticket_id}, context=EvidenceContext(engine, token))
+        return await workflow.ainvoke({"ticket_id": ticket_id, "route_only": route_only},
+                                      context=EvidenceContext(engine, token))
 
 
 def trip_map(db, trip_id):
@@ -134,27 +150,49 @@ async def answer_ticket_overview(engine, token, ticket_id, topic):
     return {"ticket_id": ticket_id, "chat_answer": answer, "evidence": [ticket_id]}
 
 
-async def investigate(engine, token, ticket_id, *, follow_up: FareFollowUp | None = None, use_model: bool = True):
+async def investigate(engine, token, ticket_id, *, follow_up: FareFollowUp | None = None,
+                      use_model: bool = True, route_only: bool = False):
     """Each MCP call rechecks the same assignment and evidence version."""
     deadline = monotonic() + 30
     try:
-        evidence = await collect_evidence(engine, token, ticket_id)
+        evidence = await collect_evidence(engine, token, ticket_id, route_only=route_only)
         if handoff := evidence.get("handoff"):
-            return record_gps_review(engine, token, handoff, evidence.get("finding"))
+            return record_gps_review(engine, token, handoff, evidence.get("finding"), route_only=route_only)
         if not (records := evidence.get("records")):
             return needs_review(ticket_id, "Evidence unavailable. Check access and retry.")
         trip_id, evidence_version = evidence["trip_id"], evidence["evidence_version"]
-        route = Route.from_summary(records["route_summary"])
+        summary = records["route_summary"]
+        if summary.get("status") == "needs_review":
+            return needs_review(ticket_id, "There is no verified GPS trace for this trip.")
+        route = Route.from_summary(summary)
         if route.issue:
             return needs_review(ticket_id, route.issue)
-        if "settled" not in records["payment_status"]:
-            return needs_review(ticket_id, "Check for pending, duplicate or conflicting payment records.")
+        if route_only:
+            # Recheck the binding before returning the measured route or its coarse map.
+            with Session(engine) as db:
+                account = session_account(db, digest(token))
+                scope = binding(db, account, "support", "route_complaint", ticket_id)
+                if (scope.trip_id, scope.evidence_version) != (trip_id, evidence_version):
+                    raise PermissionError
+                zones = trip_map(db, trip_id)
+            summary = ("The measured route exceeded the verified baseline."
+                       if route.deviation else "The measured route stayed within the deviation thresholds.")
+            return dict(ticket_id=ticket_id, mode="rules", _evidence_version=evidence_version,
+                        recommendation="route_deviation" if route.deviation else "route_consistent",
+                        explanation=summary, route=route.summary(), evidence=[trip_id, "route_summary"],
+                        next_step="Review the route with the rider.", **zones)
+        payment = records["payment_status"]
+        if "settled" not in payment:
+            reason = PAYMENT_REVIEW_REASONS.get(payment.get("review_reason"), "The settlement could not be verified.")
+            return needs_review(ticket_id, reason)
         policy = records["policy_search"]
         if not policy.get("policy") or policy["policy"] != records["fare_breakdown"].get("policy"):
             return needs_review(ticket_id, "The applicable policy is missing or ambiguous.")
-        fare = calculate(trip_id, records["trip_summary"], route, records["fare_breakdown"], records["payment_status"])
-    except (PermissionError, ValueError, KeyError):
-        return needs_review(ticket_id, "Check the trip link, GPS, fare policy and settlement for conflicts.")
+        fare = calculate(trip_id, records["trip_summary"], route, records["fare_breakdown"], payment)
+    except (HTTPException, PermissionError, SQLAlchemyError, ValueError, KeyError):
+        message = ("Check the trip link and GPS evidence." if route_only else
+                   "Check the trip link, GPS, fare policy and settlement for conflicts.")
+        return needs_review(ticket_id, message)
     result = analyse_dispute(ticket_id, fare, trip_id=trip_id, policy=policy["policy"])
     result["retrieval_mode"] = policy["mode"]
     if result["evidence"]:
@@ -185,10 +223,13 @@ async def investigate(engine, token, ticket_id, *, follow_up: FareFollowUp | Non
             result["chat_answer"] = answer_fare_question(follow_up, fare, result)
     else:
         result.update(generation.Guidance().fields())
+    if result["recommendation"] in ("refund", "no_refund"):
+        # The API uses this privately to recheck evidence before responding.
+        result["_evidence_version"] = evidence_version
     return result
 
 
-def record_gps_review(engine, token, request: fraud.GPSRequest, finding: fraud.GPSFinding | None):
+def record_gps_review(engine, token, request: fraud.GPSRequest, finding: fraud.GPSFinding | None, *, route_only=False):
     """Recheck the handoff and record a manual-review outcome in the protected audit."""
     reason = "unavailable"
     evidence = []
@@ -205,7 +246,8 @@ def record_gps_review(engine, token, request: fraud.GPSRequest, finding: fraud.G
             # Check current assignment and version in the same transaction as the trace.
             db.connection().exec_driver_sql("BEGIN IMMEDIATE")
             actor = session_account(db, digest(token))
-            current = binding(db, actor, "support", "fare_dispute", request.ticket_id)
+            task = "route_complaint" if route_only else "fare_dispute"
+            current = binding(db, actor, "support", task, request.ticket_id)
             if (current.trip_id, current.evidence_version) != (request.trip_id, request.evidence_version):
                 reason, evidence = "stale", []
             else:
@@ -220,7 +262,9 @@ def record_gps_review(engine, token, request: fraud.GPSRequest, finding: fraud.G
 
     message = ("A GPS jump makes the measured distance unreliable." if reason == "unexplained_jump"
                else "The GPS jump could not be verified against current evidence.")
-    result = needs_review(request.ticket_id, message + " A distance-based refund requires manual review.")
+    if not route_only:
+        message += " A distance-based refund requires manual review."
+    result = needs_review(request.ticket_id, message)
     result["gps_review"] = outcome
     result.update(route_zones)
     return result
@@ -281,7 +325,7 @@ def analyse_dispute(ticket_id: str, evidence: FareEvidence | None, *, trip_id: s
         # Present the verified values as data so the UI never has to parse prose.
         "fare_comparison": {
             "estimate": f"{evidence.estimated:.2f}", "settled": f"{settled:.2f}",
-            "verified": f"{justified:.2f}", "prior_correction": f"{prior:.2f}",
+            "verified": f"{justified:.2f}", "prior_correction": f"{prior:.2f}", "refundable_balance": f"{remaining:.2f}",
         },
         "excess_km": float(excess), "excess_pct": float(percent),
         "recommendation": "refund" if amount else "no_refund",

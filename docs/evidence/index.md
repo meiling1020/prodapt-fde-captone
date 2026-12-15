@@ -20,6 +20,7 @@ See the [assignment alignment review](assignment-alignment.md) for requirements 
 | RHC-008A | FR-11, FR-18, SEC-03 | Five monthly files, chronological split and holdout isolation | Passed locally | [Temporal sample](tasks/RHC-008A/README.md) |
 | RHC-008B | FR-11, FR-18, SEC-03 | Monthly stratification, sampling quotas and frozen versions | Passed locally | [V3 sampling](tasks/RHC-008B/README.md) |
 | RHC-008C | FR-03, FR-11, FR-18, SEC-03, BR-02, BR-04, BR-06, BR-07 | Evidence reconstruction and frozen v1–v4 verification | Passed locally | [V4 disputes](tasks/RHC-008C/README.md) |
+| Operations dataset rebuild | FR-11, FR-18, SEC-03, BR-07 | One-month raw rebuild, counts, holdout isolation, privacy fixtures and SQLite replay | Passed locally | [Operations dataset verification](operations-dataset.md) |
 | RHC-009 | SEC-01, SEC-02, SEC-03, SEC-06 | Local aliases, tool text, metadata and image protection | Passed locally | [Privacy checks](tasks/RHC-009/README.md) |
 | RHC-010 | FR-01, FR-05, FR-18, BR-08, NFR-02, NFR-03, SEC-09 | Development ingestion, replay, direct safety routing and reviewer absence | Passed locally | [Reconciliation and replay](tasks/RHC-010/README.md) |
 | RHC-011 | FR-02, BR-05 | Local incident groups, ranking, zone roll-up and late revisions | Passed locally | [Five development incidents](tasks/RHC-011/README.md) |
@@ -27,6 +28,7 @@ See the [assignment alignment review](assignment-alignment.md) for requirements 
 | RHC-012 | FR-02, BR-03, SEC-01 | Distinct settlements, corrections and affected rider aliases | Passed locally | [Payment reconciliation](tasks/RHC-012/README.md) |
 | RHC-013 | FR-15, FR-20, SEC-04, SEC-09 | Five scoped read-only tools, isolation, revocation and version checks | Passed locally | [MCP evidence](tasks/RHC-013/README.md) |
 | RHC-014 | FR-03, FR-04, BR-02, BR-03, BR-06, BR-07 | Measured routes, fare components, payment overlap and ten development decisions | Passed locally | [Fare evidence](tasks/RHC-014/README.md) |
+| Deterministic fare review | FR-03, FR-04, FR-08, BR-02–04, BR-06–07, NFR-03 | Verified route, settlement and policy, explicit payment review, independent approval and retry | Passed locally | [Fare workflow verification](operations-dataset.md#deterministic-fare-dispute-workflow) |
 | RHC-015 | FR-07, BR-04, SEC-09 | Scoped policy retrieval, RRF, citation checks, safety exclusion and BM25 fallback | Passed locally | [Retrieval evidence](tasks/RHC-015/README.md) |
 | RHC-016 | FR-16, FR-20, SEC-04 | GPS handoff, restricted trace, clean control and rejected results | Passed locally | [GPS review evidence](tasks/RHC-016/README.md) |
 | RHC-016A | FR-03, FR-04, FR-07, SEC-04, EV-01 | SQLite demo seed, legacy setup, alternate IDs and missing evidence | Passed locally | [Seed evidence](tasks/RHC-016A/README.md) |

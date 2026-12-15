@@ -34,6 +34,7 @@ The first pass published 98,752 ordinary records in batches. The 200 safety form
 Use the [project setup](../../../DATA_GUIDE.md#import-v4-development-data). The first command uses the configured database and is safe to repeat on the same inputs. The verification suites create temporary stores.
 
 ```sh
+# Historical v4 command, recorded for evidence
 PYTHONPATH=backend backend/.venv/bin/python -m scripts.ingest_data
 backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/test_ingest.py tests/test_intake.py tests/verify_pipeline.py::test_v4_import_and_replay -q -W error --tb=short
 backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/verify_dataset.py -k frozen_files -q -W error --tb=short
@@ -47,7 +48,7 @@ git diff --check
 
 ## Implementation references
 
-- [Development adapter](../../../../scripts/ingest_data.py), [event validation and replay](../../../../backend/app/services/operations/ingest.py), [stream endpoint](../../../../backend/app/routers/operations/incidents.py), [startup](../../../../backend/app/main.py), [database migration](../../../../backend/app/database.py) and [ledger](../../../../backend/app/models.py)
+- [Development adapter](../../../../scripts/operations_data.py), [event validation and replay](../../../../backend/app/services/operations/ingest.py), [stream endpoint](../../../../backend/app/routers/operations/incidents.py), [startup](../../../../backend/app/main.py), [database migration](../../../../backend/app/database.py) and [ledger](../../../../backend/app/models.py)
 - [Intake](../../../../backend/app/services/tickets/intake.py), [triage](../../../../backend/app/services/tickets/triage.py) and [queue visibility](../../../../backend/app/routers/tickets/safety.py)
 - [Ingestion tests](../../../../tests/test_ingest.py), [full replay](../../../../tests/verify_pipeline.py), [intake and safety checks](../../../../tests/test_intake.py)
 - [Dependency manifest](../../../../backend/pyproject.toml) and [lockfile](../../../../backend/uv.lock) add pypdf for offline text extraction. [Smoke](../../../../ci/smoke.py) and [failure drill](../../../../ci/verify_smoke.py) include the adapter.
