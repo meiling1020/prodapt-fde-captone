@@ -18,7 +18,7 @@ from app.services.actions.simulator import accepts_new_trips
 from app.services.operations.ingest import drain
 from app.settings import Settings
 from app.tools import licence_documents, mcp_server
-from scripts.generate_data import START
+from scripts.ingest_data import START
 from test_actions import APPROVER, SUSPENSION, action_access
 from test_compliance import offline_ocr, review_access
 from test_fraud import jump

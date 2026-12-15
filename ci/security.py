@@ -151,7 +151,7 @@ def secrets_scan(files, _temp):
     # Detect-secrets defaults to tracked files. An explicit scope also covers an uncommitted increment.
     # The review file contains only line digests and dispositions. It is still hashed into the build ID.
     paths = [path.relative_to(ROOT).as_posix() for path in files
-             if path != REVIEWED and path.suffix not in {".jpg", ".png"}]
+             if path != REVIEWED and path.suffix not in {".jpg", ".png", ".pdf"}]
     report = payload(scanner(DETECTOR, "scan", "--", *paths), "results")
     reviewed = json.loads(REVIEWED.read_text())
     findings = []

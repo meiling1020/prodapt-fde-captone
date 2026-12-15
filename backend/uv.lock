@@ -3330,19 +3330,6 @@ wheels = [
 ]
 
 [[package]]
-name = "reportlab"
-version = "5.1.3"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "charset-normalizer" },
-    { name = "pillow" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/c0/03/60e7eff172e60f468638dc1c025e379dcca36c045ba2f12ad75b6a5fe410/reportlab-5.1.3.tar.gz", hash = "sha256:8e6a2d0fb4841072f214a147dcc4ea639e8e276f34e9742fbd1028495bd7aa6a", size = 3789869, upload-time = "2026-12-01T09:55:11.19Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/a7/83/2aad21e8b33e2a3e04e20cf2b3d59bbd5951fce9e35a7818618f0b0a65ae/reportlab-5.1.3-py3-none-any.whl", hash = "sha256:1e2f6879aa1c62c329620f2658204a2bf48dd4203d03d2b221b43aa466deb372", size = 2017595, upload-time = "2026-12-01T09:55:08.624Z" },
-]
-
-[[package]]
 name = "requests"
 version = "2.34.2"
 source = { registry = "https://pypi.org/simple" }
@@ -3427,7 +3414,6 @@ dev = [
     { name = "pypdf" },
     { name = "pyshp" },
     { name = "pytest" },
-    { name = "reportlab" },
 ]
 
 [package.metadata]
@@ -3455,7 +3441,6 @@ dev = [
     { name = "pypdf", specifier = ">=7.3.1" },
     { name = "pyshp", specifier = ">=3.1.14" },
     { name = "pytest", specifier = ">=8" },
-    { name = "reportlab", specifier = ">=5.1.3" },
 ]
 
 [[package]]

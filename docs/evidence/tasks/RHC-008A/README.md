@@ -1,5 +1,7 @@
 # RHC-008A · NYC temporal split
 
+Historical replay commands refer to the original generator. The current raw-data entry point is [ingest_data.py](../../../../scripts/ingest_data.py).
+
 12 December 2026 · EV-01 · FR-11, FR-18, SEC-03 · Passed locally. Offline sampling with Python 3.14.7 and seed 20261212. [A-24](../../../CLIENTS.md) applies to NYC pickup months in America/New_York. [Sanitised summary](summary.json) includes source digests, per-month reconciliation and the frozen manifest digest.
 
 | Pickup month | Source rows | Selected | Use |
@@ -10,7 +12,7 @@
 | July 2026 | 20,921,249 | 10,000 | Development |
 | October 2026 | 22,711,570 | 10,000 | Temporal testing |
 
-Each file contained the required fields. Sampling selected 12,000 candidates per month, checked local pickup month, times, usable zones and positive fares and retained 10,000 without replacement. The [generator](../../../../scripts/generate_data.py) uses independent random streams per month. Only the 40,000 historical trips supply NYC development tickets, GPS and incidents. Three synthetic Bengaluru trips remain separate from the chronological comparison. The total of 109,495 includes the additional 10,000 test trips.
+Each file contained the required fields. Sampling selected 12,000 candidates per month, checked local pickup month, times, usable zones and positive fares and retained 10,000 without replacement. The [sampler, now in the ingestion script](../../../../scripts/ingest_data.py) uses independent random streams per month. Only the 40,000 historical trips supply NYC development tickets, GPS and incidents. Three synthetic Bengaluru trips remain separate from the chronological comparison. The total of 109,495 includes the additional 10,000 test trips.
 
 [Local verification](../../../../tests/verify_dataset.py) found no overlap in NYC trip, rider, driver or source row identities between splits. All development trip references resolved within development. An additional check found no January v1 holdout source rows in v2 development. The identifiers are synthetic. No inference about real repeat customers is possible.
 

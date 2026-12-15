@@ -16,12 +16,12 @@ from app.models import AuditEvent, Ticket, IncidentRevision, RiderAlias, SafetyQ
 from app.services.operations.incidents import correlate
 from app.services.operations.payments import reconcile
 from app.ticket_ids import canonical_ticket_id
-from scripts.ingest_data import V4, import_v4
+from scripts.ingest_data import NYC_EXPORT, import_v4
 
 
 def development_cases():
     # Use the frozen input manifest of disputes, never a naming convention or answer file.
-    return {canonical_ticket_id(json.loads(line)["case_id"]) for line in (V4 / "development/disputes.jsonl").read_text().splitlines()}
+    return {canonical_ticket_id(json.loads(line)["case_id"]) for line in (NYC_EXPORT / "development/disputes.jsonl").read_text().splitlines()}
 
 
 @pytest.fixture(scope="module")
@@ -71,8 +71,8 @@ def test_v4_import_and_replay(pipeline):
             assert db.get(Ticket, item.ticket_id).access_label == "safety"
             if item.severity == "S1":
                 assert item.validated_at <= item.queue_received_at <= item.queue_deadline
-        pdf = db.get(SourceEvent, ("policies", "NYC-fare-v2")).payload
-        assert any("earlier corrections" in line for line in pdf["clauses"])
+        policy = db.get(SourceEvent, ("policies", "NYC-fare-v2")).payload
+        assert any("earlier corrections" in line for line in policy["clauses"])
         assert db.scalar(select(func.count()).select_from(AuditEvent)) == audits
         assert Counter(db.scalars(select(SafetyQueueItem.severity))) == queue
         assert db.scalar(select(func.count()).select_from(SourceEvent)) == sum(totals.values())
@@ -87,7 +87,7 @@ def test_development_incidents(pipeline):
         assert len(db.scalars(select(IncidentRevision)).all()) == 5
 
     # Score predictions by exact membership, independent of their ordering.
-    labels = (V4 / "evaluation/incidents.jsonl").read_text().splitlines()
+    labels = (NYC_EXPORT / "evaluation/incidents.jsonl").read_text().splitlines()
     expected = {frozenset(r["alert_ids"]): r["cause"] for r in map(json.loads, labels)}
     assert len(items) == len(expected) == 5
     seen = set()
@@ -123,7 +123,7 @@ def test_full_payment_ledger(pipeline):
             SourceEvent.source == "payments", SourceEvent.processed_at.is_not(None))) == 18
         assert full == scoped
         expected = {json.loads(line)["duplicate_trip"] for line in
-                    (V4 / "evaluation/payments.jsonl").read_text().splitlines()}
+                    (NYC_EXPORT / "evaluation/payments.jsonl").read_text().splitlines()}
         assert {r["trip_id"] for r in full["affected"]} == expected
         assert full["rider_count"] == 1 and full["needs_review"] == 0
         item, = full["affected"]
@@ -176,7 +176,7 @@ async def test_development_fares(pipeline, offline, monkeypatch, tmp_path):
         results = {ref: await investigate(engine, cookie, ref) for ref in refs}
         assert {len(call.args[2]) for call in ranking.call_args_list} == {6}
         assert len({call.args[3] for call in ranking.call_args_list}) == 3
-    labels = (V4 / "evaluation/development_disputes.jsonl").read_text().splitlines()
+    labels = (NYC_EXPORT / "evaluation/development_disputes.jsonl").read_text().splitlines()
     assert len(results) == len(labels) == 10
     for label in map(json.loads, labels):
         result = results[canonical_ticket_id(label["case_id"])]

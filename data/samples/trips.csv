@@ -1,0 +1,4 @@
+trip_id,rider_id,driver_id,request_time,pickup_time,dropoff_time,pickup_zone,dropoff_zone,trip_miles,trip_time,estimated_fare,final_fare,currency,provenance,evidence_version
+T-CSV-001,R-CSV-001,D-CSV-001,2026-12-12T09:00:00Z,2026-12-12T09:04:00Z,2026-12-12T09:16:00Z,A,B,3.4,720,260.00,285.00,INR,"synthetic Bengaluru, CSV sample",v1
+T-CSV-002,R-CSV-002,D-CSV-002,2026-12-12T09:22:00Z,2026-12-12T09:26:00Z,2026-12-12T09:41:00Z,B,A,4.5,900,340.00,340.00,INR,"synthetic Bengaluru, CSV sample",v1
+T-CSV-003,R-CSV-003,D-CSV-001,2026-12-12T10:00:00Z,2026-12-12T10:03:00Z,2026-12-12T10:11:00Z,A,A,1.7,480,160.00,175.50,INR,"synthetic Bengaluru, CSV sample",v1

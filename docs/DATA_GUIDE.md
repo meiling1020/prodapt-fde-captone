@@ -5,15 +5,24 @@
 | Goal | Use |
 | --- | --- |
 | Try RideDesk | [Bundled demo samples](#bundled-demo-samples) |
-| Reproduce the original dataset | [January sample, v1](#generate-the-local-dataset) |
-| Compare sampling approaches | [Five-month sample, v2](#five-month-nyc-sample-v2) and [stratified sample, v3](#stratified-nyc-sample-v3) |
-| Analyse incidents and imported fare disputes | Build [v3](#stratified-nyc-sample-v3), enrich to [v4](#evidence-linked-disputes-v4), then [import development data](#import-v4-development-data) |
-| Verify dataset integrity | [Frozen-version checks](#verify-frozen-datasets) |
+| Analyse incidents and imported fare disputes | [Import v4 development data](#import-v4-development-data) |
+| Verify the retained export | [V4 dataset checks](#verify-frozen-datasets) |
+| Trace or rebuild the dataset | [Source files and rebuild](#generate-the-local-dataset) · [History from v1 to v4](#dataset-history) |
 
 Run dataset commands from the capstone directory.
 
+| Local directory | Contents |
+| --- | --- |
+| `data/nyc_tlc/raw/` | Original NYC TLC Parquet and zone files. |
+| `data/nyc_tlc/generated/` | The TLC zone catalogue, 40,000 development trips and 10,000 holdout trips, alongside the synthetic scenarios, links, policies and evaluation files. |
+| `data/customer_support/raw/` | Original Bitext source and its README. |
+| `data/customer_support/generated/` | Adapted Bitext ticket and chat text, channel labels and source row references. |
+
 ## Bundled demo samples
 
+Include the complete `data/samples/` directory in the submission. The bundled files are ready to use after checkout or extraction.
+
+- [trips.csv](../data/samples/trips.csv) and the [synthetic driver licence PDF](../data/samples/licences/synthetic-driver-licence.pdf) are standalone format examples. Demo setup reads its bundled JSON and JPEG inputs.
 - [reports.json](../data/samples/reports.json) holds the synthetic Rider reports for TKT-101 and TKT-202. Intake validates these examples at startup. TKT-202 enters the restricted queue only when submitted.
 - [fare.json](../data/samples/fare.json) links TKT-101 to its trip, sampling plan, 97 GPS observations, policy, tariff and payment events. Four missing observations are intentional. The recommendation is calculated from the evidence.
 - [suspension.json](../data/samples/suspension.json) supplies the restricted TKT-302 Safety review for D-55120. The [licence manifest](../data/samples/licences/manifest.json) maps four JPEGs to four synthetic Compliance reviews assigned to ADM-01. The expected OCR fields are used by the tests.
@@ -22,85 +31,65 @@ Run the [one-command setup](DEVELOPER_GUIDE.md#try-the-protected-case) from `fro
 
 ## Generate the local dataset
 
-After [backend setup](DEVELOPER_GUIDE.md#run-locally), place these files under `data/raw/`. Keep originals, generated inputs and answers out of Git. The generator reads the files locally and stops if a required source is missing or ambiguous.
+After [backend setup](DEVELOPER_GUIDE.md#run-locally), use the source paths below. Keep originals, generated inputs and answers out of Git. The generator reads the files locally and stops if a required source is missing or ambiguous.
 
-| Local path under data/raw | Source and use |
+| Local path | Source and use |
 | --- | --- |
-| `nyc_tlc/fhvhv_tripdata_2026-01.parquet` | [NYC Taxi and Limousine Commission high-volume for-hire records](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page), January 2026 |
-| `nyc_tlc/taxi_zone_lookup.csv` and `nyc_tlc/taxi_zones/taxi_zones.{shp,shx,dbf,prj}` | NYC TLC taxi zones. Keep the original projection and geometry files together. |
-| `bitext/Bitext_Sample_Customer_Support_Training_Dataset_27K_responses-v11.csv` | [Bitext customer support training dataset](https://huggingface.co/datasets/bitext/Bitext-customer-support-llm-chatbot-training-dataset), v11. Retain its README and [CDLA-Sharing 1.0 notice](https://cdla.dev/sharing-1-0/). Adapted instructions omit responses, replace some retail terms and add ride context. |
+| `data/nyc_tlc/raw/fhvhv_tripdata_2026-01.parquet` | [NYC Taxi and Limousine Commission high-volume for-hire records](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page), January 2026. Also include `2025-10`, `2026-04`, `2026-07` and `2026-10` Parquet files in the same naming pattern. |
+| `data/nyc_tlc/raw/taxi_zone_lookup.csv` and `taxi_zones/taxi_zones.{shp,shx,dbf,prj}` in the same source directory | NYC TLC taxi zones. Keep the original projection and geometry files together. |
+| `data/customer_support/raw/Bitext_Sample_Customer_Support_Training_Dataset_27K_responses-v11.csv` | [Bitext customer support training dataset](https://huggingface.co/datasets/bitext/Bitext-customer-support-llm-chatbot-training-dataset), v11. Retain its README and [CDLA-Sharing 1.0 notice](https://cdla.dev/sharing-1-0/). Adapted instructions omit responses, replace some retail terms and add ride context. |
 
 Use the files for local exercises. TLC cautions that submitted trip data can be incomplete. See the [NYC terms](https://www.nyc.gov/main/terms-of-use) and review source-specific conditions before redistributing any data. File digests identify the local snapshot. No upstream checksum or redistribution permission is assumed.
 
-From the capstone directory, run the first command once per new dataset. If `data/generated/v1` already exists, run just the verification command.
+The [ingestion command](../scripts/ingest_data.py) owns the TLC and Bitext pipeline. It uses seed `20261212` and a temporary sampled dataset to rebuild missing exports. It checks the scenario manifest before publishing. The NYC export groups trip data and synthetic scenarios under one directory. The manifest verifies their file inventories separately, along with the Bitext export. Existing exports are reused.
 
 ```sh
-PYTHONPATH=backend backend/.venv/bin/python scripts/generate_data.py
-backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/verify_dataset.py -k v1 -q -W error --tb=short
+PYTHONPATH=backend backend/.venv/bin/python -m scripts.ingest_data --build-only
+backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/verify_dataset.py -q -W error --tb=short
 ```
 
-The [generator](../scripts/generate_data.py) defaults to seed `20261212` and refuses to overwrite a destination. Use a fresh ignored output directory for experiments. [Generation evidence](evidence/tasks/RHC-008/README.md) includes exact replay steps, counts and shortfalls.
+Use `--build-only` to prepare the exports without setting up the demo database. The command removes its temporary intermediate automatically.
 
-- **development/** contains restricted inputs for later ingestion. Use only explicitly selected files. Treat complaints, document images and GPS points as untrusted. The privacy test markers in `privacy.jsonl` are for leakage tests only.
-- **holdout/** contains reserved inputs. **evaluation/** contains answer keys and ground truth for scoring. Keep both out of tuning, runtime imports, search and prompts. Never index the parent directory.
-- **manifest.json** records seed, schema version, source and output hashes, validation counts and intervals. Keep the original digest fixed before tuning.
+## Dataset history
 
-- NYC source times are converted from New York time to UTC. Zero-based file row numbers identify source trips.
-- IDs, zone anchors, GPS traces and estimates are synthetic. The USD fare uses the base passenger fare as a proxy. The estimate is 95% of that proxy.
-- Trip exports omit precise coordinates. Trace schedules count expected positions, including endpoints, before gaps.
-- Bengaluru trips, alerts and INR payments are synthetic. Amounts retain their source currency.
+| Version | What changed | Evidence |
+| --- | --- | --- |
+| v1 | Built the January 2026 NYC sample and added synthetic GPS, tickets, incidents, safety reports, licences and policies. | [Original generation](evidence/tasks/RHC-008/README.md) |
+| <a id="five-month-nyc-sample-v2"></a>v2 | Sampled 10,000 trips per month across five months. October 2025 and January, April and July 2026 became development data. October 2026 became the temporal holdout. | [Temporal split](evidence/tasks/RHC-008A/README.md) |
+| v3 | Kept the month split and counts. Changed the draw to stratified sampling within each month. | [Sampling comparison and quotas](evidence/tasks/RHC-008B/README.md) |
+| v4 | Retained the same trip files and holdout trip IDs. Added linked GPS scenarios, fare components, payments and versioned policies for 10 development and 50 holdout disputes. | [V4 lineage and rebuild evidence](evidence/tasks/RHC-008C/README.md) |
 
-### Five-month NYC sample (v2)
+<a id="stratified-nyc-sample-v3"></a>
 
-Keep the v1 sources above. In the same `data/raw/nyc_tlc/` directory add the four HVFHV Parquet files named `fhvhv_tripdata_YYYY-MM.parquet` for 2025-10, 2026-04, 2026-07 and 2026-10. The [A-24 split](CLIENTS.md) uses 10,000 NYC trips from each month, including January 2026. Use only the first four months for development. Reserve October 2026 for temporal testing. Freeze rules, prompts and retrieval settings before scoring. Keep the three synthetic Bengaluru trips outside NYC comparisons.
+### Sampling carried into v4
 
-From the capstone directory, skip the first command if `data/generated/v2` already exists. The second command verifies v2 against the original source snapshot.
+Each month contributed 10,000 distinct trips. The generator allocated counts across eligible combinations and sampled within each combination using a separate seeded draw.
 
-```sh
-PYTHONPATH=backend backend/.venv/bin/python scripts/generate_data.py --version v2
-backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/verify_dataset.py -k v2 -q -W error --tb=short
-```
-
-The default CLI still builds v1. V2 uses the same record schema with month-qualified NYC trip and party IDs. The [v2 validation record](evidence/tasks/RHC-008A/README.md) explains the split, file hashes and test coverage. Never combine the two versions into a single training or evaluation corpus.
-
-### Stratified NYC sample (v3)
-
-V3 uses the same five files and chronological split as v2. It draws 10,000 distinct trips per month. The generator counts all eligible records in each combination, gives each nonempty combination at least one place and rounds proportional quotas to exactly 10,000. It samples randomly within each combination using a separate seeded stream per month.
-
-| Dimension | Prototype grouping |
+| Dimension | Sampling bands |
 | --- | --- |
-| Pickup hour in New York | Peak from 07:00 to before 10:00 and 16:00 to before 19:00 every day. All other times are off-peak. |
-| Day | Monday through Friday or Saturday and Sunday |
-| Pickup demand | High for the top quarter of active zones by monthly eligible pickups, rounding up and breaking ties by ascending zone ID. Remaining zones form the lower-demand group. |
+| Pickup hour in New York | Peak 07:00 to before 10:00 and 16:00 to before 19:00. Other hours are off-peak. |
+| Day | Weekday or weekend |
+| Pickup demand | Top quarter of active pickup zones by eligible volume, rounded up, or remaining zones |
 | Trip miles | Under 2, 2 to under 8, or 8 and above |
 | Base passenger fare in USD | Under 15, 15 to under 35, or 35 and above |
 
-These are sampling choices. Each month determines its own zone ranking. Keep October 2026 out of development and retrieval. Existing v1 and v2 remain frozen. Use the following command only for an unused v3 destination.
-
-```sh
-PYTHONPATH=backend backend/.venv/bin/python scripts/generate_data.py --version v3
-```
-
-See [v3 evidence and verification](evidence/tasks/RHC-008B/README.md) for the monthly results. The default command still produces v1.
+**15 December 2026.** Retired the generated v1–v3 folders from the active workspace. Kept their evidence records and retained v4, its pinned provenance, and the source files used to rebuild it.
 
 ### Evidence-linked disputes (v4)
 
-With verified v3 and the same taxi zone files present, run this once from the capstone directory. The [enrichment script](../scripts/enrich_data.py) refuses an existing destination. If v4 already exists, use the verifier below.
-
-```sh
-PYTHONPATH=backend backend/.venv/bin/python -m scripts.enrich_data
-```
-
-Keep `data/generated/v4/` local. Import only `development/` during development. Reserve `holdout/` for offline tests and keep `evaluation/` out of application inputs, retrieval and model prompts. The 10 development and 50 test disputes link by trip ID within their split. The policy library in development is shared. See [verification results](evidence/tasks/RHC-008C/README.md).
+Keep the generated exports local. Import uses the development splits and joins the source records to the synthetic scenarios by trip and ticket ID. Each TLC trip and the zone catalogue are stored once, in `data/nyc_tlc/generated/`. Reserve `holdout/` for offline tests and keep `evaluation/` out of application inputs, retrieval and model prompts. The manifest records source and output hashes, the seed and the sampling quotas. The 10 development and 50 test disputes link by trip ID within their split. See [verification results](evidence/tasks/RHC-008C/README.md).
 
 | JSONL file | Evidence available to an authorised processor |
 | --- | --- |
-| `disputes` and `trips` | Ticket ID, access scope and trip reference. The unchanged NYC trip provides timestamps, source miles, zones and the original USD fare proxy. |
+| `disputes` and TLC `trips` | Ticket ID, access scope and trip reference. The joined NYC trip provides timestamps, source miles, zones and the original USD fare proxy. |
+| `ticket_links` and Bitext `tickets` | Join synthetic incident and trip context to the adapted ticket or chat text by ticket ID. |
 | `traces` and `points` | Dispute schedules add planned metres, seconds and any confirmed rider or dispatch change. Order restricted GPS by event time. Use expected counts before gaps. |
-| `fares` and `policies` | Fixed cents plus billed units at cents per 100 m. Resolve the NYC fare PDF by ID and check pickup time against its inclusive start and exclusive end. |
+| `fares` and `policies` | Fixed cents plus billed units at cents per 100 m. Resolve the NYC fare policy by ID and check pickup time against its inclusive start and exclusive end. |
 | `payments` | Match payment and obligation IDs, check settlement and subtract corrections once. The refundable balance is a current cap in cents. Event amounts are decimal currency strings. |
 
 The synthetic routes use zone centres and a midpoint. Same-zone trips use a one-kilometre return route. Source miles describe the public record. Use simulated GPS to reconstruct the exercise distance. The synthetic tariff reconciles to the original fare proxy. Scenarios cover normal travel, detours, a delay, rider and dispatch changes, jumps, gaps, pending settlement, a prior correction and a refund cap. Each appears once in development and five times in testing. Only the offline answer files contain scenario names and expected decisions. The running Support demo still uses its separate INR fixture.
+
+Licence review and OCR regression checks use the [bundled licence samples](../data/samples/licences/manifest.json). The generated dataset contains no licence images, document index, or licence answer key. Held-out licence precision remains unmeasured.
 
 ### V4 volume for release reporting
 
@@ -109,13 +98,13 @@ The synthetic routes use zone centres and a midpoint. Same-zone trips use a one-
 | NYC development trips | 40,000 |
 | NYC October 2026 holdout trips | 10,000 |
 | Synthetic Bengaluru trips | 3 |
-| All input records, including holdout and GPS points | 112,901 |
+| All input records, including holdout and GPS points | 112,701 |
 
-The full export is 12,901 records above the assignment’s approximate 100,000-record target. The approved temporal holdout stays frozen and outside runtime. Keep these counts and the manifest reference in the release notes. [V4 manifest and reconciliation](evidence/tasks/RHC-008C/README.md)
+The full export is 12,701 records above the assignment’s approximate 100,000-record target. The approved temporal trip holdout stays frozen and outside runtime. Keep these counts and the manifest reference in the release notes. [V4 manifest and reconciliation](evidence/tasks/RHC-008C/README.md)
 
 ## Import v4 development data
 
-Use the locked environment above, [seed the demo accounts and evidence](DEVELOPER_GUIDE.md#try-the-protected-case) once and keep the [v4 export](#evidence-linked-disputes-v4) and original NYC zone files in place. The offline loader uses pypdf to extract searchable text from the synthetic policy PDFs. Run from the capstone directory.
+Use the locked environment above and [seed the demo accounts and evidence](DEVELOPER_GUIDE.md#try-the-protected-case) once. The command prepares any missing exports and imports v4 development evidence into SQLite. The loader reads policy clauses directly from `policies.jsonl`, which retains policy versions, effective dates and legacy document references for existing database replays. Policy PDF ingestion was removed from the active export at the user's request. Run from the capstone directory.
 
 ```sh
 PYTHONPATH=backend backend/.venv/bin/python -m scripts.ingest_data
@@ -142,10 +131,10 @@ Frozen files retain their original keys. The importer accepts `case_id` in dispu
 
 ### Verify frozen datasets
 
-Run the [local verifier](../tests/verify_dataset.py) from the capstone directory to check all four frozen datasets, including cross-version holdout isolation.
+Run the [local verifier](../tests/verify_dataset.py) from the capstone directory. It checks v4 file hashes, counts, monthly quotas, development and holdout isolation, inherited dispute IDs and linked evidence.
 
 ```sh
 backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/verify_dataset.py -q -W error --tb=short
 ```
 
-For one version, append `-k v1`, `-k v2`, `-k v3` or `-k v4`. The v4 replay also needs v3 and the NYC zone files. The v2 check also reads the raw source files to verify their hashes. The [small generator tests](../tests/test_data.py) remain part of normal CI and require no downloads.
+The byte-for-byte rebuild check runs when the raw NYC TLC and Bitext files are available. Earlier versions are documented in the dataset history. The [small generator tests](../tests/test_data.py) remain part of normal CI and require no downloads.

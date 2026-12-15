@@ -4,24 +4,38 @@ import json
 import random
 from collections import Counter
 from datetime import datetime, timedelta
+from pathlib import Path
 
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
-from scripts.generate_data import (
-    DatasetError, allocate, bengaluru, generate, incidents, sample_trips, traces,
+from scripts.ingest_data import (
+    DatasetError, allocate, bengaluru, build_sampled_inputs, incidents, sample_trips, traces,
 )
+
+
+def test_bundled_sample_formats():
+    from pypdf import PdfReader
+
+    from scripts.ingest_data import csv_trips
+
+    samples = Path(__file__).resolve().parents[1] / "data/samples"
+    with (samples / "trips.csv").open(newline="", encoding="utf-8") as stream:
+        assert [row["trip_id"] for row in csv_trips(stream)] == ["T-CSV-001", "T-CSV-002", "T-CSV-003"]
+    page, = PdfReader(samples / "licences/synthetic-driver-licence.pdf").pages
+    image, = page.images
+    assert image.image.size == (1440, 960)
 
 
 def test_missing_input_and_existing_output(tmp_path):
     target = tmp_path / "frozen"
-    with pytest.raises(DatasetError, match="trips"):
-        generate(tmp_path, target, 42)
+    with pytest.raises(DatasetError, match="2025-10"):
+        build_sampled_inputs(tmp_path, target, 42)
     assert not target.exists()
     target.mkdir()
     with pytest.raises(DatasetError, match="already exists"):
-        generate(tmp_path, target, 42)
+        build_sampled_inputs(tmp_path, target, 42)
 
 
 def test_month_sample_is_seeded_across_groups(tmp_path):
@@ -91,14 +105,12 @@ def test_local_month_is_checked_before_utc_conversion(tmp_path):
 
 
 def test_temporal_holdout_is_required(tmp_path):
-    from scripts.generate_data import DEV_MONTHS
+    from scripts.ingest_data import DEV_MONTHS
 
-    folder = tmp_path / "nyc_tlc"
-    folder.mkdir()
     for month in DEV_MONTHS:
-        (folder / f"fhvhv_tripdata_{month}.parquet").touch()
+        (tmp_path / f"fhvhv_tripdata_{month}.parquet").touch()
     with pytest.raises(DatasetError, match="2026-10"):
-        generate(tmp_path, tmp_path / "output", 42, version="v2")
+        build_sampled_inputs(tmp_path, tmp_path / "output", 42)
     assert not (tmp_path / "output").exists()
 
 
@@ -144,17 +156,16 @@ def test_joint_strata_and_boundary_values(tmp_path):
 
 
 def test_enrichment_never_overwrites_or_writes_inside_frozen_data(tmp_path):
-    from scripts.enrich_data import ROOT, enrich
+    from scripts.ingest_data import NYC_EXPORT, enrich
 
     with pytest.raises(DatasetError, match="destination"):
-        enrich(tmp_path)
-    for version in ("v1", "v2", "v3", "v4"):
-        with pytest.raises(DatasetError, match="destination"):
-            enrich(ROOT / version / "nested")
+        enrich(tmp_path, source=tmp_path / "sampled")
+    with pytest.raises(DatasetError, match="destination"):
+        enrich(NYC_EXPORT / "nested", source=tmp_path / "sampled")
 
 
 def test_enrichment_policy_boundary_and_ambiguity():
-    from scripts.enrich_data import policy_for
+    from scripts.ingest_data import policy_for
 
     old = dict(city="NYC", category="fare", policy_id="old",
                effective_from="2025-01-01T00:00:00Z", effective_to="2026-01-01T00:00:00Z")
@@ -168,7 +179,7 @@ def test_enrichment_policy_boundary_and_ambiguity():
 
 
 def test_enrichment_return_trip_and_missing_samples():
-    from scripts.enrich_data import route
+    from scripts.ingest_data import route
 
     trip = dict(trip_id="T-1", pickup_zone="1", dropoff_zone="1",
                 pickup_time="2026-01-01T12:00:00Z", dropoff_time="2026-01-01T12:10:00Z")
@@ -182,7 +193,7 @@ def test_enrichment_return_trip_and_missing_samples():
 
 
 def test_enrichment_corrections_and_pending_settlement():
-    from scripts.enrich_data import bill
+    from scripts.ingest_data import bill
 
     trip = dict(trip_id="T-1", dropoff_time="2026-01-01T12:00:00Z", final_fare="20.00")
     for scenario, expected in (("corrected", "1.00"), ("capped", "1.00"), ("pending", None)):

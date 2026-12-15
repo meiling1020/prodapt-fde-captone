@@ -28,14 +28,11 @@
       "f0ff4f90be4fa8712e3ff2e8bd32f535e79b57e2ffcab403359988531fd5b03d": "synthetic image checksum"
     }
   },
-  "scripts/enrich_data.py": {
-    "Hex High Entropy String": {
-      "175bc4f4caa3b9e5229262c603c2cd735cc1806e1dbe1ef82453cd720442940c": "dataset checksum"
-    }
-  },
   "scripts/ingest_data.py": {
     "Hex High Entropy String": {
-      "8335a54e2c2f4678722190de458a1d84ba59d841a00dbd0c49e4e8a001ff4c78": "dataset checksum"
+      "0eaa17df8e7ff980b37e4a73f94df092b42db54b64c8ce2d82271b0091f88ffe": "dataset checksum",
+      "597409b9d5431b03fd0c06bc02046c6ada9f651805131cb44740a43859ae0d38": "dataset checksum",
+      "d5f7683fd480187fa8c0012132339fe4cec29f15dff92bb8140a46e5f6432165": "dataset checksum"
     }
   },
   "tests/conftest.py": {

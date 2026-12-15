@@ -8,7 +8,7 @@ from hashlib import sha256
 from ...security.privacy import FARE_SUMMARY
 from .routes import Route
 
-# Both frozen NYC PDFs have the same reviewed clauses after their title line.
+# Both frozen NYC policies have the same reviewed clauses after their title line.
 CLAUSES_SHA256 = "dcfad38ceba5c46fee4d6d1ae157c9c1b8c3411d12f3e0ffdcf9e38eb8feb4ef"
 # Only reviewed policy versions can supply text or define a meter unit.
 # The trip, charge, rate and observed distance always come from published records.

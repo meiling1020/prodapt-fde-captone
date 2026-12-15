@@ -58,11 +58,10 @@ backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests -q -W error
 (cd frontend && npm run build && npm test)
 ```
 
-For full development data, put the TLC and Bitext inputs in place and use the locked backend environment. Generate v3 then enrich it to v4. Run generation only for versions that do not already exist. Use the verifier for frozen copies. [Source files, v4 import and replay](docs/DATA_GUIDE.md#generate-the-local-dataset)
+TLC trips, zones and synthetic scenarios live under `data/nyc_tlc/generated/`. Adapted Bitext text lives under `data/customer_support/generated/`. The [data guide](docs/DATA_GUIDE.md#import-v4-development-data) shows how one command builds missing exports from the raw files and joins them during development import. The [dataset history](docs/DATA_GUIDE.md#dataset-history) records how v1–v3 led to v4.
 
 ```sh
-PYTHONPATH=backend backend/.venv/bin/python scripts/generate_data.py --version v3
-PYTHONPATH=backend backend/.venv/bin/python -m scripts.enrich_data
+PYTHONPATH=backend backend/.venv/bin/python -m scripts.ingest_data --build-only
 backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/verify_dataset.py -q -W error --tb=short
 ```
 
@@ -108,7 +107,7 @@ See the [target entity relationships](docs/ENTITY_RELATIONSHIPS.md) for the inte
 | --- | --- |
 | [Backend](backend/app) | `main.py` starts FastAPI. [Routers and services](docs/ARCHITECTURES.md#backend-workflow-packages) are grouped by workflow. The four LangGraph specialists live in `agents/support.py`, `fraud.py`, `safety.py` and `compliance.py`. |
 | [Frontend](frontend/src) | `App.tsx` handles sign-in and navigation. `Workbench.tsx` and `Safety.tsx` contain the two ticket queues. |
-| [Data](data) and [scripts](scripts) | `data/samples/` supplies demo fixtures. `scripts/generate_data.py` and `scripts/ingest_data.py` prepare and load development data. |
+| [Data](data) and [scripts](scripts) | `data/samples/` supplies the ready-to-use demo fixtures. `scripts/ingest_data.py` builds and imports TLC and Bitext development data. |
 | [Tests](tests) and [CI](ci) | `frontend/tests/` holds browser checks. `ci/smoke.py` runs the backend smoke suite. |
 | [Documentation](docs) | Product, design and delivery references. Verification records live in `docs/evidence/`. |
 

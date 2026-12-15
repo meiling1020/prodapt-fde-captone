@@ -18,6 +18,9 @@ def build_inputs():
     sample_dir = ROOT / "data/samples"
     yield from sorted(sample_dir.rglob("*.json"))
     yield from sorted((sample_dir / "licences").glob("*.jpg"))
+    yield sample_dir / "licences/README.txt"
+    yield sample_dir / "licences/synthetic-driver-licence.pdf"
+    yield sample_dir / "trips.csv"
     for directory in ("scripts", "backend/app", "tests"):
         yield from sorted((ROOT / directory).rglob("*.py"))
 

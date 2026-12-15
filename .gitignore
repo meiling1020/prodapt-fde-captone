@@ -22,6 +22,13 @@ __pycache__/
 
 # Generated and restricted data
 /data/generated/
+/data/trips/raw/
+/data/trips/generated/
+/data/nyc_tlc/raw/
+/data/nyc_tlc/generated/
+/data/customer_support/raw/
+/data/customer_support/generated/
+/data/scenarios/generated/
 /data/restricted/
 /data/indexes/
 *.chroma/

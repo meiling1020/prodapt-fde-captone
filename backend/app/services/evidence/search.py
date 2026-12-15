@@ -134,9 +134,9 @@ def fare_source(db, scope):
     policy = resolve(policies, fare["city"], "fare", datetime.fromisoformat(trip["pickup_time"]))
     if not policy:
         return None
-    # The meter adapter verifies the linked version and the reviewed PDF digest.
+    # The meter adapter verifies the linked version and the reviewed clause digest.
     citation = tariff(trip, fare, policy)["policy"]
-    # Unwrap PDF continuation lines before ranking the reviewed fare clauses.
+    # Join continuation lines before ranking the reviewed fare clauses.
     lines = policy["clauses"][1:]
     clauses = re.split(r" (?=\d+\. )", " ".join(lines))
     return citation, clauses

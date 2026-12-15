@@ -16,7 +16,7 @@ from app.security.access import COOKIE
 from app.tools import mcp_server
 from app.models import Account, GPSReview, SourceEvent, ToolAudit
 from app.services.operations.ingest import Importer, drain
-from scripts.generate_data import bengaluru
+from scripts.ingest_data import bengaluru
 
 pytestmark = pytest.mark.anyio
 ANALYSIS = "/tickets/TKT-301/analysis"

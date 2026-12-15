@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.models import IncidentRevision
 from app.services.operations.incidents import correlate, rank
 from app.services.operations.ingest import Importer, drain
-from scripts.generate_data import bengaluru
+from scripts.ingest_data import bengaluru
 
 pytestmark = pytest.mark.anyio
 START = datetime(2026, 12, 12, 12, 30, tzinfo=timezone.utc)
