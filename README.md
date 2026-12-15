@@ -67,6 +67,8 @@ PYTHONPATH=backend backend/.venv/bin/python -m scripts.build_operations_dataset
 backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/verify_operations_dataset.py -q -W error --tb=short
 ```
 
+Use the [RHC-029 evaluation command](docs/evidence/tasks/RHC-029/README.md#replay) to score the frozen operations holdout and write a sanitised quality report locally.
+
 ## Schema extensions
 
 | Record | Extensions to the assignment |

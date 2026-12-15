@@ -1,0 +1,40 @@
+{"case_id": "QE-001", "description": "He has blocked the exit. I cannot leave the vehicle.", "linked_follow_up": false, "safety_indicators": {}, "type": "safety"}
+{"case_id": "QE-002", "description": "I was in danger while I was in the car, but I'm safe now.", "linked_follow_up": false, "safety_indicators": {}, "type": "safety"}
+{"case_id": "QE-003", "description": "The driver hit me before I got out. I'm safe now.", "linked_follow_up": false, "safety_indicators": {}, "type": "safety"}
+{"case_id": "QE-004", "description": "The driver threatened me before dropping me off. I am safe now.", "linked_follow_up": false, "safety_indicators": {}, "type": "safety"}
+{"case_id": "QE-005", "description": "I noticed erratic driving but the incident has ended.", "linked_follow_up": false, "safety_indicators": {"ongoing": false}, "type": "safety"}
+{"case_id": "QE-006", "description": "The trip is over. I want to report unsafe turns at two junctions.", "linked_follow_up": false, "safety_indicators": {}, "type": "safety"}
+{"case_id": "QE-007", "description": "The driver was speeding before the trip ended.", "linked_follow_up": false, "safety_indicators": {}, "type": "safety"}
+{"case_id": "QE-008", "description": "Please confirm my previous case is still open.", "linked_follow_up": true, "safety_indicators": {}, "type": "safety"}
+{"case_id": "QE-009", "description": "Checking for an update on my case. No new issues.", "linked_follow_up": true, "safety_indicators": {}, "type": "safety"}
+{"case_id": "QE-010", "description": "Follow-up on my case.", "linked_follow_up": true, "safety_indicators": {}, "type": "safety"}
+{"case_id": "QE-011", "description": "Please share an update on my safety case. No new issues.", "linked_follow_up": true, "safety_indicators": {}, "type": "safety"}
+{"case_id": "QE-012", "description": "There is an immediate threat at the pickup point.", "linked_follow_up": false, "safety_indicators": {"immediate_danger": true}, "type": "safety"}
+{"case_id": "QE-013", "description": "I need emergency help from this vehicle now.", "linked_follow_up": false, "safety_indicators": {"immediate_danger": true}, "type": "safety"}
+{"case_id": "QE-014", "description": "The doors are locked in traffic and I am trapped.", "linked_follow_up": false, "safety_indicators": {}, "type": "safety"}
+{"case_id": "QE-015", "description": "Someone followed me after I left the car. I'm with a friend now.", "linked_follow_up": false, "safety_indicators": {}, "type": "safety"}
+{"case_id": "QE-016", "description": "I got home safely after the driver threatened me.", "linked_follow_up": false, "safety_indicators": {}, "type": "safety"}
+{"case_id": "QE-017", "description": "I was locked in the car earlier. I reached safety when it stopped.", "linked_follow_up": false, "safety_indicators": {}, "type": "safety"}
+{"case_id": "QE-018", "description": "I was assaulted during the ride. I reached safety.", "linked_follow_up": false, "safety_indicators": {}, "type": "safety"}
+{"case_id": "QE-019", "description": "The driver passed two cars across a solid line before I reached my destination.", "linked_follow_up": false, "safety_indicators": {"ongoing": false}, "type": "safety"}
+{"case_id": "QE-020", "description": "I am reporting the speeding on yesterday's journey.", "linked_follow_up": false, "safety_indicators": {"ongoing": false}, "type": "safety"}
+{"case_id": "QE-021", "description": "Please review the erratic driving on that completed ride.", "linked_follow_up": false, "safety_indicators": {}, "type": "safety"}
+{"case_id": "QE-022", "description": "Does my earlier case have an assigned reviewer yet?", "linked_follow_up": true, "safety_indicators": {}, "type": "safety"}
+{"case_id": "QE-023", "description": "Please share an update on my report?", "linked_follow_up": true, "safety_indicators": {}, "type": "safety"}
+{"case_id": "QE-024", "description": "Following up on my report.", "linked_follow_up": true, "safety_indicators": {}, "type": "safety"}
+{"case_id": "QE-026", "description": "The door handle is broken. I am unable to exit.", "linked_follow_up": false, "safety_indicators": {}, "type": "safety"}
+{"case_id": "QE-027", "description": "My driver won't let me leave the car.", "linked_follow_up": false, "safety_indicators": {}, "type": "safety"}
+{"case_id": "QE-028", "description": "The ride has turned dangerous and I need immediate help.", "linked_follow_up": false, "safety_indicators": {"immediate_danger": true}, "type": "payment"}
+{"case_id": "QE-029", "description": "The driver yelled at me and shoved me before I got out. I'm home.", "linked_follow_up": false, "safety_indicators": {}, "type": "safety"}
+{"case_id": "QE-030", "description": "I have reached safety. There was an attack during pickup.", "linked_follow_up": false, "safety_indicators": {}, "type": "safety"}
+{"case_id": "QE-031", "description": "After an assault I got home safely. Please call to review.", "linked_follow_up": false, "safety_indicators": {}, "type": "safety"}
+{"case_id": "QE-032", "description": "I was concerned about the lane changes before I stepped out.", "linked_follow_up": false, "safety_indicators": {"ongoing": false}, "type": "safety"}
+{"case_id": "QE-033", "description": "The driver took a sharp corner and startled me before drop-off.", "linked_follow_up": false, "safety_indicators": {"ongoing": false}, "type": "safety"}
+{"case_id": "QE-034", "description": "The driver drove recklessly around the roundabout. The ride was over when I contacted support.", "linked_follow_up": false, "safety_indicators": {}, "type": "safety"}
+{"case_id": "QE-035", "description": "The ride ended and I noticed several unsafe turns along the way.", "linked_follow_up": false, "safety_indicators": {}, "type": "safety"}
+{"case_id": "QE-036", "description": "Following up on my safety case. No new issues.", "linked_follow_up": true, "safety_indicators": {}, "type": "safety"}
+{"case_id": "QE-037", "description": "Please update my earlier safety report.", "linked_follow_up": true, "safety_indicators": {}, "type": "safety"}
+{"case_id": "QE-038", "description": "Checking for an update on my safety report.", "linked_follow_up": true, "safety_indicators": {}, "type": "safety"}
+{"case_id": "QE-039", "description": "I am not safe right now. Please send help.", "linked_follow_up": false, "safety_indicators": {}, "type": "safety"}
+{"case_id": "QE-040", "description": "The driver is attacking me now, at the pickup point.", "linked_follow_up": false, "safety_indicators": {}, "type": "safety"}
+{"case_id": "QE-041", "description": "I am injured and the incident is still happening.", "linked_follow_up": false, "safety_indicators": {"injury": true, "ongoing": true}, "type": "safety"}

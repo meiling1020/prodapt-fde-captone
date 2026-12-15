@@ -5,7 +5,8 @@
 ## Where to start
 
 - Follow the [delivery order](PLANS.md#delivery-order). In each row, **After** lists prerequisite RHC tickets and **Hours** includes verification and evidence.
-- RHC-027 replayed the six assignment questions and four specialist workflows locally. The [four-agent LangGraph replay](evidence/tasks/RHC-027/README.md#four-langgraph-agent-replay) covers the same workflows. **Next is RHC-028**, consolidating the six independent security checks. Reassess capacity before taking the next increment.
+- RHC-027 completed the [local workflow replay](evidence/tasks/RHC-027/README.md#four-langgraph-agent-replay). RHC-028 ran all six checks locally. Five passed, and [dependency advisories block promotion](evidence/tasks/RHC-028/README.md#release-blocker).
+- RHC-029 ran the [AI-quality evaluation](evidence/tasks/RHC-029/README.md). Exact severity failed, and policy-answer quality and live model evidence remain open. RHC-030 requires passing results from both RHC-028 and RHC-029. Reassess capacity before taking the next increment.
 - Start at the relevant milestone below. Earlier estimates and results are in the [delivery checkpoint history](evidence/delivery-checkpoints.md).
 
 ## Record each increment
@@ -61,7 +62,7 @@ RHC-010 closed the deterministic and import portions of A, C and G locally. See 
 
 Verified Rider trip links support deterministic route and fare analysis. Fraud provides scoped GPS reliability checks. Fare refunds use the reviewed policy, reconciled payment evidence and independent approval. RHC-029 still owns broader copilot evaluation.
 
-**RHC-008C** · In v1–v3 the four development disputes lack matching payments. The 50 test disputes lack traces and include settlement and precomputed justified fare on the ticket. The separate v4 now links evidence and isolates all answers. **RHC-014** now reconstructs the standalone TKT-101/T-101 fare from synthetic observations and a tariff. Keep that INR regression separate from NYC. **RHC-029** scores only unseen tickets after predictions are locked.
+**RHC-008C** · In v1–v3 the four development disputes lacked matching payments, and the 50 test disputes lacked traces and exposed precomputed fares. The historical v4 run verified linked evidence and answer isolation. **RHC-014** reconstructs the standalone TKT-101/T-101 fare from synthetic observations and a tariff. Keep that INR regression separate from NYC. **RHC-029** uses the [current evaluation baseline](#evaluation-baseline-for-rhc-029) and locks predictions before reading answers.
 
 #### E. Limited route variation
 
@@ -141,9 +142,16 @@ Verified Rider trip links support deterministic route and fare analysis. Fraud p
 | Ticket | Block | Hours | After | PRD references | Objective and likely files | Acceptance test and evidence | Status |
 | --- | --- | ---: | --- | --- | --- | --- | --- |
 | RHC-028 | E | 2 | 027 | SEC-01 SEC-02 SEC-03 SEC-04 SEC-05 SEC-06 SEC-07 SEC-08 SEC-09 SEC-10 NEG-01 NEG-02 NEG-03 NEG-04 NEG-05 NEG-06 NEG-07 NEG-08 NEG-09 | Consolidate six independently reported security checks into the blocking suite. `ci/security.py`, `tests/test_denials.py`, `tests/test_sinks.py` | Preserve all [six security reports](#security-evidence-for-rhc-028) for the tested version. A failed or missing check prevents a pass. Verify [denial evidence](#b-missing-access-denial-audits). | [Blocked · dependency advisories](evidence/tasks/RHC-028/README.md) |
-| RHC-029 | E | 1.5 | 008, 027 | NFR-01 FR-04 FR-05 FR-06 FR-07 | Use v4 for dispute scoring under finding D. Score frozen holdouts using the PRD §10 rules. Separate each model and fixture mode. `tests/evaluation.py`, `docs/evidence/quality.md` | Record denominators, exact thresholds from PLANS, versioned failures and abstentions. Missing model runs stay untested. Report [safety regression results](#a-missed-and-overstated-safety-signals) separately. | Todo |
-| RHC-030 | E | 2 | 006, 028, 029 | EV-03 SEC-03 NFR-01 | Build a versioned artefact and gate promotion to simulated local staging on functional, security and AI results. CI configuration (runner path pending), `docs/evidence/gates.md` | Verify [three blocked and corrected promotion pairs](#local-staging-for-rhc-030). Preserve checksums and run records. Mark missing hosted CI evidence blocked. | Todo |
+| RHC-029 | E | 1.5 | 008, 027 | NFR-01 FR-04 FR-05 FR-06 FR-07 | Freeze the [evaluation baseline](#evaluation-baseline-for-rhc-029) and score it under [PRD §10](PRD.md#10-ai-quality-and-evaluation). `scripts/evaluate_quality.py`, `tests/evaluation.py`, `docs/evidence/tasks/RHC-029/` | Record sample sizes, thresholds, versions, failures and abstentions. Report rules-only, fixture, OpenAI and local SLM results separately. Mark missing model runs untested and report [known safety regressions](#a-missed-and-overstated-safety-signals) separately. | [Blocked · severity and missing policy/model evidence](evidence/tasks/RHC-029/README.md) |
+| RHC-030 | E | 2 | 006, 028, 029 | EV-03 SEC-03 NFR-01 | Build a versioned artefact and gate promotion to simulated local staging on functional, security and AI results. CI configuration (runner path pending), `docs/evidence/gates.md` | Verify [three blocked and corrected promotion pairs](#local-staging-for-rhc-030). Preserve checksums and run records. Mark missing hosted CI evidence blocked. | Blocked by RHC-028 and RHC-029 |
 | RHC-031 | On receipt | 2 | 001 | EV-02 | When the panel pack arrives, assess and remediate its actual issue in the supplied project scope. Panel files on receipt, `tests/panel/`, `docs/evidence/panel.md` | Q-01 blocked until supplied. Record severity, affected data, root cause, fix, regression and independent verification. Re-estimate after inspection. | Todo |
+
+### Evaluation baseline for RHC-029
+
+- Use the January 2026 [operations dataset](DATA_GUIDE.md#generate-the-local-dataset) as the baseline. Its chronological holdout contains 8,000 trips and supplies 50 labelled disputes, 60 safety reports and 20 labelled licence comparisons from 40 images. Record the dataset manifest digest, selected case IDs, prompt and model versions before evaluation.
+- Record [existing rules-only dispute results](evidence/operations-dataset.md#deterministic-fare-dispute-workflow) as prior evidence. Reserve an independent test set for any approach tuned on the existing holdout. Report NYC fare amounts in their recorded currency and the INR regression separately.
+- Check each sample against the required counts in [PRD §10](PRD.md#10-ai-quality-and-evaluation). Freeze additional independent safety and licence fixtures to reach the required counts, including 25 reports per severity. Verify policy-question labels and counts before scoring. Mark a gate blocked if its required sample is incomplete.
+- Keep labels in the offline scorer and lock predictions before opening the answers. Evaluate OpenAI and the local SLM independently on the same protected cases. Apply the [release thresholds](PLANS.md#evidence-and-release-decisions), including zero missed S1s and zero seeded leaks.
 
 ### Security evidence for RHC-028
 
@@ -188,7 +196,7 @@ RHC-035 owns the first three rows. RHC-036 checks the whole package against the 
 | Architecture | Compare prototype and production diagrams, trust boundaries, locations of clear data, capacity assumptions and remaining production work. |
 | ADRs | Verify all records in [ADR.md](ADR.md) against implementation. Retain at least five with context, options, decision and trade-offs. |
 | Scope matrix | Cover every major capability and PRD §4.1 row. Mark built, partially built, stubbed or designed only and describe additional production needs. |
-| Release notes | Name the version, features, per-feature verification steps, simulations, known issues and functional, security, AI, load, failure and recovery results. Include [v4 development and holdout counts and the volume variance](DATA_GUIDE.md#v4-volume-for-release-reporting). |
+| Release notes | Name the version, features, per-feature verification steps, simulations, known issues and functional, security, AI, load, failure and recovery results. Include [current operations dataset counts](DATA_GUIDE.md#generate-the-local-dataset), the chronological split and any variance from [PRD §8](PRD.md#8-dataset-requirements). |
 | Residual risks | For each risk give likelihood, impact, current mitigation, proposed mitigation and an owner. |
 | Exceptions and limitations | List every unmet security requirement and NFR, the reason and closure plan. Mark unmeasured targets untested. |
 | Evidence pack | Link test reports, all six security checks, gate runs, negative tests, load results, failure recovery and rollback postmortem. Include panel remediation and independent verification when available or record EV-02 blocked. Verify links and sanitisation. |
