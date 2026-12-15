@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ...agents.compliance import issuing_date, review
+from ...agents import compliance
 from ...database import get_db
 from ...models import Account, DriverReview, LicenceApproval, LicenceRejection, Role
 from ...security.access import COOKIE, current_account, digest, permissions, session_account
@@ -36,7 +36,7 @@ def assigned_reviews(account: Account = Depends(compliance_admin), db: Session =
 @router.get("/{review_id}", dependencies=[Depends(compliance_admin)])
 async def licence_review(review_id: str, request: Request):
     engine = request.app.state.engine
-    result = await review(engine, request.cookies[COOKIE], review_id)
+    result = await compliance.review(engine, request.cookies[COOKIE], review_id)
     with Session(engine) as db:
         approval, rejection = review_decisions(db, review_id, result["evidence_version"])
         return dict(result, approval=decision_view(approval) if approval else None,
@@ -67,7 +67,7 @@ async def decide_licence(review_id: str, decision: Literal["approve", "reject"],
                          request: Request):
     engine, token = request.app.state.engine, request.cookies[COOKIE]
     # Approval requires passing checks. A reviewer can reject the evidence regardless of the OCR outcome.
-    result = await review(engine, token, review_id) if decision == "approve" else None
+    result = await compliance.review(engine, token, review_id) if decision == "approve" else None
     try:
         with Session(engine) as db, db.begin():
             db.connection().exec_driver_sql("BEGIN IMMEDIATE")
@@ -85,7 +85,9 @@ async def decide_licence(review_id: str, decision: Literal["approve", "reject"],
                 raise HTTPException(409, "A decision is already recorded for this licence evidence.")
             decided_at = datetime.now(timezone.utc).isoformat()
             if result is not None:
-                if result["disposition"] != "checks_passed" or result["review_date"] != issuing_date().isoformat():
+                # Compare against the same issuing date source used for the OCR review.
+                if (result["disposition"] != "checks_passed"
+                        or result["review_date"] != compliance.issuing_date().isoformat()):
                     raise HTTPException(409, "Licence checks must pass before approval.")
                 recorded = LicenceApproval(review_id=review_id, evidence_version=scope.evidence_version,
                                            approved_by=actor.id, approved_at=decided_at)

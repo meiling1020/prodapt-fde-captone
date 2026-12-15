@@ -1,0 +1,69 @@
+{
+  "backend/app/services/evidence/fares.py": {
+    "Hex High Entropy String": {
+      "f9774fe5379254e5ef0e61940df603a2230a3bc1fa3d953c949189f2837d3dd7": "public policy checksum"
+    }
+  },
+  "data/samples/demo_setup.json": {
+    "Secret Keyword": {
+      "26f5553282ca54ce47f5cbb5adcc8aea0cfe1a6b6050231f7d037ae1bca3f0b0": "environment variable name",
+      "62ec8120c4691e20fac5e6b2d62aaf4df7f3e60beaafab4d0bb123f1edad2dc1": "environment variable name",
+      "6ac5b8af55b359e2ea83e802d5822b8591535d3b2bd40e1af31b9946c34457dc": "environment variable name",
+      "6f301116a5d6cc2bbe8aea3878dc2f947d4b97578ade412564c6186daceb9734": "environment variable name"
+    }
+  },
+  "data/samples/licences/manifest.json": {
+    "Hex High Entropy String": {
+      "16befe506ea40028bf5da5cef6029dcd0096fc903bd8982843c41f3c817ba5cb": "synthetic image checksum",
+      "243c58b0974acbe369a94397d7818707b95670ab0686a80d6eba3a9841c7f8ab": "synthetic image checksum",
+      "2a46bf00e6705561af5238b295a28119627e247532193ccf1c74647e0592ca09": "synthetic image checksum",
+      "2f638c908d247f63ab239f8aacae06a594a9102678b5e183cdf8144dec008a58": "synthetic image checksum",
+      "4fa40c906f7e7b8d0317d80234a1d03452f47ba96c0dc134c3fdf9bacecf1e20": "synthetic image checksum",
+      "55df3fab6e49f23aba96f554e4ce503f3ab321063cf7a2a5149dc8f0290d2ad6": "synthetic image checksum",
+      "a107a76a3b855b83c1fed94d5153536f06c3be6026c42af5970e1d569ec3ac3f": "synthetic image checksum",
+      "b0361405ef05d0bf05a4c9d9d4e0e188aa394e6b6015789e416fee843f8ea142": "synthetic image checksum",
+      "bd87e4b3a8dc2bcffdde50b9333acad330e8708402f8212250cf2d9b792a4772": "synthetic image checksum",
+      "d8d801e0ea396810051cf905e4f17e3ee7cb146fde61d8d4304444624202855d": "synthetic image checksum",
+      "ea310ba51c8a29fe903f11fb9f4c2c0384a7d762da52742889c499560a61cd72": "synthetic image checksum",
+      "f0ff4f90be4fa8712e3ff2e8bd32f535e79b57e2ffcab403359988531fd5b03d": "synthetic image checksum"
+    }
+  },
+  "scripts/enrich_data.py": {
+    "Hex High Entropy String": {
+      "175bc4f4caa3b9e5229262c603c2cd735cc1806e1dbe1ef82453cd720442940c": "dataset checksum"
+    }
+  },
+  "scripts/ingest_data.py": {
+    "Hex High Entropy String": {
+      "8335a54e2c2f4678722190de458a1d84ba59d841a00dbd0c49e4e8a001ff4c78": "dataset checksum"
+    }
+  },
+  "tests/conftest.py": {
+    "Secret Keyword": {
+      "6f0d7076a976e2a04ebd7ed48af158f81a78ec64d773ae082e838197b93332d0": "test environment variable name"
+    }
+  },
+  "tests/test_access.py": {
+    "Secret Keyword": {
+      "440d86d6cdd83440c07ec11bf60c56639b8bb064992f2bb1e70d47eddc903f9f": "disabled test account hash placeholder"
+    }
+  },
+  "tests/test_review_screens.py": {
+    "Secret Keyword": {
+      "990b18c08083b47a01481d7b68ca95a6dfb2b26d0af75187c7a2a9657f83c227": "disabled test account hash placeholder"
+    }
+  },
+  "tests/test_search.py": {
+    "Base64 High Entropy String": {
+      "855382b52a596017526ca54f6d5fabff8ee10d0396c0d9b5cce8d342e330f568": "synthetic retrieval fixture identifier"
+    }
+  },
+  "tests/verify_dataset.py": {
+    "Hex High Entropy String": {
+      "128d129497e238476c3cc8f7f4ce6b7b2fb7f21bb3fc84adb5348d2857ef32c7": "dataset checksum",
+      "323ede712be1032e599936e350179b755a6273ed1fbd1d6ce988a55033689091": "dataset checksum",
+      "4ef4e10a457b0218758a14fdbe25532eeee48ca7ad60a054cf2a58a32a4f2fdc": "dataset checksum",
+      "8fe2b5a0ebf0ae225d8171f656d81f028ee1764e7878858e5a49ed852334caf7": "dataset checksum"
+    }
+  }
+}

@@ -119,6 +119,14 @@ backend/.venv/bin/python ci/verify_smoke.py
 
 The second command reproduces a blocked run and a corrected run in a temporary copy. See the [workflow](../../.github/workflows/capstone-smoke.yml) and [evidence index](evidence/index.md).
 
+### Local security checks
+
+```sh
+backend/.venv/bin/python ci/security.py --output .runtime/security-reports
+```
+
+The runner writes six build-scoped reports and exits with an error if any check fails or is blocked. See the [security evidence and scanner setup](evidence/tasks/RHC-028/README.md).
+
 ## Technical reference
 
 | Topic | Details |

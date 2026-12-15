@@ -1,0 +1,26 @@
+{
+  "build_id": "sha256:8a88c231bec4faed57e67c239f64f4ed03275c7099bc1107f9168bdd74d3e8d7",
+  "check": "leakage",
+  "details": {
+    "counts": {
+      "embedding_inputs_and_vector_payloads": 0,
+      "logs_traces_and_errors": 0,
+      "model_prompts_and_responses": 0
+    },
+    "tests": [
+      {
+        "name": "test_live_workflow_has_zero_seeded_leaks",
+        "status": "passed"
+      }
+    ]
+  },
+  "inputs": [
+    "tests/test_sinks.py"
+  ],
+  "status": "passed",
+  "tools": [
+    "pytest==9.2.0",
+    "ChromaDB==1.5.9",
+    "HTTPX==0.29.0"
+  ]
+}
