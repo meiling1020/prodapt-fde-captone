@@ -16,9 +16,9 @@ Run dataset commands from the capstone directory.
 
 - [reports.json](../data/samples/reports.json) holds the synthetic Rider reports for TKT-101 and TKT-202. Intake validates these examples at startup. TKT-202 enters the restricted queue only when submitted.
 - [fare.json](../data/samples/fare.json) links TKT-101 to its trip, sampling plan, 97 GPS observations, policy, tariff and payment events. Four missing observations are intentional. The recommendation is calculated from the evidence.
-- [suspension.json](../data/samples/suspension.json) supplies the restricted TKT-302 Safety review for D-55120. The seed also generates four synthetic licence reviews assigned to ADM-01.
+- [suspension.json](../data/samples/suspension.json) supplies the restricted TKT-302 Safety review for D-55120. The [licence manifest](../data/samples/licences/manifest.json) maps four JPEGs to four synthetic Compliance reviews assigned to ADM-01. The expected OCR fields are used by the tests.
 
-Run the [one-command setup](DEVELOPER_GUIDE.md#try-the-protected-case) from `frontend/`. To try changed inputs, use a fresh SQLite path and restart the API with the same path. Existing evidence is never overwritten. Policy wording must still pass the reviewed clause checks.
+Run the [one-command setup](DEVELOPER_GUIDE.md#try-the-protected-case) from `frontend/`. It refreshes the old synthetic licence examples when their checksums match the prior manifest. For other changed inputs, use a fresh SQLite path and restart the API with that path. Policy wording must still pass the reviewed clause checks.
 
 ## Generate the local dataset
 

@@ -31,6 +31,12 @@ type AdminTicket = QueueItem | (TicketListItem & { kind: "support"; assigned_to_
 
 const emptyFilters = { id: "", title: "", severity: "", status: "", receipt: "", assignment: "" }
 const severityLabel = (ticket: AdminTicket) => ticket.severity ?? (ticket.kind === "safety" ? "Review" : "None")
+const severityBadge = (severity: Severity | null) => {
+  if (severity === "S1") return "badge critical"
+  if (severity === "S2") return "badge severity-s2"
+  if (severity === "S3") return "badge severity-s3"
+  return "badge"
+}
 const readable = (value: string) => value.charAt(0).toUpperCase() + value.slice(1).replaceAll("_", " ")
 
 function ColumnSelect({ label, value, options, onChange }: {
@@ -150,7 +156,7 @@ export function AdminTickets({ canRevealPhone }: { canRevealPhone: boolean }) {
             title={item.title} status={item.status} receipt={item.queue_received_at} assignment={item.assignment}
             selected={item.ticket_id === current?.ticket_id}
             severity={item.kind === "safety"
-              ? <span className={item.severity === "S1" ? "badge critical" : "badge"}>{severityLabel(item)}</span>
+              ? <span className={severityBadge(item.severity)}>{severityLabel(item)}</span>
               : undefined}
             onToggle={() => setSelected(item.ticket_id === current?.ticket_id ? null : item.ticket_id)} />)}
           {!visible.length && <tr><td colSpan={6}><p role="status">No tickets match the current filters.</p></td></tr>}
@@ -177,7 +183,7 @@ export function AdminTickets({ canRevealPhone }: { canRevealPhone: boolean }) {
             <h2>{current.severity === "S1" ? "Immediate danger" : "Safety review"}</h2></div>{deleteButton}
         </div>
         <div className="badges">
-          <span className={current.severity === "S1" ? "badge critical" : "badge"}>{current.severity ?? "Awaiting classification"}</span>
+          <span className={severityBadge(current.severity)}>{current.severity ?? "Awaiting classification"}</span>
           <span className="badge muted category">{current.status.replaceAll("_", " ")}</span>
           {current.needs_trip_follow_up && <span className="badge muted">Trip link unavailable</span>}
         </div>

@@ -17,7 +17,7 @@ def build_inputs():
     # Include the bundled smoke fixtures without any downloaded or generated datasets.
     sample_dir = ROOT / "data/samples"
     yield from sorted(sample_dir.rglob("*.json"))
-    yield from sorted((sample_dir / "licences").glob("*.png"))
+    yield from sorted((sample_dir / "licences").glob("*.jpg"))
     for directory in ("scripts", "backend/app", "tests"):
         yield from sorted((ROOT / directory).rglob("*.py"))
 

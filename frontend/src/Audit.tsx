@@ -5,7 +5,7 @@ import { TicketTimestamp } from "./TicketTable"
 type Entry = {
   source: string; id: number; occurred_at: string; actor_id: string | null; event: string
   resource: string; outcome: string; reason: string | null; ticket_id: string | null
-  action_id: string | null; incident_id: string | null; trace_id: string | null
+  action_id: string | null; review_id?: string | null; incident_id: string | null; trace_id: string | null
   provider: string | null; duration_ms: number | null
 }
 
@@ -74,10 +74,11 @@ export function Audit() {
           <td>{readable(row.outcome)}</td><td>{row.actor_id ?? "—"}</td>
           <td>{row.ticket_id && <div>{row.ticket_id}</div>}{row.action_id && <div>Action {row.action_id}</div>}
             {row.incident_id && <div>Incident {row.incident_id}</div>}
+            {row.review_id && <div>{row.review_id}</div>}
             {row.trace_id && <small>Trace <code>{row.trace_id}</code></small>}
             {!query.ticket && row.ticket_id && row.trace_id && <button type="button" className="outline"
               aria-label={`View trace for ${row.ticket_id}`} onClick={() => load(row.ticket_id)}>View trace</button>}
-            {!(row.ticket_id || row.incident_id || row.action_id) && "—"}</td>
+            {!(row.ticket_id || row.incident_id || row.action_id || row.review_id) && "—"}</td>
           <td>{row.reason && <div>{readable(row.reason)}</div>}
             {row.provider && <div>{readable(row.provider)}</div>}
             {row.duration_ms !== null && <div>{seconds(row.duration_ms)}</div>}

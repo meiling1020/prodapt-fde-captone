@@ -92,7 +92,7 @@ def verify_review_binding(state: ReviewState, runtime: Runtime[ReviewContext]) -
         # A reassignment or an evidence change invalidates the comparison before display.
         if current.evidence_version != state["evidence_version"]:
             raise PermissionError
-    return {"result": state["comparison"]}
+    return {"result": dict(state["comparison"], evidence_version=current.evidence_version)}
 
 
 builder = StateGraph(ReviewState, context_schema=ReviewContext)

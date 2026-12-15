@@ -1,5 +1,6 @@
 """Verify licensed-document isolation, protected OCR and review outcomes."""
 
+import json
 import os
 import secrets
 from datetime import date
@@ -12,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.agents import compliance
-from app.models import Account, DriverLicence, DriverReview, Role, ToolAudit
+from app.models import Account, DriverLicence, DriverReview, LicenceApproval, LicenceRejection, Role, ToolAudit
 from app.security.access import COOKIE, PASSWORDS
 from app.seeds.licences import seed_licences
 from app.settings import SAMPLE_DIR
@@ -22,13 +23,15 @@ from app.tools.mcp_server import connect
 pytestmark = pytest.mark.anyio
 REVIEW = "/compliance/LC-55120"
 PREVIEW = REVIEW + "/documents/DOC-C01-current/preview"
+FIXTURES = SAMPLE_DIR / "licences"
+EXPECTED = json.loads((FIXTURES / "expected_fields.json").read_text())
 
 
 @pytest.fixture
 async def review_access(access, monkeypatch, request_headers):
     client, engine, _ = access
     password = secrets.token_urlsafe()
-    monkeypatch.setattr(compliance, "issuing_date", lambda: date(2026, 12, 13))
+    monkeypatch.setattr(compliance, "issuing_date", lambda: date.fromisoformat(EXPECTED["as_of"]))
     with Session(engine) as db, db.begin():
         db.add(Account(id="ADM-02", role=Role.ADMIN, grants=["compliance"],
                        password_hash=PASSWORDS.hash(password)))
@@ -45,24 +48,18 @@ async def review_access(access, monkeypatch, request_headers):
 
 
 @pytest.fixture
-def offline_ocr(review_access, monkeypatch):
-    _, engine, _ = review_access
-    # Match the crop to its fixture without relying on filename or OCR execution order.
-    with Session(engine) as db:
-        digests = {}
-        for item in db.scalars(select(DriverLicence)):
-            with Image.open(BytesIO(item.image)) as image:
-                crop = BytesIO()
-                image.crop(licence_documents.TEXT_REGION).save(crop, format="PNG")
-            digests[sha256(crop.getvalue()).hexdigest()] = item.id
+def offline_ocr(monkeypatch):
+    digests = {}
+    # Key the test OCR answers on the cropped bytes. The application never reads the answer file.
+    for item in EXPECTED["fixtures"]:
+        raw = (FIXTURES / item["file"]).read_bytes()
+        document = licence_documents.LicenceDocument(
+            raw, sha256(raw).hexdigest(), licence_documents.SYNTHETIC_LICENCE_VERSION)
+        digests[sha256(licence_documents.ocr_input(document)).hexdigest()] = item
 
     def recognize(crop):
-        ref = digests[sha256(crop).hexdigest()]
-        if ref == "DOC-C04-current":
-            return ["UNREADABLE-MARKER"]
-        slot = "A" if ref.endswith("prior") or not ref.startswith("DOC-C01") else "B"
-        expiry = "2020-01-01" if ref == "DOC-C03-current" else "2028-12-31"
-        return [f"## LICENCE: DEMOFIXTURE{slot} **EXPIRES: {expiry}**"]
+        item = digests[sha256(crop).hexdigest()]
+        return [f"## {item['licence_id']} {item['expires']}"]
 
     monkeypatch.setattr(licence_documents, "recognize", recognize)
 
@@ -72,24 +69,25 @@ async def test_assigned_ocr_findings_and_no_enforcement(review_access, offline_o
     await login()
     response = await client.get("/compliance")
     assert response.status_code == 200 and len(response.json()["items"]) == 4
-    for ref, disposition, expired, changed, issue in (
-        ("LC-55120", "needs_review", False, True, "identifier_changed"),
-        ("LC-55121", "checks_passed", False, False, None),
-        ("LC-55122", "needs_review", True, False, "expired"),
-        ("LC-55123", "needs_review", None, None, "missing_or_unreadable_evidence"),
+    missing = "missing_or_unreadable_evidence"
+    for ref, disposition, expired, changed, issues, slots in (
+        ("LC-55120", "needs_review", False, True, ["identifier_changed"], {"prior", "current"}),
+        ("LC-55121", "checks_passed", False, False, [], {"prior", "current"}),
+        ("LC-55122", "needs_review", True, None, [missing, "expired"], {"current"}),
+        ("LC-55123", "needs_review", None, None, [missing], {"prior"}),
     ):
         response = await client.get(f"/compliance/{ref}")
         assert response.status_code == 200 and response.headers["cache-control"] == "no-store"
         result = response.json()
         assert (result["disposition"], result["expired"], result["identifier_changed"]) == (disposition, expired, changed)
-        assert result["issues"] == ([issue] if issue else [])
-        assert {item["slot"] for item in result["evidence"]} == {"prior", "current"}
+        assert result["issues"] == issues
+        assert {item["slot"] for item in result["evidence"]} == slots
         assert not any(marker in response.text + caplog.text for marker in (
-            "DEMOFIXTURE", "UNREADABLE-MARKER", "LICENCE-", "D-55120", "suspend"))
+            "TEST-RD-", "Mira Example", "Niko Example", "D-55120", "suspend"))
     with Session(engine) as db:
         assert len(db.scalars(select(DriverReview)).all()) == 4
         audits = db.scalars(select(ToolAudit)).all()
-        assert len(audits) == 12 and all(a.allowed for a in audits)
+        assert len(audits) == 10 and all(a.allowed for a in audits)
 
 
 async def test_masked_preview_permissions_and_portrait(review_access, sign_in):
@@ -107,13 +105,14 @@ async def test_masked_preview_permissions_and_portrait(review_access, sign_in):
         raw = db.get(DriverLicence, "DOC-C01-current").image
     assert raw != response.content
     with Image.open(BytesIO(raw)) as original, Image.open(BytesIO(response.content)) as masked:
-        # Replacing all protected pixels must produce the same preview, including its labels.
+        # Replacing every source pixel must produce the same masked preview.
         changed = BytesIO()
-        original.paste("red", (560, 48, 800, 320))
-        original.paste("blue", (0, 80, 560, 320))
-        original.save(changed, format="PNG")
+        original.paste("red", (0, 0, *original.size))
+        original.save(changed, format="JPEG")
         source = changed.getvalue()
-        assert licence_documents.preview((source, sha256(source).hexdigest())) == response.content
+        document = licence_documents.LicenceDocument(
+            source, sha256(source).hexdigest(), licence_documents.SYNTHETIC_LICENCE_VERSION)
+        assert licence_documents.preview(document) == response.content
         assert not masked.info
 
 
@@ -159,12 +158,82 @@ async def test_review_graph_rechecks_assignment_after_comparison(review_access, 
     assert response.json() == {"detail": "Compliance review unavailable"}
 
 
+async def test_licence_approval_is_assigned_versioned_and_audited(
+    review_access, offline_ocr, sign_in, request_headers,
+):
+    client, engine, login = review_access
+    path = "/compliance/LC-55121"
+    stale = {"evidence_version": "0" * 64}
+    await sign_in()
+    assert (await client.post(path + "/approve", headers=request_headers, json=stale)).status_code == 403
+    await login()
+    matching = (await client.get(path)).json()
+    body = {"evidence_version": matching["evidence_version"]}
+    assert matching["approval"] is None
+    assert (await client.post(path + "/approve", json=body)).status_code == 403
+    assert (await client.post(path + "/approve", headers=request_headers, json=stale)).status_code == 409
+    mismatch = (await client.get(REVIEW)).json()
+    assert (await client.post(REVIEW + "/approve", headers=request_headers,
+                              json={"evidence_version": mismatch["evidence_version"]})).status_code == 409
+    approved = await client.post(path + "/approve", headers=request_headers, json=body)
+    assert approved.status_code == 200 and approved.json()["approved_by"] == "ADM-02"
+    assert (await client.post(path + "/approve", headers=request_headers, json=body)).json() == approved.json()
+    assert (await client.post(path + "/reject", headers=request_headers, json=body)).status_code == 409
+    assert (await client.get(path)).json()["approval"] == approved.json()
+
+    with Session(engine) as db, db.begin():
+        saved, = db.scalars(select(LicenceApproval)).all()
+        assert saved.review_id == "LC-55121" and saved.evidence_version == body["evidence_version"]
+        current = db.get(DriverLicence, "DOC-C02-current")
+        replacement = db.get(DriverLicence, "DOC-C01-current")
+        current.image, current.fingerprint = replacement.image, replacement.fingerprint
+        audit_admin = db.get(Account, "ADM-01")
+        audit_admin.grants.append("audit")
+    changed = (await client.get(path)).json()
+    assert changed["approval"] is None and changed["disposition"] == "needs_review"
+    await sign_in("ADM-01")
+    audit = (await client.get("/audit")).json()["items"]
+    row, = [item for item in audit if item["event"] == "licence_review_approved"]
+    assert row["review_id"] == "LC-55121" and row["actor_id"] == "ADM-02"
+
+
+async def test_licence_rejection_blocks_approval_for_same_evidence(
+    review_access, offline_ocr, sign_in, request_headers,
+):
+    client, engine, login = review_access
+    path = REVIEW + "/reject"
+    stale = {"evidence_version": "0" * 64}
+    await sign_in()
+    assert (await client.post(path, headers=request_headers, json=stale)).status_code == 403
+    await login()
+    review = (await client.get(REVIEW)).json()
+    body = {"evidence_version": review["evidence_version"]}
+    assert review["disposition"] == "needs_review" and review["rejection"] is None
+    assert (await client.post(path, json=body)).status_code == 403
+    assert (await client.post(path, headers=request_headers, json=stale)).status_code == 409
+    rejected = await client.post(path, headers=request_headers, json=body)
+    assert rejected.status_code == 200 and rejected.json()["rejected_by"] == "ADM-02"
+    assert (await client.post(path, headers=request_headers, json=body)).json() == rejected.json()
+    assert (await client.post(REVIEW + "/approve", headers=request_headers, json=body)).status_code == 409
+    assert (await client.get(REVIEW)).json()["rejection"] == rejected.json()
+    with Session(engine) as db, db.begin():
+        saved, = db.scalars(select(LicenceRejection)).all()
+        assert saved.review_id == "LC-55120" and saved.evidence_version == body["evidence_version"]
+        assert db.scalar(select(LicenceApproval)) is None
+        audit_admin = db.get(Account, "ADM-01")
+        audit_admin.grants.append("audit")
+    await sign_in("ADM-01")
+    audit = (await client.get("/audit")).json()["items"]
+    row, = [item for item in audit if item["event"] == "licence_review_rejected"]
+    assert row["review_id"] == "LC-55120" and row["actor_id"] == "ADM-02"
+
+
 async def test_uncertain_fields_and_expiry_boundary(monkeypatch):
-    raw = (SAMPLE_DIR / "licences" / "LC-55121-matching-prior.png").read_bytes()
-    fixture = raw, sha256(raw).hexdigest()
-    for lines in ([], ["LICENCE: DEMOBOUNDARY"],
-                  ["LICENCE: DEMOBOUNDARY", "EXPIRES: 2026-02-30"],
-                  ["LICENCE: DEMOBOUNDARY", "LICENCE: DEMOAMBIGUOUS", "EXPIRES: 2026-12-31"]):
+    raw = (FIXTURES / "01_prior_reference.jpg").read_bytes()
+    fixture = licence_documents.LicenceDocument(
+        raw, sha256(raw).hexdigest(), licence_documents.SYNTHETIC_LICENCE_VERSION)
+    for lines in ([], ["TEST-RD-731"], ["TEST-RD-731", "2026-02-30"],
+                  ["TEST-RD-731", "TEST-RD-642", "2026-12-31"]):
         monkeypatch.setattr(licence_documents, "recognize", lambda _: lines)
         assert licence_documents.evaluate(fixture) == {"status": "unreadable"}
     monkeypatch.setattr(licence_documents, "recognize", lambda _: None)
@@ -179,12 +248,15 @@ async def test_uncertain_fields_and_expiry_boundary(monkeypatch):
 async def test_liteparse_end_to_end(review_access):
     client, _, login = review_access
     await login()
-    for reference, expected in (("LC-55120", "identifier_changed"), ("LC-55122", "expired"),
-                                ("LC-55123", "missing_or_unreadable_evidence")):
+    missing = "missing_or_unreadable_evidence"
+    for reference, expected in (("LC-55120", ["identifier_changed"]), ("LC-55122", [missing, "expired"]),
+                                ("LC-55123", [missing])):
         response = await client.get("/compliance/" + reference)
         assert response.status_code == 200
         result = response.json()
-        assert result["issues"] == [expected]
+        assert result["issues"] == expected
         assert "ocr_unavailable" not in result["document_status"].values()
     matching = await client.get("/compliance/LC-55121")
     assert matching.json()["disposition"] == "checks_passed"
+    assert matching.json()["current_expiry"] == "2030-01-14"
+    assert matching.json()["prior_expiry"] == "2025-01-14"

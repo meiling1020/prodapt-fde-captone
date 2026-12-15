@@ -10,7 +10,8 @@ from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from ..models import (AccessAudit, ActionAudit, ActionProposal, AuditEvent, Refund, ReportOriginal,
+from ..models import (AccessAudit, ActionAudit, ActionProposal, AuditEvent, LicenceApproval, LicenceRejection,
+                      Refund, ReportOriginal,
                       RevealAudit, SafetyQueueItem, SourceEvent, StoredTrip, Ticket, ToolAudit, TraceEvent)
 from .evidence.geography import trip_city
 
@@ -57,28 +58,36 @@ def audit_feed(db: Session, limit: int, ticket_id: str | None = None) -> list[di
         select(literal("access").label("source"), AccessAudit.id, AccessAudit.occurred_at,
                AccessAudit.actor_id, AccessAudit.event, AccessAudit.resource,
                literal("denied").label("outcome"), AccessAudit.reason,
-               literal(None).label("ticket_id"), literal(None).label("action_id")),
+               literal(None).label("ticket_id"), literal(None).label("action_id"), literal(None).label("review_id")),
         select(literal("ticket"), AuditEvent.id, AuditEvent.occurred_at, AuditEvent.actor_id,
                case((denied_ticket, "access_denied"), else_=AuditEvent.event), literal("ticket"),
                case((denied_ticket, "denied"), else_="recorded"),
                case((denied_ticket, func.substr(AuditEvent.event, len(denial_prefix) + 1)), else_=None),
-               AuditEvent.ticket_id, literal(None)),
+               AuditEvent.ticket_id, literal(None), literal(None)),
         select(literal("tool"), ToolAudit.id, ToolAudit.occurred_at, ToolAudit.actor_id,
                ToolAudit.tool, literal("tool"), case((ToolAudit.allowed, "allowed"), else_="denied"),
-               case((ToolAudit.allowed, None), else_="tool_read_unavailable"), literal(None), literal(None)),
+               case((ToolAudit.allowed, None), else_="tool_read_unavailable"),
+               literal(None), literal(None), literal(None)),
         select(literal("action"), ActionAudit.id, ActionAudit.occurred_at, ActionAudit.actor_id,
                ActionAudit.event, literal("action"),
                case((ActionAudit.event.endswith("_denied", autoescape=True), "denied"), else_="recorded"),
-               ActionAudit.reason, ActionProposal.ticket_id, ActionAudit.action_id)
+               ActionAudit.reason, ActionProposal.ticket_id, ActionAudit.action_id, literal(None))
         .join_from(ActionAudit, ActionProposal, ActionAudit.action_id == ActionProposal.id, isouter=True),
         select(literal("reveal"), RevealAudit.id, RevealAudit.occurred_at, RevealAudit.actor_id,
                literal("reveal"), RevealAudit.field, RevealAudit.outcome, RevealAudit.purpose,
-               literal(None), literal(None)),
+               literal(None), literal(None), literal(None)),
+        select(literal("compliance"), LicenceApproval.id, LicenceApproval.approved_at,
+               LicenceApproval.approved_by, literal("licence_review_approved"), literal("licence_review"),
+               literal("recorded"), literal(None), literal(None), literal(None), LicenceApproval.review_id),
+        select(literal("compliance_rejection"), LicenceRejection.id, LicenceRejection.rejected_at,
+               LicenceRejection.rejected_by, literal("licence_review_rejected"), literal("licence_review"),
+               literal("recorded"), literal(None), literal(None), literal(None), LicenceRejection.review_id),
     ).subquery()
     history = select(entries, literal(None).label("incident_id"), literal(None).label("duration_ms"),
                      literal(None).label("provider"), literal(None).label("tokens"), literal(None).label("cost_microusd"))
     telemetry = select(literal("trace"), TraceEvent.id, TraceEvent.occurred_at, literal(None), TraceEvent.stage,
-                       literal("operations"), TraceEvent.outcome, literal(None), TraceEvent.ticket_id, literal(None),
+                       literal("operations"), TraceEvent.outcome, literal(None), TraceEvent.ticket_id,
+                       literal(None), literal(None),
                        TraceEvent.incident_id, TraceEvent.duration_ms, TraceEvent.provider, TraceEvent.tokens,
                        TraceEvent.cost_microusd)
     rows = union_all(history, telemetry).subquery()

@@ -12,10 +12,16 @@ from sqlalchemy.orm import Session
 from ...models import DriverReview, ReportOriginal, RestrictedSampleContact, RevealAudit, Role, Ticket
 from ...security.access import COOKIE, digest, permissions, session_account
 from ...security.privacy import PrivacyError
-from ...tools.licence_documents import SYNTHETIC_LICENCE_VERSION, evidence_records, load_document, read_fields
+from ...tools.licence_documents import (SUPPORTED_LICENCE_VERSIONS, evidence_records, load_document,
+                                       read_fields, revealed_png)
 from ..auth import require_same_origin
 
 router = APIRouter()
+LICENCE_IMAGES = {
+    "current": ("image_png_base64", "licence_image"),
+    "prior": ("previous_image_png_base64", "licence_previous_image"),
+}
+PREVIOUS_OCR_AUDIT = "licence_previous_ocr"
 
 class Reveal(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -23,6 +29,7 @@ class Reveal(BaseModel):
     field: Literal["phone", "licence"]
     purpose: Literal["verify_contact", "verify_licence"]
     include_image: StrictBool = False
+    include_previous: StrictBool = False
 
 
 def authorised(db, token, ref, field, include_image):
@@ -39,7 +46,7 @@ def authorised(db, token, ref, field, include_image):
         review = db.get(DriverReview, ref)
         if not review or review.assigned_to != actor.id:
             raise HTTPException(404, "Reveal unavailable")
-        if include_image and review.evidence_version != SYNTHETIC_LICENCE_VERSION:
+        if include_image and review.evidence_version not in SUPPORTED_LICENCE_VERSIONS:
             raise HTTPException(404, "Reveal unavailable")
     return actor
 
@@ -48,24 +55,35 @@ def authorised(db, token, ref, field, include_image):
 async def reveal(ref: str, body: Reveal, request: Request, response: Response):
     engine, token = request.app.state.engine, digest(request.cookies.get(COOKIE, ""))
     actor_id, safe_ref, outcome = None, None, "denied"
+    image_slots = ("current", "prior") if body.include_previous else ("current",)
+    images = {}
+    scans = {}
     try:
         with Session(engine) as db:
             actor_id = session_account(db, token).id
             # A direct API call without the browser's same-origin context is denied.
             if (request.headers.get("sec-fetch-site") != "same-origin"
                     or (body.include_image and body.field != "licence")
+                    or (body.include_previous and not body.include_image)
                     or body.purpose != ("verify_contact" if body.field == "phone" else "verify_licence")):
                 raise HTTPException(403, "Reveal unavailable")
             authorised(db, token, ref, body.field, body.include_image)
             safe_ref = ref
             if body.field == "licence":
-                document_id = current_document(db, ref)
-                document = load_document(db, ref, document_id)
+                documents = licence_documents(db, ref, image_slots)
+                if not documents:
+                    raise HTTPException(404, "Reveal unavailable")
         if body.field == "licence":
-            fields = await to_thread.run_sync(read_fields, document)
-            value = fields.get("identifier")
+            for slot, (_, document) in documents.items():
+                fields = await to_thread.run_sync(read_fields, document)
+                # Return only the parsed fields permitted in the temporary reveal.
+                scans[slot] = {key: fields[key] for key in ("status", "identifier", "expiry") if key in fields}
+            value = scans.get("current", {}).get("identifier")
             if value is None and not body.include_image:
                 raise HTTPException(409, "Reveal unavailable")
+            if body.include_image:
+                for slot, (_, document) in documents.items():
+                    images[slot] = await to_thread.run_sync(revealed_png, document)
         with Session(engine) as db, db.begin():
             db.connection().exec_driver_sql("BEGIN IMMEDIATE")
             # Recheck grants and evidence after OCR. Commit the audit before returning the value.
@@ -76,19 +94,22 @@ async def reveal(ref: str, body: Reveal, request: Request, response: Response):
                 if contact is None:
                     raise HTTPException(404, "Reveal unavailable")
                 value = contact.phone
-            elif (
-                current_document(db, ref) != document_id or load_document(db, ref, document_id)[1] != document[1]
-            ):
+            elif licence_documents(db, ref, image_slots) != documents:
+                # A change to either document invalidates the entire reveal.
                 raise HTTPException(404, "Reveal unavailable")
             db.add(entry(actor_id, safe_ref, body, "revealed" if value is not None else "unavailable"))
-            if body.include_image:
-                db.add(entry(actor_id, safe_ref, body, "revealed", "licence_image"))
+            for slot in images:
+                db.add(entry(actor_id, safe_ref, body, "revealed", LICENCE_IMAGES[slot][1]))
+            if previous := scans.get("prior"):
+                previous_outcome = "revealed" if previous.get("identifier") else "unavailable"
+                db.add(entry(actor_id, safe_ref, body, previous_outcome, PREVIOUS_OCR_AUDIT))
         outcome = "revealed"
         response.headers["Cache-Control"] = "no-store"
         result = {"value": value}
-        if body.include_image:
-            # Keep the current synthetic image in this audited response. There is no original-image URL.
-            result["image_png_base64"] = b64encode(document[0]).decode("ascii")
+        for slot, image in images.items():
+            result[LICENCE_IMAGES[slot][0]] = b64encode(image).decode("ascii")
+        if images:
+            result["ocr"] = scans
         return result
     except (PermissionError, PrivacyError):
         raise HTTPException(404, "Reveal unavailable") from None
@@ -97,14 +118,16 @@ async def reveal(ref: str, body: Reveal, request: Request, response: Response):
             with Session(engine) as db, db.begin():
                 db.add(entry(actor_id, safe_ref, body, "denied"))
                 if body.include_image and body.field == "licence":
-                    db.add(entry(actor_id, safe_ref, body, "denied", "licence_image"))
+                    for slot in image_slots:
+                        db.add(entry(actor_id, safe_ref, body, "denied", LICENCE_IMAGES[slot][1]))
+                    if body.include_previous:
+                        db.add(entry(actor_id, safe_ref, body, "denied", PREVIOUS_OCR_AUDIT))
 
 
-def current_document(db, ref):
-    current = [doc for doc, slot, _ in evidence_records(db, ref) if slot == "current"]
-    if len(current) != 1:
-        raise HTTPException(404, "Reveal unavailable")
-    return current[0]
+def licence_documents(db, ref, slots):
+    # Resolve document IDs from the assigned review, never from the browser.
+    return {slot: (document_id, load_document(db, ref, document_id))
+            for document_id, slot, _ in evidence_records(db, ref) if slot in slots}
 
 
 def entry(actor, ref, body, outcome, field=None):

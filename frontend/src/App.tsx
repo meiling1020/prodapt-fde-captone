@@ -150,7 +150,7 @@ function App() {
         </div>
       </nav>}
     </header>
-    <main className={["work", "driver", "audit"].includes(page) ? "workbench-main" : undefined}>
+    <main className={["work", "driver", "audit", "licences"].includes(page) ? "workbench-main" : undefined}>
       {notice && <p role="alert">{notice}</p>}
       {loading && <p role="status">Checking session…</p>}
       <div hidden={loading} key={user.account_id}>

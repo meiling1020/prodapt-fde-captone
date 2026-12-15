@@ -25,7 +25,7 @@ If the certificate expired, stop both servers, move `local.crt` and `local.key` 
 
 Run `npm run seed` from `frontend/` with the API stopped. Set a distinct **8–256 character** password for each new account. One command sets up the fare ticket, licence reviews, suspension review and sample Driver records.
 
-The seed reads its records from `data/samples/`. [Demo setup](../data/samples/demo_setup.json) contains account roles, grants, environment variable names and legacy assignments. The [licence manifest](../data/samples/licences/manifest.json) lists the reviewed PNGs and their checksums. Password values come from the environment or the private `.env`.
+The seed reads its records from `data/samples/`. [Demo setup](../data/samples/demo_setup.json) contains account roles, grants, environment variable names and legacy assignments. The [licence manifest](../data/samples/licences/manifest.json) lists the reviewed JPEGs and their checksums. Password values come from the environment or the private `.env`.
 
 | Account | Demo access | Password variable for unattended setup |
 | --- | --- | --- |
@@ -34,7 +34,7 @@ The seed reads its records from `data/samples/`. [Demo setup](../data/samples/de
 | R-101 | Rider report submission | `COPILOT_RIDER_PASSWORD` |
 | D-100 | [Own trips and earnings](#try-the-driver-views) | `COPILOT_DRIVER_PASSWORD` |
 
-Rerunning the seed preserves active accounts' passwords and synthetic evidence. It retires the older extra demo accounts and keeps their historical records. Ticket assignment and independent approval checks still apply. Run the seed to add missing demo accounts or restore the restricted sample contact used by the Safety reveal. If an older seed retired D-100, the new seed restores it with the supplied password.
+Rerunning the seed preserves active accounts' passwords and existing case evidence. It updates the old synthetic licence reviews when all stored document checksums match the prior fixture set. It also retires the older extra demo accounts and keeps their historical records. Ticket assignment and independent approval checks still apply. Run the seed to add missing demo accounts or restore the restricted sample contact used by the Safety reveal. If an older seed retired D-100, the new seed restores it with the supplied password.
 
 For unattended setup, set the password variables in your private capstone `.env`. If needed, copy [`.env.example`](../.env.example) first. Exported variables take precedence. Blank values allow the interactive prompt for accounts that need setup.
 
@@ -67,7 +67,7 @@ If an older demo is missing tickets, stop the API and rerun the seed to load the
 
 | Workflow | How to exercise it |
 | --- | --- |
-| <a name="try-driver-licence-review"></a>Licence review | As **ADM-01**, open **Licence reviews** and select **LC-55120**. Provision the local LiteParse OCR model for expiry and identifier checks. Masked previews remain available without OCR. [Licence walkthrough](DEVELOPER_REFERENCE.md#try-driver-licence-review) |
+| <a name="try-driver-licence-review"></a>Licence review | As **ADM-01**, open **Licence reviews** and select **LC-55120** from the list. The review findings open to the right on desktop. Provision the local LiteParse OCR model for expiry and identifier checks. Use **Reveal licence** to inspect the available current and previous images. [Licence walkthrough](DEVELOPER_REFERENCE.md#try-driver-licence-review) |
 | <a name="try-sensitive-action-approval"></a>Refund and suspension decisions | As **OP-01**, analyse TKT-101 and choose **Propose refund**. Switch to **ADM-01** and open **Approvals** to decide, execute or reverse the simulation. For suspension, propose from assigned TKT-302 and switch to a different Admin with the Trust and Safety Lead grant. The standard seed creates one Admin, so the second reviewer is exercised in isolated tests. [Approval walkthrough](DEVELOPER_REFERENCE.md#try-sensitive-action-approval) |
 
 ## Review the audit trail

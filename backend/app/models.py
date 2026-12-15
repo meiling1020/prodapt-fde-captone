@@ -264,6 +264,30 @@ class DriverLicence(Base):
     image: Mapped[bytes]
 
 
+class LicenceApproval(Base):
+    """An assigned human approved one version of a licence review."""
+    __tablename__ = "licence_approvals"
+    __table_args__ = (UniqueConstraint("review_id", "evidence_version"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    review_id: Mapped[str] = mapped_column(ForeignKey("restricted_driver_reviews.id"))
+    evidence_version: Mapped[str]
+    approved_by: Mapped[str] = mapped_column(ForeignKey("accounts.id"))
+    approved_at: Mapped[str]
+
+
+class LicenceRejection(Base):
+    """An assigned human rejected one version of a licence review."""
+    __tablename__ = "licence_rejections"
+    __table_args__ = (UniqueConstraint("review_id", "evidence_version"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    review_id: Mapped[str] = mapped_column(ForeignKey("restricted_driver_reviews.id"))
+    evidence_version: Mapped[str]
+    rejected_by: Mapped[str] = mapped_column(ForeignKey("accounts.id"))
+    rejected_at: Mapped[str]
+
+
 class ToolAudit(Base):
     """Record only server-known metadata, even for malformed or denied calls."""
     __tablename__ = "tool_audit"

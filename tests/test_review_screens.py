@@ -1,8 +1,10 @@
 """Verify restricted review writes and transient identifier reveals."""
 
 from base64 import b64decode
+from io import BytesIO
 
 import pytest
+from PIL import Image, ImageChops
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -102,31 +104,83 @@ async def test_phone_reveal_requires_the_stored_contact(access, sign_in, request
         assert audit.outcome == "denied" and audit.resource_ref == "TKT-202"
 
 
-async def test_image_reveal_is_current_synthetic_only_and_audited(access, sign_in, request_headers, monkeypatch):
+async def test_licence_images_are_assigned_and_audited(access, sign_in, request_headers, monkeypatch):
     client, engine, _ = access
     path = "/review/LC-55120/reveal"
-    body = {"field": "licence", "purpose": "verify_licence", "include_image": True}
+    body = {"field": "licence", "purpose": "verify_licence", "include_image": True, "include_previous": True}
     browser = {**request_headers, "Sec-Fetch-Site": "same-origin"}
     with Session(engine) as db, db.begin():
         db.get(Account, "ADM-01").grants = ["compliance", "licence_unmask"]
         seed_licences(db, "ADM-01")
-        source = db.get(DriverLicence, "DOC-C01-current").image
+        sources = {
+            "image_png_base64": db.get(DriverLicence, "DOC-C01-current").image,
+            "previous_image_png_base64": db.get(DriverLicence, "DOC-C01-prior").image,
+        }
     await sign_in("OP-01")
     assert (await client.post(path, json=body, headers=browser)).status_code == 403
     await sign_in("ADM-01")
     assert (await client.post(path, json=body, headers=request_headers)).status_code == 403
-    # Manual verification still works when OCR has no number to display.
-    monkeypatch.setattr(unmask, "read_fields", lambda _: {"status": "unreadable"})
+    # Show a per-image result, including when OCR cannot read the current card.
+    previous_scan = {"status": "readable", "identifier": "TEST-RD-731", "expiry": "2025-01-14"}
+    monkeypatch.setattr(unmask, "read_fields", lambda document:
+                        dict(previous_scan, raw_text="discarded OCR transcript")
+                        if document.image == sources["previous_image_png_base64"] else {"status": "unreadable"})
     result = await client.post(path, json=body, headers=browser)
     assert result.status_code == 200 and result.headers["cache-control"] == "no-store"
     assert result.json()["value"] is None
-    assert b64decode(result.json()["image_png_base64"], validate=True) == source
+    assert result.json()["ocr"] == {"current": {"status": "unreadable"}, "prior": previous_scan}
+    for field, source in sources.items():
+        revealed = b64decode(result.json()[field], validate=True)
+        with Image.open(BytesIO(revealed)) as png, Image.open(BytesIO(source)) as original:
+            assert png.format == "PNG" and not png.info
+            assert ImageChops.difference(png, original).getbbox() is None
+    previous_only = await client.post("/review/LC-55123/reveal", json=body, headers=browser)
+    assert previous_only.status_code == 200
+    assert previous_only.json().keys() == {"value", "previous_image_png_base64", "ocr"}
+    assert previous_only.json()["value"] is None
+    assert previous_only.json()["ocr"] == {"prior": previous_scan}
     with Session(engine) as db, db.begin():
         db.get(DriverReview, "LC-55120").evidence_version = "unapproved-source"
     denied = await client.post(path, json=body, headers=browser)
-    assert denied.status_code == 404 and "image_png_base64" not in denied.json()
+    assert denied.status_code == 404 and sources.keys().isdisjoint(denied.json())
     with Session(engine) as db:
         assert db.execute(select(RevealAudit.outcome, RevealAudit.resource_ref)
                           .where(RevealAudit.field == "licence_image").order_by(RevealAudit.id)).all() == [
             ("denied", None), ("denied", None), ("revealed", "LC-55120"), ("denied", None),
+        ]
+        assert db.execute(select(RevealAudit.outcome, RevealAudit.resource_ref)
+                          .where(RevealAudit.field == "licence_previous_image").order_by(RevealAudit.id)).all() == [
+            ("denied", None), ("denied", None), ("revealed", "LC-55120"), ("revealed", "LC-55123"), ("denied", None),
+        ]
+        assert db.execute(select(RevealAudit.outcome, RevealAudit.resource_ref)
+                          .where(RevealAudit.field == "licence_previous_ocr").order_by(RevealAudit.id)).all() == [
+            ("denied", None), ("denied", None), ("revealed", "LC-55120"), ("revealed", "LC-55123"), ("denied", None),
+        ]
+
+
+async def test_changed_previous_licence_blocks_both_images(access, sign_in, request_headers, monkeypatch):
+    client, engine, _ = access
+    with Session(engine) as db, db.begin():
+        db.get(Account, "ADM-01").grants = ["compliance", "licence_unmask"]
+        seed_licences(db, "ADM-01")
+
+    def update_previous(_):
+        with Session(engine) as db, db.begin():
+            previous = db.get(DriverLicence, "DOC-C01-prior")
+            replacement = db.get(DriverLicence, "DOC-C01-current")
+            previous.image, previous.fingerprint = replacement.image, replacement.fingerprint
+        return {"status": "unreadable"}
+
+    # A previous document may change while the current document's OCR is running.
+    monkeypatch.setattr(unmask, "read_fields", update_previous)
+    await sign_in("ADM-01")
+    response = await client.post("/review/LC-55120/reveal",
+                                 json={"field": "licence", "purpose": "verify_licence",
+                                       "include_image": True, "include_previous": True},
+                                 headers={**request_headers, "Sec-Fetch-Site": "same-origin"})
+    assert response.status_code == 404 and response.json() == {"detail": "Reveal unavailable"}
+    with Session(engine) as db:
+        assert db.execute(select(RevealAudit.field, RevealAudit.outcome).order_by(RevealAudit.id)).all() == [
+            ("licence", "denied"), ("licence_image", "denied"), ("licence_previous_image", "denied"),
+            ("licence_previous_ocr", "denied"),
         ]

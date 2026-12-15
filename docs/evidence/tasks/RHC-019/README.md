@@ -1,5 +1,48 @@
 # RHC-019 · Driver licence OCR and compliance review
 
+## JPEG sample refresh · 14 December 2026
+
+- The [versioned manifest](../../../../data/samples/licences/manifest.json) seeds four JPEGs across four reviews. LC-55120 compares a changed identifier, LC-55121 compares a matching renewal, LC-55122 has an expired current licence with no prior document, and LC-55123 has only the prior document. The expected field file is used by the tests.
+- Local OCR receives the ID and expiry bands. The masked preview contains no source pixels. The audited current-document reveal converts the synthetic JPEG to a metadata-free PNG. A prior-only review has no reveal button.
+- **Passed** · A SQLite backup upgrade moved the four reviews from eight old documents to six new documents. A second seed changed no rows, unrelated table contents matched the backup, and foreign keys passed. The same licence-only update was applied to the configured local database.
+- **Passed** · `COPILOT_VERIFY_LITEPARSE_OCR=1 backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests -q -W error --tb=short`. All 288 backend tests passed, including the real LiteParse OCR checks.
+- **Passed** · `npm run build` and `npm test` from `frontend/`, and `backend/.venv/bin/python ci/smoke.py` from the project root. Chrome checked both masked previews, the audited current image reveal, and the absence of a reveal control for the prior-only review.
+- **Passed** · After the local API restart, ADM-01 read all four updated reviews through RideDesk. Local OCR returned the expected dispositions and the masked preview was a metadata-free 1440 × 960 PNG.
+
+## Licence review layout
+
+- On desktop, the licence list stays to the left of the selected review. On narrow screens, the panels stack. The details show OCR and expiry findings, with the audited current-image reveal available to entitled reviewers.
+- **Passed** · `npm run build` and `npm test` from `frontend/`. Chrome checked the desktop and narrow layouts, confirmed the two masked previews were absent, and exercised current-image reveal, hide and the prior-only review.
+
+## Current and previous licence reveal
+
+- **Reveal licence** shows the available current and previous images for 15 seconds. **Hide licence** clears both images and the current OCR identifier. The server checks the assignment and both documents again before committing separate audit entries and returning the images.
+- **Passed** · All 289 backend tests, with local LiteParse OCR enabled. The reveal checks covered both image audit entries, a previous-only review, and denial without image data when the previous document changed mid-request.
+- **Passed** · The frontend build and Chrome workflow covered the two-image reveal, Hide licence and the previous-only review. The running local API and frontend served the updated reveal after restart.
+
+## Human licence approval
+
+- Reveal uses the sole valid purpose for the requested evidence and records that purpose in Audit. The reviewer can approve at the bottom of a licence review once the checks pass.
+- **Passed** · All 290 backend tests with local OCR. The approval regression denied an unauthorised operator, stale evidence and a failed comparison. A successful approval persisted once across retries, appeared in the protected audit feed and stopped applying after the licence evidence changed.
+- **Passed** · The frontend build and Chrome workflow covered reveal without a dropdown, a disabled approval for a mismatched licence, and approval and reopen for the matching sample with local OCR.
+
+## OCR results beneath revealed images
+
+- The authorised reveal returns the parsed OCR status, identifier and expiry for each available image. It records the previous OCR result as a separate audit outcome. Hiding or timing out the reveal clears the fields along with the images.
+- **Passed** · All 290 backend tests with local OCR, the frontend build and the Chrome workflow. The checks covered per-image result placement, unreadable OCR, a previous-only review, and denial without data when the evidence changed mid-reveal.
+
+## Licence rejection
+
+- **Approve** and **Reject** share one button group in the details panel. The backend records one human decision per evidence version, returns that same decision on a retry, and refuses the opposite decision for that version.
+- **Passed** · The Chrome workflow checked equal-sized controls on one row, saved a rejection and reopened the review to confirm it persisted. It also exercised the approval path for the matching sample.
+- **Passed** · All 291 backend tests with local OCR enabled. Rejection coverage includes an unassigned operator, a missing same-origin request marker, stale evidence, conflicting decisions and the protected audit entry.
+
+## Licence decision and severity colours · 15 December 2026
+
+- **Approve** uses green and **Reject** uses red. The controls share the same size and decision group.
+- The Safety ticket list and selected ticket details use the same badge colours. S1 is red, S2 is orange and S3 is yellow. Severity codes stay visible in the badges.
+- **Passed** · `npm run build` from `frontend/` after each colour change. The earlier Chrome decision replay verified equal button dimensions and saved decisions. The colour changes were verified in the shared component and stylesheet and built successfully.
+
 13 December 2026 · Passed locally on synthetic fixtures · FR-06, FR-20, BR-11, SEC-02 and SEC-04
 
 The optional macOS OCR path runs Apple Vision through the [PyObjC Vision bridge](https://pypi.org/project/pyobjc-framework-Vision/). The [Day 34 training deck](../../../../../Week%207/Day34%20-%20LLM%20Deployment%20and%20Lifecycle/Day34_Deck_GenAI_14_LLM_Deployment_and_Lifecycle.pdf) covers OCR as a workflow step. Training Python exercises use `pypdf` for existing text layers. The repository search found no training exercise prescribing an image OCR library.

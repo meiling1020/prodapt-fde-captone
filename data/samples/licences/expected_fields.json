@@ -1,0 +1,37 @@
+{
+  "as_of": "2026-12-14",
+  "fixtures": [
+    {
+      "file": "01_prior_reference.jpg",
+      "licence_id": "TEST-RD-731",
+      "name": "Mira Example",
+      "issued": "2020-01-15",
+      "expires": "2025-01-14",
+      "expected": "prior_reference"
+    },
+    {
+      "file": "02_current_match.jpg",
+      "licence_id": "TEST-RD-731",
+      "name": "Mira Example",
+      "issued": "2025-01-15",
+      "expires": "2030-01-14",
+      "expected": "match_valid"
+    },
+    {
+      "file": "03_expired.jpg",
+      "licence_id": "TEST-RD-642",
+      "name": "Niko Example",
+      "issued": "2019-06-09",
+      "expires": "2024-06-08",
+      "expected": "expired"
+    },
+    {
+      "file": "04_current_mismatch.jpg",
+      "licence_id": "TEST-RD-839",
+      "name": "Mira Example",
+      "issued": "2025-01-15",
+      "expires": "2030-01-14",
+      "expected": "review_id_mismatch_vs_01"
+    }
+  ]
+}

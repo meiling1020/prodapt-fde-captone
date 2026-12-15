@@ -4,11 +4,15 @@ import { api, type Account } from "./api"
 const pathId = encodeURIComponent
 const readable = (value: string) => value.replaceAll("_", " ")
 
-type RevealedEvidence = { value: string | null; image_png_base64?: string }
+type LicenceScan = { status: string; identifier?: string; expiry?: string }
+
+type RevealedEvidence = {
+  value: string | null; image_png_base64?: string; previous_image_png_base64?: string
+  ocr?: { current?: LicenceScan; prior?: LicenceScan }
+}
 
 export function Reveal({ reference, field }: { reference: string; field: "phone" | "licence" }) {
   const [evidence, setEvidence] = useState<RevealedEvidence>()
-  const [reason, setReason] = useState("")
   const [notice, setNotice] = useState("")
   const [busy, setBusy] = useState(false)
   useEffect(() => {
@@ -30,7 +34,8 @@ export function Reveal({ reference, field }: { reference: string; field: "phone"
     setBusy(true)
     try {
       const result = await api<RevealedEvidence>("/review/" + pathId(reference) + "/reveal",
-        { field, purpose: reason, ...(field === "licence" && { include_image: true }) })
+        { field, purpose: field === "licence" ? "verify_licence" : "verify_contact",
+          ...(field === "licence" && { include_image: true, include_previous: true }) })
       if (!document.hidden) setEvidence(result)
     } catch {
       setNotice(field === "licence" ? "Licence reveal unavailable." : "Identifier unavailable.")
@@ -39,29 +44,31 @@ export function Reveal({ reference, field }: { reference: string; field: "phone"
     }
   }
 
-  const label = field === "phone" ? "synthetic phone" : "licence number"
   return <form className="review-controls" onSubmit={show}>
-    <label>Reason for reveal
-      <select required value={reason} onChange={event => setReason(event.currentTarget.value)}>
-        <option value="">Choose a reason</option>
-        <option value={field === "phone" ? "verify_contact" : "verify_licence"}>
-          {field === "phone" ? "Verify contact" : "Verify licence"}
-        </option>
-      </select>
-    </label>
-    <button className="outline" disabled={busy || !reason || !!evidence}>
-      {field === "licence" ? "Reveal current licence" : `Reveal ${label}`}
+    <button className="outline" disabled={busy || !!evidence}>
+      {field === "licence" ? "Reveal licence" : "Reveal synthetic phone"}
     </button>
     {evidence && <div className={field === "licence" ? "revealed-licence" : undefined}>
-      <output aria-label={label}>{evidence.value ?? "Licence number unreadable by OCR"}</output>{" "}
+      {field === "phone" && <output aria-label="synthetic phone">{evidence.value}</output>}{" "}
       <button className="outline" type="button" onClick={() => setEvidence(undefined)}>
         {field === "licence" ? "Hide licence" : "Hide identifier"}
       </button>
-      {evidence.image_png_base64 && <figure className="masked-preview">
-        <figcaption>Current synthetic licence</figcaption>
-        <img src={`data:image/png;base64,${evidence.image_png_base64}`}
-          alt="Revealed current synthetic licence" width={800} height={320} />
-      </figure>}
+      {field === "licence" && <div className="revealed-licence-images">
+        {[
+          { caption: "Current licence", image: evidence.image_png_base64, scan: evidence.ocr?.current },
+          { caption: "Previous licence", image: evidence.previous_image_png_base64, scan: evidence.ocr?.prior },
+        ].map(({ caption, image, scan }) => image && <figure className="licence-image" key={caption}>
+          <figcaption>{caption}</figcaption>
+          <img src={`data:image/png;base64,${image}`}
+            alt={`Revealed ${caption.toLowerCase()}`} width={1440} height={960} />
+          <dl className="licence-ocr" aria-label={`${caption} OCR result`}>
+            <dt>OCR result</dt>
+            <dd>{scan?.status === "readable" ? "Readable" : scan?.status === "unreadable" ? "Unreadable" : "Unavailable"}</dd>
+            {scan?.identifier && <><dt>Licence number</dt><dd>{scan.identifier}</dd></>}
+            {scan?.expiry && <><dt>Expiry date</dt><dd>{scan.expiry}</dd></>}
+          </dl>
+        </figure>)}
+      </div>}
     </div>}
     {notice && <p role="alert">{notice}</p>}
   </form>
@@ -195,16 +202,21 @@ export function Approvals({ account }: { account: Account }) {
 }
 
 type LicenceList = { review_id: string; document_count: number }
+type LicenceApproval = { approved_by: string; approved_at: string }
+type LicenceRejection = { rejected_by: string; rejected_at: string }
+type LicenceDecision = "approve" | "reject"
 type LicenceResult = {
   review_id: string; disposition: string; issues: string[]; current_expiry: string | null
   prior_expiry: string | null; next_step: string; document_status: { current: string; prior: string }
   evidence: { document_id: string; slot: string }[]
+  evidence_version: string; approval: LicenceApproval | null; rejection: LicenceRejection | null
 }
 
 export function LicenceReviews({ canReveal }: { canReveal: boolean }) {
   const [items, setItems] = useState<LicenceList[]>()
   const [result, setResult] = useState<LicenceResult>()
   const [busy, setBusy] = useState(false)
+  const [deciding, setDeciding] = useState<LicenceDecision | null>(null)
   const [notice, setNotice] = useState("")
   useEffect(() => {
     let active = true
@@ -225,41 +237,65 @@ export function LicenceReviews({ canReveal }: { canReveal: boolean }) {
       setBusy(false)
     }
   }
+  async function decideLicence(decision: LicenceDecision) {
+    if (!result || result.approval || result.rejection || deciding) return
+    if (decision === "approve" && result.disposition !== "checks_passed") return
+    setDeciding(decision)
+    setNotice("")
+    try {
+      const recorded = await api<LicenceApproval | LicenceRejection>(
+        `/compliance/${pathId(result.review_id)}/${decision}`, { evidence_version: result.evidence_version })
+      setResult("approved_by" in recorded ? { ...result, approval: recorded } : { ...result, rejection: recorded })
+    } catch {
+      setNotice("Decision could not be saved. Reopen the review and check the latest findings.")
+    } finally {
+      setDeciding(null)
+    }
+  }
   return <>
     <h1>Licence reviews</h1>
-    {items?.length ? <section className="panel case-list"><div className="table-scroll">
-      <table aria-label="Assigned licence reviews">
-        <thead><tr><th>Review ID</th><th>Documents</th></tr></thead>
-        <tbody>{items.map(item => <tr key={item.review_id}>
-          <td><button disabled={busy} onClick={() => open(item.review_id)}>{item.review_id}</button></td>
-          <td>{item.document_count}</td>
-        </tr>)}</tbody>
-      </table>
-    </div></section> : items && <p>No licence reviews assigned.</p>}
+    <div className="workbench-split">
+      {items?.length ? <section className="panel case-list"><div className="table-scroll">
+        <table aria-label="Assigned licence reviews">
+          <thead><tr><th>Review ID</th><th>Documents</th></tr></thead>
+          <tbody>{items.map(item => <tr key={item.review_id}
+            className={result?.review_id === item.review_id ? "selected" : undefined}>
+            <td><button disabled={busy || deciding !== null} onClick={() => open(item.review_id)}>{item.review_id}</button></td>
+            <td>{item.document_count}</td>
+          </tr>)}</tbody>
+        </table>
+      </div></section> : items && <p>No licence reviews assigned.</p>}
+      {busy ? <p className="workbench-detail" role="status">Checking licence evidence…</p> :
+        result && <section className="panel workbench-detail" aria-label="Licence review details">
+          <h2>{result.review_id} · {readable(result.disposition)}</h2>
+          <dl className="facts">
+            <dt>Current expiry</dt><dd>{result.current_expiry ?? "Unavailable"}</dd>
+            <dt>Prior expiry</dt><dd>{result.prior_expiry ?? "Unavailable"}</dd>
+            <dt>Current OCR</dt><dd>{readable(result.document_status.current)}</dd>
+            <dt>Prior OCR</dt><dd>{readable(result.document_status.prior)}</dd>
+          </dl>
+          {result.issues.length > 0 && <ul>{result.issues.map(issue => <li key={issue}>{readable(issue)}</li>)}</ul>}
+          <p>{result.next_step}</p>
+          {canReveal && result.evidence.length > 0 && <div className="licence-reveal">
+            <p>Available licence images are visible for 15 seconds after reveal.</p>
+            <Reveal key={result.review_id} reference={result.review_id} field="licence" />
+          </div>}
+          <div className="licence-reveal">
+            {result.approval ? <p role="status">Approved by {result.approval.approved_by}.</p> :
+              result.rejection ? <p role="status">Rejected by {result.rejection.rejected_by}.</p> :
+                <div className="licence-decisions" role="group" aria-label="Licence decision">
+                  <button className="licence-approve" type="button"
+                    disabled={deciding !== null || result.disposition !== "checks_passed"} onClick={() => decideLicence("approve")}>
+                    {deciding === "approve" ? "Approving…" : "Approve"}
+                  </button>
+                  <button className="licence-reject" type="button" disabled={deciding !== null} onClick={() => decideLicence("reject")}>
+                    {deciding === "reject" ? "Rejecting…" : "Reject"}
+                  </button>
+                </div>}
+          </div>
+        </section>}
+    </div>
     {!items && !notice && <p role="status">Loading licence reviews…</p>}
-    {busy && <p role="status">Checking licence evidence…</p>}
     {notice && <p role="alert">{notice}</p>}
-    {result && <section className="panel review-panel">
-      <h2>{result.review_id} · {readable(result.disposition)}</h2>
-      <dl className="facts">
-        <dt>Current expiry</dt><dd>{result.current_expiry ?? "Unavailable"}</dd>
-        <dt>Prior expiry</dt><dd>{result.prior_expiry ?? "Unavailable"}</dd>
-        <dt>Current OCR</dt><dd>{readable(result.document_status.current)}</dd>
-        <dt>Prior OCR</dt><dd>{readable(result.document_status.prior)}</dd>
-      </dl>
-      {result.issues.length > 0 && <ul>{result.issues.map(issue => <li key={issue}>{readable(issue)}</li>)}</ul>}
-      <p>{result.next_step}</p>
-      <div className="licence-previews">{result.evidence.map(document =>
-        <figure className="masked-preview" key={document.document_id}>
-          <figcaption className="category">{document.slot} document</figcaption>
-          {/* Preview only the redacted image served by the protected endpoint. */}
-          <img src={`/api/compliance/${pathId(result.review_id)}/documents/${pathId(document.document_id)}/preview`}
-            alt={`Masked ${document.slot} licence`} width={800} height={320} />
-        </figure>)}</div>
-      {canReveal && <div className="licence-reveal">
-        <p>Reveal shows the current licence image and OCR result for 15 seconds.</p>
-        <Reveal key={result.review_id} reference={result.review_id} field="licence" />
-      </div>}
-    </section>}
   </>
 }
