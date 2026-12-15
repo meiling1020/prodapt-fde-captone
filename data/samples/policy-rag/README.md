@@ -48,7 +48,7 @@ Use a policy reference question and supply the event time applicable to the chos
 
 Search results provide policy excerpts for review. Ticket analysis and refunds continue to use the [reviewed fare rules](../../../docs/ADR.md#adr-07--synthetic-fare-policy-and-deterministic-refunds).
 
-The Workbench fetches its top citation from `GET /tickets/{ticket_id}/policy`. The API uses verified pickup time for fare and route cases, the latest published charge or payment attempt for payment cases, report time for lost items, and validated intake time and recorded severity for Safety. A missing verified trip or payment event can leave the panel without a match. The assigned Safety view retains the local rules as a fallback when lookup is unavailable.
+Select **Search policy** in the Workbench to fetch the top citation from `GET /tickets/{ticket_id}/policy`. Each citation includes a relevance score from 0 to 1. Hybrid search orders results using reciprocal rank fusion (RRF) and displays cosine similarity, with negative similarities shown as zero. Keyword-only search orders results using BM25 and displays the fraction of distinct, protected query terms the clause contains. Compare scores within the same search mode and query. The API uses verified pickup time for fare and route cases, the latest published charge or payment attempt for payment cases, report time for lost items, and validated intake time and recorded severity for Safety. A missing verified trip or payment event can leave the panel without a match. The assigned Safety view retains the local rules as a fallback when lookup is unavailable.
 
 ## Retrieval smoke cases
 

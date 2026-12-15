@@ -10,6 +10,13 @@ from app.models import Account, Ticket, SourceEvent
 from app.security.access import COOKIE
 from app.security.privacy import FARE_SUMMARY
 from app.services.evidence import search
+
+
+def test_cosine_relevance_stays_between_zero_and_one():
+    assert search.cosine_relevance([2, 0], [8, 0]) == 1.0
+    assert search.cosine_relevance([1, 0], [1, 1]) == pytest.approx(2 ** -0.5)
+    assert search.cosine_relevance([1, 0], [-1, 0]) == 0.0
+    assert search.cosine_relevance([0, 0], [1, 0]) == 0.0
 from app.settings import Settings
 from app.tools.mcp_server import connect
 

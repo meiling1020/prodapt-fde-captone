@@ -1,35 +1,48 @@
-import { useEffect, useState, type ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 import { api } from "./api"
 
 type PolicyMatch = {
   mode?: "hybrid" | "bm25_only"
-  citations: { clause_id: string; page: number; passage: string; file: string }[]
+  citations: { clause_id: string; page: number; passage: string; file: string; retrieval_score?: number }[]
 }
+
+type PolicySearch = { status: "idle" | "loading" | "failed" } | { status: "complete"; result: PolicyMatch }
 
 export function TicketPolicy({ ticketId, heading = "Applicable policy", fallback }: {
   ticketId: string
   heading?: string
   fallback?: ReactNode
 }) {
-  const [result, setResult] = useState<PolicyMatch | null>()
+  const [search, setSearch] = useState<PolicySearch>({ status: "idle" })
 
-  useEffect(() => {
-    let active = true
-    api<PolicyMatch>(`/tickets/${encodeURIComponent(ticketId)}/policy`)
-      .then(policy => { if (active) setResult(policy) })
-      .catch(() => { if (active) setResult(null) })
-    return () => { active = false }
-  }, [ticketId])
+  async function searchPolicy() {
+    setSearch({ status: "loading" })
+    try {
+      const result = await api<PolicyMatch>(`/tickets/${encodeURIComponent(ticketId)}/policy`)
+      setSearch({ status: "complete", result })
+    } catch {
+      setSearch({ status: "failed" })
+    }
+  }
 
+  const result = search.status === "complete" ? search.result : undefined
   const citation = result?.citations[0]
   return <section className="ticket-detail-section" aria-label={heading}>
     <h3>{heading}</h3>
+    <button type="button" className="outline" disabled={search.status === "loading"} onClick={searchPolicy}>
+      Search policy
+    </button>
+    {search.status === "loading" && <p role="status">Finding applicable policy…</p>}
     {citation ? <>
       <p>{citation.passage}</p>
       <p><strong>{citation.clause_id}</strong> · {citation.file.split("/").pop()} · Page {citation.page}
         {result?.mode === "hybrid" ? " · Hybrid search" : result?.mode === "bm25_only" ? " · Keyword search" : ""}</p>
-    </> : result === undefined ? <p role="status">Finding applicable policy…</p> : <>
-      <p role="status">{result === null ? "Policy search is unavailable." : "No applicable policy was found for this ticket."}</p>
+      {typeof citation.retrieval_score === "number" && <p>
+        RAG relevance score <strong>{citation.retrieval_score.toFixed(4)}</strong>
+        {result?.mode === "hybrid" ? " (cosine similarity)" : result?.mode === "bm25_only" ? " (keyword coverage)" : ""}
+      </p>}
+    </> : (search.status === "failed" || search.status === "complete") && <>
+      <p role="status">{search.status === "failed" ? "Policy search is unavailable." : "No applicable policy was found for this ticket."}</p>
       {fallback}
     </>}
   </section>

@@ -8,6 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from functools import lru_cache
 from hashlib import sha256
+from math import fsum, hypot
 from pathlib import Path
 from time import monotonic
 
@@ -43,14 +44,15 @@ def fuse(*rankings):
     return sorted(scores, key=lambda key: (-scores[key], key))[:settings.search_top_k]
 
 
+def terms(text):
+    return re.findall(r"\w+", text.casefold())
+
+
 def keywords(chunks, query):
     """Rebuild the small lexical index from the current permitted records."""
-    def tokens(text):
-        return re.findall(r"\w+", text.casefold())
-
     keys = sorted(chunks)
-    index = BM25Plus([tokens(chunks[k]) for k in keys], delta=0)
-    scores = dict(zip(keys, index.get_scores(tokens(query))))
+    index = BM25Plus([terms(chunks[k]) for k in keys], delta=0)
+    scores = dict(zip(keys, index.get_scores(terms(query))))
     return [k for k in sorted(keys, key=lambda k: (-scores[k], k)) if scores[k] > 0][:settings.search_candidates]
 
 
@@ -103,23 +105,32 @@ def model_ready():
 
 def vectors(path, partition, chunks, query):
     store = sync_vectors(path, partition, chunks)
-    return query_vectors(store, chunks, query)
+    return query_vectors(store, chunks, model()([query]))
+
+
+def cosine_relevance(query, vector):
+    scale = hypot(*query) * hypot(*vector)
+    cosine = fsum(q * v for q, v in zip(query, vector, strict=True)) / scale if scale else 0.0
+    return min(1.0, max(0.0, cosine))
 
 
 def indexed_vectors(path, partition, chunks, query):
     """Use a published PDF partition only when all selected vectors are present."""
     if not (path / "chroma.sqlite3").is_file():
-        return []
+        return [], {}
     store = collection(path, POLICY_PDF_COLLECTION)
-    ids = store.get(ids=sorted(chunks), where={"partition": partition}, include=[])["ids"]
-    if set(ids) != chunks.keys():
-        return []
-    return query_vectors(store, chunks, query)
+    records = store.get(ids=sorted(chunks), where={"partition": partition}, include=["embeddings"])
+    if set(records["ids"]) != chunks.keys():
+        return [], {}
+    embeddings = model()([query])
+    relevance = {key: cosine_relevance(embeddings[0], vector)
+                 for key, vector in zip(records["ids"], records["embeddings"], strict=True)}
+    return query_vectors(store, chunks, embeddings), relevance
 
 
-def query_vectors(store, chunks, query):
+def query_vectors(store, chunks, embeddings):
     # Restrict candidates before nearest-neighbour ranking, including after a rebuild.
-    return store.query(ids=sorted(chunks), query_embeddings=model()([query]),
+    return store.query(ids=sorted(chunks), query_embeddings=embeddings,
                        n_results=min(settings.search_candidates, len(chunks)), include=[])["ids"][0]
 
 
@@ -127,27 +138,35 @@ def rank(path, partition, chunks, query, *, preindexed=False):
     """A missing model or a slow vector index must never widen permissions."""
     started = monotonic()
     lexical = keywords(chunks, query) if chunks else []
-    mode, result = "bm25_only", lexical[:settings.search_top_k]
+    mode, ids = "bm25_only", lexical[:settings.search_top_k]
+    relevance = {}
     try:
         # Only explicit setup may download model files. Offline starts remain usable.
         if chunks and model_ready():
             vector_search = indexed_vectors if preindexed else vectors
             job = WORKER.submit(vector_search, path, partition, chunks, query)
             try:
-                semantic = job.result(timeout=settings.vector_timeout_seconds)
+                ranked = job.result(timeout=settings.vector_timeout_seconds)
             finally:
                 # Drop queued requests if the local index is stalled.
                 job.cancel()
+            semantic, relevance = ranked if preindexed else (ranked, {})
             if not semantic or not set(semantic) <= chunks.keys():
                 raise ValueError("Stale vector results")
-            mode, result = "hybrid", fuse(lexical, semantic)
+            mode, ids = "hybrid", fuse(lexical, semantic)
     except Exception:
         # Library errors can include document bodies. Log only operational metadata.
         pass
     generation = sha256("".join(sorted(chunks)).encode()).hexdigest()[:16]
     LOG.info("retrieval mode=%s generation=%s latency_ms=%d", mode, generation,
              (monotonic()-started)*1000)
-    return {"mode": mode, "generation": generation, "ids": result}
+    result = {"mode": mode, "generation": generation, "ids": ids}
+    if preindexed:
+        if mode == "bm25_only":
+            query_terms = set(terms(query))
+            relevance = {key: len(query_terms.intersection(terms(chunks[key]))) / len(query_terms) for key in ids}
+        result["relevance"] = {key: relevance[key] for key in ids}
+    return result
 
 
 def resolve(policies, city, category, when):

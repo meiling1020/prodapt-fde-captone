@@ -167,7 +167,8 @@ def lookup(path, root, doc, query):
         return {"status": "needs_review", "reason": "no_policy_terms", "citations": []}
     result = search.rank(path, partition(doc), passages, protected_query, preindexed=True)
     citations = [
-        dict(clauses[key], policy_id=doc.policy_id, version=doc.version, file=doc.file, city=doc.city)
+        dict(clauses[key], policy_id=doc.policy_id, version=doc.version, file=doc.file, city=doc.city,
+             retrieval_score=result["relevance"][key])
         for key in result["ids"]
     ]
     return {"status": "matches" if citations else "needs_review",

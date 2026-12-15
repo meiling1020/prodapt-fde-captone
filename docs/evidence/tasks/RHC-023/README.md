@@ -160,3 +160,13 @@ backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests -q -W error -
 **Passed** · FR-09 and FR-13. Chrome transferred an ordinary ticket from an Admin to a Support Agent and verified that the former reviewer lost the report view. API tests checked Support and Safety reviewer eligibility, stale assignments, replay, audit history, recipient access and preserved Safety receipt and deadline. Transfers with a pending sensitive action were blocked.
 
 **Passed** · Frontend build, Chrome workflow and 305 backend checks. The live API listed the new Support Agent accounts as eligible reviewers and concealed assignment options for a Safety ticket owned by another Admin. The optional OCR case was skipped because the local model was unavailable.
+
+## On-demand policy search
+
+**Passed** · FR-07 and FR-09. Chrome confirmed that opening a ticket does not request its policy. **Search policy** retrieves the cited PDF clause for fare, route, payment, lost-item and assigned Safety reports. Chrome also verified a retry after a simulated failure and the empty result for an unverified payment ticket. The React build and all five policy API and retrieval tests passed.
+
+**Passed** · A disposable Chroma index reconciled all 55 clauses from 13 PDFs. Local MiniLM hybrid retrieval returned `RD-PAY-BLR-v1-02` for the duplicate UPI capture query.
+
+**Passed** · The policy button displays the returned clause's retrieval score after a search. The same duplicate-capture query scored `0.0328` with hybrid RRF and `7.8759` with BM25. Chrome checked that the score is absent before the click and displays with the citation afterward. The frontend build and 19 focused backend checks passed. The restarted local HTTPS app returned a hybrid score of `0.0328` for an assigned Support ticket.
+
+**Passed** · The displayed relevance now uses a 0–1 scale. Hybrid search displays cosine similarity and keyword-only search displays the fraction of protected query terms found in the clause. RRF and BM25 still order the results. The duplicate-capture query retained the same citation and returned `0.7019` for hybrid relevance and `1.0000` for keyword coverage. The build, Chrome integration test and 20 focused backend checks passed. The restarted local API returned `0.6920` for TKT-007.

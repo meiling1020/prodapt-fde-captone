@@ -49,7 +49,7 @@ In the Admin Workbench, select **Change assignment** to hand a ticket to an elig
 
 Assigned reviewers see **Rider report** on fare, route, payment and lost-item tickets, with the original statement, report time, trip reference and submitted answers.
 
-The **Applicable policy** section shows the top matched PDF clause, its citation and whether the app used hybrid or keyword search. The ticket’s verified city and event time determine which policy version can appear. Assigned Safety reviewers see the reference clause for the recorded severity.
+Select **Search policy** in the **Applicable policy** section to find the top matching PDF clause, its citation and a relevance score from 0 to 1. Hybrid search displays cosine similarity, and keyword-only search displays the fraction of query terms the clause contains. The ticket’s verified city and event time determine which policy version can appear. Assigned Safety reviewers can search for the reference clause for the recorded severity.
 
 In **Workbench**, open a **Payment issue** and select **Check payments** to see recorded events for a trip verified when the rider submitted the report. For **Lost item**, the assigned reviewer sees the report and trip reference for manual follow-up. S1 safety details put urgent rider follow-up first. The assigned Safety reviewer sees the rider’s statement and answers inline, the applicable local policy, and the suspension proposal action when a verified driver review is available.
 

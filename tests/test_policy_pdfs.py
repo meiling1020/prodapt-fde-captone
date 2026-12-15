@@ -1,6 +1,7 @@
 """Policy PDF import, scoped lookup and failure checks using temporary stores."""
 
 import json
+from math import hypot
 import shutil
 
 import pytest
@@ -91,10 +92,17 @@ async def test_search_does_not_embed_raw_query_or_rank_wrong_scope(
     endpoint = "/policies/search"
     result = await client.post(endpoint, headers=request_headers, json=PAYMENT)
     assert result.status_code == 200 and result.json()["mode"] == "hybrid"
-    ids = [citation["clause_id"] for citation in result.json()["citations"]]
+    citations = result.json()["citations"]
+    ids = [citation["clause_id"] for citation in citations]
     assert "RD-PAY-BLR-v1-02" in ids[:2]
     assert all(ref.startswith("RD-PAY-BLR-v1-") for ref in ids)
     assert seen == ["upi duplicate capture evidence"]
+    length = len(seen[0])
+    for citation in citations:
+        passage_length = len(citation["passage"])
+        expected = (1 + length * passage_length) / (hypot(1, length) * hypot(1, passage_length))
+        assert 0 <= citation["retrieval_score"] <= 1
+        assert citation["retrieval_score"] == pytest.approx(expected)
     for marker in ("private-marker", "d-301", "13.25", "hidden@example.com"):
         assert marker not in result.text and marker not in caplog.text
 
@@ -121,6 +129,7 @@ async def test_keyword_fallback_event_time_and_grant_revocation(access, sign_in,
     })
     assert result.status_code == 200 and result.json()["mode"] == "bm25_only"
     assert result.json()["citations"][0]["clause_id"] == "RD-FAR-BLR-v1-04"
+    assert 0 < result.json()["citations"][0]["retrieval_score"] <= 1
     assert not policy_pdfs.index_path(engine.url.database).exists()
     expired = await client.post(endpoint, headers=request_headers, json={
         **PAYMENT, "event_at": "2027-01-01T00:00:00Z",
@@ -155,6 +164,7 @@ async def test_ticket_policy_shows_only_top_authorized_clause(access, sign_in, r
     fare = (await client.get(fare_path)).json()
     assert fare["mode"] == "bm25_only"
     assert [citation["clause_id"] for citation in fare["citations"]] == ["RD-FAR-DEM-v1-01"]
+    assert 0 < fare["citations"][0]["retrieval_score"] <= 1
     assert (await client.get(safety_path)).status_code == 404
 
     await sign_in("OP-02")
