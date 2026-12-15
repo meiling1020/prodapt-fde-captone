@@ -187,6 +187,16 @@ backend/.venv/bin/python ci/verify_smoke.py
 
 The second command reproduces a blocked run and a corrected run in a temporary copy. See the [workflow](../.github/workflows/capstone-smoke.yml) and [evidence index](evidence/index.md).
 
+### GitHub Actions release gates
+
+The [release workflow](../.github/workflows/capstone-smoke.yml) runs three independent gates on the same commit. The functional job runs the offline backend tests, builds the frontend and runs its Chrome workflow. The security job runs the six checks below and saves their sanitised JSON reports. The AI quality job replays the frozen holdout with the PRD thresholds for dispute agreement, severity, on-time S1 routing and extractive citation faithfulness. It reports the evaluation mode. Provider-generated answers and OCR quality have separate evidence requirements.
+
+Provide the approved synthetic holdout in an Actions artifact named `ride-hailing-quality-holdout`, with `manifest.json` and its files at the artifact root. Set the repository variables `RHC_QUALITY_DATASET_RUN_ID` to the source run ID and `RHC_QUALITY_MANIFEST_SHA256` to the SHA-256 of that manifest. For this workflow, use an approved CI-safe synthetic holdout export. Keep the full local operations export, restricted originals, and credentials in their approved storage. Use the manifest and only the subset needed for disputes, safety and policy lookup. Keep the original relative paths so the evaluator can verify file hashes. Archive expiry or an unavailable source run blocks the job. Missing inputs, a changed digest or an incomplete replay blocks the job. The evaluator checks the hashes recorded in the manifest before reading holdout files. The workflow uploads scores and evidence summaries.
+
+On `main`, the `staging` environment job requires success from every gate. It verifies the candidate's checksum and commit, then publishes the tested bundle as `staging-<commit SHA>` in GitHub Actions. This is the prototype's simulated staging target. PRs run the gates before merge.
+
+For a gate drill, dispatch the workflow from `main` with `block_gate` set to `functional`, `security` or `quality`. The chosen job deliberately fails after its real checks pass. Save the run and skipped staging job as barrier evidence. Dispatch again with `block_gate` set to `none` for the corrected run. Genuine dependency findings, missing holdout results or below-threshold scores still block promotion. Record those outcomes in the release evidence.
+
 ### Local security checks
 
 ```sh

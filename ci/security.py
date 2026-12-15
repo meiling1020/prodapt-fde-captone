@@ -58,7 +58,8 @@ def run(args, cwd=ROOT):
 
 def scanner(package, *args):
     # Install the pinned scanner separately from the application's dependencies.
-    return run(["uv", "tool", "run", "--isolated", "--offline", "--from", package, package.split("==")[0], *args])
+    offline = [] if os.environ.get("CAPSTONE_SECURITY_ONLINE_TOOLS") == "1" else ["--offline"]
+    return run(["uv", "tool", "run", "--isolated", *offline, "--from", package, package.split("==")[0], *args])
 
 
 def payload(result, member):
@@ -72,8 +73,8 @@ def payload(result, member):
 
 def project_files():
     # Runtime data, installed packages, private .env files and build output stay out of both scans and hashes.
-    roots = ("frontend/src", "frontend/public", "frontend/scripts", "frontend/tests", "ci", "data/samples")
-    extensions = {".py", ".js", ".jsx", ".mjs", ".ts", ".tsx", ".css", ".json", ".txt", ".html", ".jpg", ".png", ".svg"}
+    roots = (".github/workflows", "frontend/src", "frontend/public", "frontend/scripts", "frontend/tests", "ci", "data/samples")
+    extensions = {".py", ".js", ".jsx", ".mjs", ".ts", ".tsx", ".css", ".json", ".txt", ".html", ".jpg", ".png", ".svg", ".yml", ".yaml"}
     config = [".env.example", "frontend/index.html", "frontend/package.json", "frontend/package-lock.json",
               "frontend/tsconfig.json", "frontend/vite.config.ts"]
     return sorted(set(build_inputs()) | {ROOT / name for name in config} | {

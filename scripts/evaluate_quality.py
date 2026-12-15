@@ -152,16 +152,49 @@ def licences(dataset, load, supplement):
                        unavailable="ocr_unavailable" in comparison["document_status"].values())
 
 
+def numbered_clauses(text):
+    """Join PDF line wraps without losing the printed clause numbers."""
+    sections = re.split(r"(?:^| )([0-9]+)[.] ", " ".join(text.split()))
+    ids = sections[1::2]
+    if not ids or len(set(ids)) != len(ids) or not all(sections[2::2]):
+        raise ValueError("Incomplete policy source")
+    return dict(zip(ids, sections[2::2], strict=True))
+
+
+def score_policy(pairs, sources):
+    """Compare frozen outputs against independently parsed source PDFs and labels."""
+    hits = answered = refused = claims = supported = correct = 0
+    answerable = sum(label["answerable"] for _, label in pairs)
+    for result, label in pairs:
+        expected = label["policy_id"]
+        reference = sources[expected] if label["answerable"] else {}
+        excerpts = result["claims"]
+        claims += len(excerpts)
+        hit = bool(expected and result["citation"] == expected)
+        verified = sum(hit and reference.get(key) == value and bool(value)
+                       for key, value in excerpts.items())
+        supported += verified
+        if label["answerable"]:
+            hits += hit
+            answered += bool(excerpts)
+            correct += hit and excerpts == reference and not result["missing_evidence"]
+        else:
+            refused += not excerpts and result["citation"] is None and result["missing_evidence"]
+    unsupported = len(pairs) - answerable
+    complete = answerable == 50 and unsupported == 20
+    return dict(status=outcome(complete, claims > 0 and supported * 100 >= claims * 95
+                               and correct >= 45 and refused == 20),
+                claims=claims, supported=supported, answered=answered, refused=refused,
+                answerable=answerable, unsupported=unsupported, correct_answers=correct,
+                correct_decisions=correct + refused, with_expected_citation=hits,
+                recall=hits / answerable if answerable else None,
+                faithfulness=supported / claims if claims else None,
+                accuracy=(correct + refused) / len(pairs) if pairs else None)
+
+
 def policy_lookup(load, workspace):
     catalogue = list(load("reference/policies"))
-    passages = {}
-    for document in catalogue:
-        pdf = load(f"reference/{document['file']}", binary=True)
-        text = " ".join(PdfReader(pdf).pages[0].extract_text().split())
-        clauses = {str(index): clause for index, clause in enumerate(document["clauses"][1:], 1)}
-        if any(" ".join(clause.split()) not in text for clause in clauses.values()):
-            raise ValueError("Policy clause does not match its source")
-        passages[document["policy_id"]] = clauses
+    passages = {doc["policy_id"]: numbered_clauses(" ".join(doc["clauses"][1:])) for doc in catalogue}
     scope = re.compile(r" in (NYC|Bengaluru)(?: for (.+))? in (2025|2026)\?$|"
                        r" for (.+) in (NYC|Bengaluru) in (2025|2026)\?$")
     # The frozen questions name the city, topic and year expected by the lookup.
@@ -174,14 +207,23 @@ def policy_lookup(load, workspace):
             city, category = city or alt_city, (topic or alt_topic).replace(" ", "_")
             when = datetime(int(year or alt_year), 1, 1, tzinfo=timezone.utc)
             document = search.resolve(catalogue, city, category, when)
-            citation = None
+            excerpts = {}
             if document:
                 policy_id = document["policy_id"]
-                result = search.rank(workspace / "offline-index", policy_id, passages[policy_id], row["question"])
-                if result["ids"]:
-                    citation = policy_id
-            yield dict(question_id=row["question_id"], citation=citation,
-                       applicable_policy=document is not None)
+                chunks = passages[policy_id]
+                result = search.rank(workspace / "offline-index", policy_id, chunks, row["question"])
+                excerpts = {key: chunks[key] for key in result["ids"]}
+            yield dict(question_id=row["question_id"], citation=policy_id if excerpts else None,
+                       claims=excerpts, missing_evidence=not excerpts, applicable_policy=document is not None)
+
+
+def policy_sources(load):
+    sources = {}
+    for document in load("reference/policies"):
+        pdf = load(f"reference/{document['file']}", binary=True)
+        text = " ".join(page.extract_text() for page in PdfReader(pdf).pages)
+        sources[document["policy_id"]] = numbered_clauses(text)
+    return sources
 
 
 def linked(predictions, labels, key):
@@ -297,6 +339,7 @@ def run(dataset, workspace, local_ocr, *, verified_trips=False):
             "disputes": score_disputes(linked(rows(workspace, "disputes"), load("evaluation/holdout-disputes"), "case_id")),
             "safety": score_safety(linked(rows(workspace, "safety"), [
                 *load("evaluation/holdout-safety"), *rows(FIXTURES, "safety-labels")], "case_id")),
+            "extractive_overview": score_policy(question_pairs, policy_sources(load)),
             "policy_lookup": {"status": "blocked", "reason": "free_text_answers_not_evaluated",
                               "answerable": len(answerable),
                               "with_applicable_policy": sum(r["applicable_policy"] for r, _ in answerable),

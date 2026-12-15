@@ -4,6 +4,18 @@
       "f9774fe5379254e5ef0e61940df603a2230a3bc1fa3d953c949189f2837d3dd7": "public policy checksum"
     }
   },
+  "backend/app/services/tickets/reply_drafts.py": {
+    "Hex High Entropy String": {
+      "02926fbfb2cf5440a2378880964e838c1a09d6fa848293f797d7344def06f00b": "approved synthetic policy text checksum",
+      "0ff947909bd0a69aae0d206e07f8811061142379c592b0d669a71b016a55debf": "approved synthetic policy text checksum",
+      "1497c1402e9ff6ef7cbfc5b6692a3ee1ec02c3cad768ff4f5aff675b98bb20c7": "approved synthetic policy text checksum",
+      "1607d36755e7e956e24e3b1bf6d7052b08ec6fda4a4b4b78ec98593549a05bd8": "approved synthetic policy text checksum",
+      "57a38072cccb1a26f8f22a3d6559390ba49adf8555bd82df1d9d93d76fa40dff": "approved synthetic policy text checksum",
+      "af417c221195d7836768e3cebcedf9398be34b23503425c1f967ee431ee2fead": "approved synthetic policy text checksum",
+      "b7e951c00728a0e3e1e30b984b503360ceb30b24ccd1df65b1bd6942b332a33b": "approved synthetic policy text checksum",
+      "e2ced6bda8d6d978c2d8c93b6279809cc0796212193000cecbd0fbe3d465964d": "approved synthetic policy text checksum"
+    }
+  },
   "data/samples/demo_setup.json": {
     "Secret Keyword": {
       "26f5553282ca54ce47f5cbb5adcc8aea0cfe1a6b6050231f7d037ae1bca3f0b0": "environment variable name",
@@ -26,6 +38,28 @@
       "d8d801e0ea396810051cf905e4f17e3ee7cb146fde61d8d4304444624202855d": "synthetic image checksum",
       "ea310ba51c8a29fe903f11fb9f4c2c0384a7d762da52742889c499560a61cd72": "synthetic image checksum",
       "f0ff4f90be4fa8712e3ff2e8bd32f535e79b57e2ffcab403359988531fd5b03d": "synthetic image checksum"
+    }
+  },
+  "data/samples/policy-rag/manifest.json": {
+    "Hex High Entropy String": {
+      "38aea190abf5eb44dc8d7be321bde623229b5b8891cf14d1dadca40db8f6f77f": "bundled synthetic policy PDF checksum",
+      "3baa89e70942857a852e7aab36ccde7f35658ddbf0a270945b73ad2fb939f458": "bundled synthetic policy PDF checksum",
+      "53ad08e83c57ee402e4d014678ca503f298c6d37784e0e19aeac1f87c59303a3": "bundled synthetic policy PDF checksum",
+      "57bd5a0f6f13eab344e031b1c465f406030fe50608dd09c665e7dd9ab63c19ac": "bundled synthetic policy PDF checksum",
+      "6cee64e3946ec791271bbf9bd93cbe0d7ebf0f829213067a890d1697caaffa0d": "bundled synthetic policy PDF checksum",
+      "6f26318bda9024a8d135bd22015440678a534057ef1c38600fc74200f7994d86": "bundled synthetic policy PDF checksum",
+      "8f3e17041b9f9d5d24b9e4a4537f10099867f6f6aecda84a5ff01137c209343a": "bundled synthetic policy PDF checksum",
+      "9cd9b38d5317fef11ed73afb17604ad276e56d9451634287a6d07e33d8655819": "bundled synthetic policy PDF checksum",
+      "b49c22893604916db6a45dc080db99a5a2cfedd44936a56a0c26b703a6a14619": "bundled synthetic policy PDF checksum",
+      "be54d2a0bc659f540dbbb2e480e53fe919724ce0512ae93d89b5e36956881d58": "bundled synthetic policy PDF checksum",
+      "cf05cde468ff1fe289cf581903ad3c02e0bb119413b0c192736e863b7c0e49b0": "bundled synthetic policy PDF checksum",
+      "d5afe34cd715cb9a9d0043cff0304b7bbe55617b2197cff9d598f995822fcd4e": "bundled synthetic policy PDF checksum",
+      "f5ec7dca7d9343411b7d5651e29ea1e4aac372978d620696ef824f9f1e852875": "bundled synthetic policy PDF checksum"
+    }
+  },
+  "scripts/evaluate_quality.py": {
+    "Secret Keyword": {
+      "0ba6213189466365addd78211016a2ac678b6bf3dc47dbd8d75043422e3aba47": "disabled synthetic evaluation account hash placeholder"
     }
   },
   "tests/conftest.py": {
