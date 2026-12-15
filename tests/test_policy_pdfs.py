@@ -8,7 +8,9 @@ import pytest
 from sqlalchemy.orm import Session
 
 from app.models import Account
+from app.services import generation
 from app.services.evidence import policy_pdfs, search
+from app.services.tickets.reply_drafts import REVIEWED_POLICY_HASHES, RIDER_GUIDANCE
 
 PAYMENT = {
     "city": "Bengaluru",
@@ -93,6 +95,7 @@ async def test_search_does_not_embed_raw_query_or_rank_wrong_scope(
     result = await client.post(endpoint, headers=request_headers, json=PAYMENT)
     assert result.status_code == 200 and result.json()["mode"] == "hybrid"
     citations = result.json()["citations"]
+    assert [citation["rank"] for citation in citations] == list(range(1, len(citations) + 1))
     ids = [citation["clause_id"] for citation in citations]
     assert "RD-PAY-BLR-v1-02" in ids[:2]
     assert all(ref.startswith("RD-PAY-BLR-v1-") for ref in ids)
@@ -164,6 +167,7 @@ async def test_ticket_policy_shows_only_top_authorized_clause(access, sign_in, r
     fare = (await client.get(fare_path)).json()
     assert fare["mode"] == "bm25_only"
     assert [citation["clause_id"] for citation in fare["citations"]] == ["RD-FAR-DEM-v1-01"]
+    assert fare["citations"][0]["rank"] == 1
     assert 0 < fare["citations"][0]["retrieval_score"] <= 1
     assert (await client.get(safety_path)).status_code == 404
 
@@ -184,3 +188,54 @@ async def test_ticket_policy_shows_only_top_authorized_clause(access, sign_in, r
     monkeypatch.setattr(policy_pdfs, "lookup", revoke)
     denied = await client.get(safety_path)
     assert denied.status_code == 401 and "citations" not in denied.json()
+
+
+def test_reviewed_rider_guidance_matches_the_catalogue():
+    documents = [doc for doc in policy_pdfs.load_catalogue(policy_pdfs.CORPUS)
+                 if doc.category in {"fare", "payment", "lost_item", "safety"}]
+    assert REVIEWED_POLICY_HASHES == {doc.policy_id: doc.sha256 for doc in documents}
+    assert RIDER_GUIDANCE.keys() == {section.clause_id for doc in documents for section in doc.sections}
+
+
+@pytest.mark.anyio
+async def test_generated_reply_uses_the_ticket_policy_and_rechecks_access(access, sign_in, request_headers, monkeypatch):
+    client, engine, _ = access
+    monkeypatch.setattr(search, "model_ready", lambda: False)
+    calls = []
+    revoke = False
+
+    async def reply(self, facts, deadline):
+        calls.append(facts.policy_clause_id)
+        if revoke:
+            with Session(engine) as db, db.begin():
+                db.get(Account, "ADM-01").grants = []
+        return generation.Guidance("local_slm", "Thank you for sharing your report.")
+
+    monkeypatch.setattr(generation.Generator, "reply", reply)
+    await sign_in()
+    fare = (await client.get("/tickets/TKT-101/policy")).json()["citations"][0]
+    draft = await client.post("/tickets/TKT-101/reply/draft", headers=request_headers)
+    assert draft.status_code == 200
+    for key in ("clause_id", "file", "page"):
+        assert draft.json()["policy_citation"][key] == fare[key]
+    assert draft.json()["message"].endswith(RIDER_GUIDANCE[fare["clause_id"]])
+    assert fare["clause_id"] not in draft.json()["message"]
+    assert (await client.get("/tickets/TKT-101/reply")).json()["reply"] is None
+
+    await sign_in("R-101")
+    report = await client.post("/reports", headers=request_headers, json={
+        "type": "route", "description": "The trip took a different route.", "reported_at": "2026-12-12T10:05:00Z",
+    })
+    assert report.status_code == 200
+    unlinked = report.json()["ticket_id"]
+    await sign_in()
+    missing = await client.post(f"/tickets/{unlinked}/reply/draft", headers=request_headers)
+    assert missing.status_code == 409 and "No verified policy guidance" in missing.json()["detail"]
+    assert calls == [fare["clause_id"]]
+
+    assert (await client.post("/reports", headers=request_headers, json={"fixture": "TKT-202"})).status_code == 200
+    await sign_in("ADM-01")
+    revoke = True
+    denied = await client.post("/tickets/TKT-202/reply/draft", headers=request_headers)
+    assert denied.status_code == 401 and "policy_citation" not in denied.json()
+    assert calls == [fare["clause_id"], "RD-SAF-GLB-v1-01"]

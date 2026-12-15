@@ -1,9 +1,10 @@
 import { useState, type ReactNode } from "react"
 import { api } from "./api"
 
+export type PolicyCitation = { clause_id: string; page: number; file: string }
 type PolicyMatch = {
   mode?: "hybrid" | "bm25_only"
-  citations: { clause_id: string; page: number; passage: string; file: string; retrieval_score?: number }[]
+  citations: (PolicyCitation & { passage: string; retrieval_score?: number; rank?: number })[]
 }
 
 type PolicySearch = { status: "idle" | "loading" | "failed" } | { status: "complete"; result: PolicyMatch }
@@ -38,8 +39,9 @@ export function TicketPolicy({ ticketId, heading = "Applicable policy", fallback
       <p><strong>{citation.clause_id}</strong> · {citation.file.split("/").pop()} · Page {citation.page}
         {result?.mode === "hybrid" ? " · Hybrid search" : result?.mode === "bm25_only" ? " · Keyword search" : ""}</p>
       {typeof citation.retrieval_score === "number" && <p>
-        RAG relevance score <strong>{citation.retrieval_score.toFixed(4)}</strong>
+        RAG relevance <strong>{citation.retrieval_score.toFixed(4)}</strong>
         {result?.mode === "hybrid" ? " (cosine similarity)" : result?.mode === "bm25_only" ? " (keyword coverage)" : ""}
+        {" rank #"}{citation.rank ?? 1}
       </p>}
     </> : (search.status === "failed" || search.status === "complete") && <>
       <p role="status">{search.status === "failed" ? "Policy search is unavailable." : "No applicable policy was found for this ticket."}</p>

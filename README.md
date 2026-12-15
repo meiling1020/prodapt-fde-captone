@@ -45,13 +45,15 @@ Open [RideDesk](https://127.0.0.1:5173/). If your browser warns about HTTPS, [ve
 
 Use the category tabs above either Workbench list. On an assigned **Route complaint**, ask the Support Agent **“Did the trip take a detour?”** to see the measured distance and verified baseline with their source. Support Agent chat also answers ticket summary, status and assignment questions for ordinary categories. An authorised Admin can select **Delete ticket** and confirm to remove a ticket from active views while preserving its audit history.
 
-In the Admin Workbench, choose an eligible reviewer from the **Assignment** dropdown in the ticket details. The selection saves immediately. [Assignment walkthrough](docs/DEVELOPER_GUIDE.md#change-a-ticket-assignment)
+Select **Assigned to me** in the Admin Workbench to show your tickets within the current category and search filters. Select it again to clear the assignment filter. To reassign an open ticket, choose an eligible reviewer from the **Assignment** dropdown in its details. The selection saves immediately. [Assignment walkthrough](docs/DEVELOPER_GUIDE.md#change-a-ticket-assignment)
 
 Assigned reviewers see **Rider report** on fare, route, payment and lost-item tickets, with the original statement, report time, trip reference and submitted answers.
 
-Use **Reply to rider** in an assigned Support or Safety ticket to send one outcome message. Select **Generate reply** for an editable draft. Drafting uses OpenAI when configured, with a Bitext-informed local SLM backup and a template when both model paths are unavailable. The rider can read the sent message under **Ticket replies**. [Outcome reply walkthrough](docs/DEVELOPER_GUIDE.md#send-an-outcome-reply)
+Use **Reply to rider** in an assigned Support or Safety ticket to send one outcome message. **Generate reply** uses the top verified policy clause and Bitext style cues to prepare an editable draft with OpenAI or the Day 22 Qwen2.5 1.5B fallback. The reply panel shows the policy citation. [Outcome reply walkthrough](docs/DEVELOPER_GUIDE.md#send-an-outcome-reply)
 
-Select **Search policy** in the **Applicable policy** section to find the top matching PDF clause, its citation and a relevance score from 0 to 1. Hybrid search displays cosine similarity, and keyword-only search displays the fraction of query terms the clause contains. The ticket’s verified city and event time determine which policy version can appear. Assigned Safety reviewers can search for the reference clause for the recorded severity.
+The [25-ticket demo profile](docs/DEVELOPER_GUIDE.md#build-the-25-ticket-demo) gives the Admin Workbench five examples in each category.
+
+Select **Search policy** in the **Applicable policy** section to find the top matching PDF clause, its citation, relevance score and rank. In hybrid search, the displayed score is cosine similarity and the rank comes from reciprocal rank fusion. Keyword-only search displays keyword coverage and the BM25 rank. The ticket’s verified city and event time determine which policy version can appear. Assigned Safety reviewers can search for the reference clause for the recorded severity.
 
 In **Workbench**, open a **Payment issue** and select **Check payments** to see recorded events for a trip verified when the rider submitted the report. For **Lost item**, the assigned reviewer sees the report and trip reference for manual follow-up. S1 safety details put urgent rider follow-up first. The assigned Safety reviewer sees the rider’s statement and answers inline, the applicable local policy, and the suspension proposal action when a verified driver review is available.
 

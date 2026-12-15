@@ -167,6 +167,22 @@ backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests -q -W error -
 
 ## Rider outcome replies
 
+### Drafts grounded in the ticket policy
+
+**Passed** · From `capstone/`, `backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/test_policy_pdfs.py tests/test_generation.py tests/test_intake.py tests/test_actions.py -q -W error` passed 65 tests. Offline checks covered exact citation reuse, reviewed policy wording, customer-facing text without internal references, the missing-policy path, and revocation during generation. The TypeScript build and Chrome workflow passed.
+
+**Passed live locally** · The [demo indexing command](../../DEVELOPER_GUIDE.md#build-the-25-ticket-demo) indexed 13 PDFs and reconciled 55 clause vectors. Drafts for TKT-206, TKT-112, TKT-101 and TKT-126 matched the clause ID, file and page returned by hybrid policy search. Each remained unsent. TKT-105 returned a manual reply prompt when the trip could not support policy retrieval. An earlier payment attempt returned model draft unavailable. The final live checks succeeded on the first attempt for all four drafts.
+
+### Model-written drafts with the Day 22 SLM
+
+**Passed** · OpenAI and local SLM fixtures returned model-written text using reviewed phrase counts from the matching Bitext intent. The tests verified rejection of sensitive contact details and unsupported outcomes, the draft-only model setting, verified and reversed refund handling, and the unavailable-model response. Run from `capstone/` with `backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/test_generation.py tests/test_intake.py tests/test_actions.py tests/test_safety_review.py -q -W error`. All 73 tests passed. From `frontend/`, `npm run build` and the Chrome workflow in `npm test` passed.
+
+**Passed live locally** · The existing Day 22 Qwen2.5 1.5B checkpoint served drafts through the SmartDesk training Python environment. The initial repository-root Python environment failed to import Transformers because of its installed Hugging Face Hub version. The compatible environment loaded the local weights. Through the running Workbench proxy, the assigned demo reviewers generated two distinct Safety drafts and one Support draft in 1.19–1.70 seconds. Both tickets still showed an unsent reply afterward.
+
+**Untested live** · OpenAI was unconfigured. The OpenAI path passed the offline HTTP fixture.
+
+### Earlier reply checks
+
 **Passed** · From `frontend/`, `npm run build` and `npm test` passed after enabling draft generation with existing text. Chrome verified that a failed generation preserved the message, a successful generation replaced it, and **Undo generation** restored the previous text before sending.
 
 **Passed** · Editable reply drafts for PRD §3, FR-09 and FR-13. From `frontend/`, `npm run build` and `npm test` passed. Chrome generated a template draft, edited it and sent the edited message only after the reviewer selected **Send reply**. After restarting the API, the signed-in local demo returned a template draft and the ticket's sent reply remained empty.
@@ -174,6 +190,14 @@ backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests -q -W error -
 **Passed with offline provider fixtures** · From `capstone/`, `backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/test_generation.py tests/test_intake.py tests/test_safety_review.py tests/test_actions.py -q -W error` passed 69 tests. OpenAI and local SLM fixtures verified provider order, Bitext-only tone counts in the local request, denied-provider handling and protected prompt and response data. API tests verified that unassigned reviewers and already-replied tickets cannot draft. A refund appeared in the draft after verification and was omitted after reversal. The first backend run counted a background Safety request as a fare request. The corrected fixture distinguishes the two request types.
 
 **Untested** · Live OpenAI and the local SLM were unconfigured. The local Bitext CSV was read successfully for all six draft categories.
+
+## Five tickets per demo category
+
+**Passed** · The demo assignment API transferred TKT-122 from OP-01 to ADM-01. The Admin session opened its rider report and trip details and confirmed the fare analysis requires manual review. A fresh seed preserved the Admin assignment and the 25-ticket count. The frontend build and Chrome workflow passed, including the assignment notice and visible assignee on overview-only tickets.
+
+**Passed** · From `capstone/`, `PYTHONPATH=backend backend/.venv/bin/python scripts/seed_ticket_demo.py --source .runtime/copilot.sqlite3 --output .runtime/demo-tickets-25.sqlite3` built an isolated database. SQLite reported five active tickets per category and no foreign-key violations. The live Admin Workbench returned 25 tickets. The original database retained its pending suspension proposal.
+
+**Passed** · The demo API checks verified refund, no-refund and sparse-GPS fare cases, three route outcomes, settled and corrected payments, failed attempts, duplicate settlements, a linked lost-item report and all four Safety levels plus a case awaiting review. A live local-model draft on TKT-206 stayed unsent. `backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/test_access.py tests/test_intake.py tests/test_actions.py -q -W error` passed 59 tests.
 
 **Passed** · Recovery from an older running API. The original localhost process advertised no reply routes. A graceful restart exposed both routes and created the reply table in the existing SQLite database. A signed-in demo reviewer loaded the reply state through the Workbench proxy with HTTP 200. From `frontend/`, `npm run build` and `npm test` passed, including the older-API message and successful Retry.
 
@@ -183,6 +207,8 @@ backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests -q -W error -
 
 ## On-demand policy search
 
+**Passed** · TKT-122 returned cosine similarity `0.8095` and final hybrid rank `1` in the live demo. From `capstone/`, `backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/test_policy_pdfs.py -q -W error` passed seven tests. From `frontend/`, the build and Chrome workflow passed. The first Chrome run inherited the demo's reply-only model setting. The rerun disabled that setting in the test environment.
+
 **Passed** · FR-07 and FR-09. Chrome confirmed that opening a ticket does not request its policy. **Search policy** retrieves the cited PDF clause for fare, route, payment, lost-item and assigned Safety reports. Chrome also verified a retry after a simulated failure and the empty result for an unverified payment ticket. The React build and all five policy API and retrieval tests passed.
 
 **Passed** · A disposable Chroma index reconciled all 55 clauses from 13 PDFs. Local MiniLM hybrid retrieval returned `RD-PAY-BLR-v1-02` for the duplicate UPI capture query.
@@ -190,3 +216,11 @@ backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests -q -W error -
 **Passed** · The policy button displays the returned clause's retrieval score after a search. The same duplicate-capture query scored `0.0328` with hybrid RRF and `7.8759` with BM25. Chrome checked that the score is absent before the click and displays with the citation afterward. The frontend build and 19 focused backend checks passed. The restarted local HTTPS app returned a hybrid score of `0.0328` for an assigned Support ticket.
 
 **Passed** · The displayed relevance now uses a 0–1 scale. Hybrid search displays cosine similarity and keyword-only search displays the fraction of protected query terms found in the clause. RRF and BM25 still order the results. The duplicate-capture query retained the same citation and returned `0.7019` for hybrid relevance and `1.0000` for keyword coverage. The build, Chrome integration test and 20 focused backend checks passed. The restarted local API returned `0.6920` for TKT-007.
+
+## Combined feature branch verification
+
+**Passed** · On the staged capstone snapshot, `backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests -q -W error` passed 355 tests. The optional LiteParse OCR test was skipped. From `frontend/`, `npm run build` and `npm test` passed.
+
+## Standalone repository verification
+
+**Passed** · On the standalone feature branch, `backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests -q -W error -rs` passed 360 tests, including the existing recovery checks. One optional LiteParse OCR test was skipped. From `frontend/`, `npm run build` and `npm test` passed. The training SLM launcher accepted `--model-path` in its local help command.

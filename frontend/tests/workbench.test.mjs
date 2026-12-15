@@ -24,7 +24,7 @@ test("RideDesk sign-in, durable Rider intake and protected workbenches", async t
   const env = {
     ...process.env, COPILOT_DB_PATH: join(dir, "test.sqlite3"),
     // Real test requests stay offline even if the developer configured model names.
-    RHC_OPENAI_MODEL: "", RHC_LOCAL_SLM_MODEL: "",
+    RHC_OPENAI_MODEL: "", RHC_LOCAL_SLM_MODEL: "", RHC_REPLY_LOCAL_SLM_MODEL: "",
     COPILOT_PAYMENT_TOKEN_KEY: randomBytes(32).toString("hex"),
   }
   let backend, server, browser
@@ -290,10 +290,10 @@ print(json.dumps({"tickets": {row[0]: row[1:] for row in tickets}, "identical_re
   const policyPanel = page.getByRole("region", { name: "Applicable policy", exact: true })
   assert.equal(policyRequests.has(`/api/tickets/${riderTicket}/policy`), false)
   assert.equal(await policyPanel.getByText("RD-FAR-DEM-v1-01", { exact: true }).count(), 0)
-  assert.equal(await policyPanel.getByText(/RAG relevance score/).count(), 0)
+  assert.equal(await policyPanel.getByText(/RAG relevance/).count(), 0)
   await policyPanel.getByRole("button", { name: "Search policy", exact: true }).click()
   await policyPanel.getByText("RD-FAR-DEM-v1-01", { exact: true }).waitFor()
-  await policyPanel.getByText(/RAG relevance score (?:0\.\d{4}|1\.0000) \((keyword coverage|cosine similarity)\)/).waitFor()
+  await policyPanel.getByText(/RAG relevance (?:0\.\d{4}|1\.0000) \((keyword coverage|cosine similarity)\) rank #1/).waitFor()
   await button(riderRouteTicket).click()
   await checkSupportReport("The trip took a longer route than expected.", "Route complaint", "T-101")
   await page.getByRole("heading", { name: "Route evidence" }).waitFor()
@@ -406,19 +406,36 @@ print(json.dumps({"tickets": {row[0]: row[1:] for row in tickets}, "identical_re
   const replyPanel = page.getByRole("region", { name: "Reply to rider" })
   await replyPanel.getByRole("alert").getByText(/Restart the API, then select Retry/).waitFor()
   await replyPanel.getByRole("button", { name: "Retry" }).click()
+  const draftPath = `**/api/tickets/${riderPaymentTicket}/reply/draft`
+  const policyCitation = { clause_id: "RD-PAY-GLB-v1-02", file: "pdfs/RD-PAY-GLB-v1.pdf", page: 1 }
+  const generatedDraft = "Thank you for sharing your concern about your trip payment.\n\nTo confirm a duplicate charge, we check whether two payments settled for the same trip payment obligation."
+  await page.route(draftPath, route => route.fulfill({
+    json: { message: generatedDraft, generation_mode: "local_slm", policy_citation: policyCitation },
+  }), { times: 1 })
   await replyPanel.getByRole("button", { name: "Generate reply" }).click()
-  await replyPanel.getByText(/A template draft is ready/).waitFor()
-  assert.match(await replyPanel.getByLabel("Outcome message").inputValue(), /your trip payment/)
+  await replyPanel.getByRole("status").getByText(
+    "Visible to the rider. Omit others’ private details. Local model + Bitext draft. Review before sending.", { exact: true },
+  ).waitFor()
+  await replyPanel.getByText("Policy: RD-PAY-GLB-v1-02 · Page 1", { exact: true }).waitFor()
+  assert.equal(await replyPanel.getByLabel("Outcome message").inputValue(), generatedDraft)
   assert.equal(await replyPanel.getByText(/Reply sent/).count(), 0)
   await replyPanel.getByLabel("Outcome message").fill(paymentReply)
-  await page.route(`**/api/tickets/${riderPaymentTicket}/reply/draft`,
-    route => route.fulfill({ status: 503 }), { times: 1 })
+  await page.route(draftPath, route => route.fulfill({
+    status: 503, json: { detail: "A model draft is unavailable. Try again or write your reply." },
+  }), { times: 1 })
   await replyPanel.getByRole("button", { name: "Generate reply" }).click()
-  await replyPanel.getByRole("alert").getByText(/Draft unavailable/).waitFor()
+  await replyPanel.getByRole("alert").getByText(/A model draft is unavailable/).waitFor()
   assert.equal(await replyPanel.getByLabel("Outcome message").inputValue(), paymentReply)
+  const regeneratedDraft = "I appreciate you letting us know about the payment on your ride."
+  await page.route(draftPath, route => route.fulfill({
+    json: { message: regeneratedDraft, generation_mode: "openai", policy_citation: policyCitation },
+  }), { times: 1 })
   await replyPanel.getByRole("button", { name: "Generate reply" }).click()
+  await replyPanel.getByRole("status").getByText(
+    "Visible to the rider. Omit others’ private details. OpenAI + Bitext draft. Review before sending.", { exact: true },
+  ).waitFor()
   await replyPanel.getByRole("button", { name: "Undo generation" }).waitFor()
-  assert.match(await replyPanel.getByLabel("Outcome message").inputValue(), /your trip payment/)
+  assert.equal(await replyPanel.getByLabel("Outcome message").inputValue(), regeneratedDraft)
   await replyPanel.getByRole("button", { name: "Undo generation" }).click()
   assert.equal(await replyPanel.getByLabel("Outcome message").inputValue(), paymentReply)
   await page.route(`**/api/tickets/${riderPaymentTicket}/reply`, async route => {
@@ -538,11 +555,30 @@ print(json.dumps({"tickets": {row[0]: row[1:] for row in tickets}, "identical_re
   }))
   const categories = page.getByRole("group", { name: "Ticket categories" })
   assert.deepEqual((await categories.getByRole("button").allTextContents()).slice(0, 2), ["All tickets", "safety"])
+  const assignedToMe = button("Assigned to me")
+  const assignmentFilter = page.getByLabel("Filter by assignment")
   await categories.getByRole("button", { name: /^fare dispute$/i }).click()
-  await page.getByLabel("Filter by assignment").selectOption("OP-01")
+  await assignedToMe.click()
+  assert.equal(await assignedToMe.getAttribute("aria-pressed"), "true")
+  assert.equal(await assignmentFilter.inputValue(), "Me")
+  await button("TKT-111").waitFor()
+  assert.equal(await button(riderTicket).count(), 0)
+  assert.equal(await button(riderSafetyTicket).count(), 0)
+  await assignedToMe.click()
+  assert.equal(await assignedToMe.getAttribute("aria-pressed"), "false")
+  assert.equal(await assignmentFilter.inputValue(), "")
+  await button(riderTicket).waitFor()
+  await assignmentFilter.selectOption("Me")
+  assert.equal(await assignedToMe.getAttribute("aria-pressed"), "true")
+  await assignmentFilter.selectOption("OP-01")
+  assert.equal(await assignedToMe.getAttribute("aria-pressed"), "false")
   await openTicket(riderTicket)
   const supportOverview = page.getByRole("region", { name: "Support ticket overview" })
   assert.equal(await supportOverview.getByRole("region", { name: "Rider report" }).count(), 0)
+  await supportOverview.getByText(/Only the assigned reviewer can open the rider report/).waitFor()
+  const overviewAssignment = supportOverview.getByRole("combobox", { name: "Assignment", exact: true })
+  await overviewAssignment.locator('option[value="OP-01"]').waitFor({ state: "attached" })
+  assert.equal(await overviewAssignment.inputValue(), "OP-01")
   await supportOverview.getByText(riderTicket, { exact: true }).waitFor()
   assert.equal(await button(riderSafetyTicket).count(), 0)
   assert.equal(await supportOverview.getByText(riderDescription, { exact: true }).count(), 0)
@@ -700,7 +736,7 @@ print(json.dumps({"tickets": {row[0]: row[1:] for row in tickets}, "identical_re
   await page.locator("dd").getByText("Pending", { exact: true }).waitFor({ state: "hidden" })
   assert.equal(await page.getByLabel("Reason for reveal").count(), 0)
   const revealed = page.waitForResponse(response => response.url().endsWith("/review/TKT-202/reveal"))
-  await button("Reveal synthetic phone").click()
+  await button("Reveal phone").click()
   assert.equal((await revealed).status(), 200)
   await page.locator('output[aria-label="synthetic phone"]').waitFor()
   await button("Hide identifier").click()

@@ -15,7 +15,7 @@ from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict
 
 from ..settings import Settings, settings
-from .tickets.reply_drafts import ReplyFacts, TONE_OPTIONS, bitext_tone_signals, compose_reply
+from .tickets.reply_drafts import RIDER_GUIDANCE, ReplyFacts, TOPICS, bitext_style_cues, validate_reply
 
 LOG = logging.getLogger(__name__)
 OPENAI_URL = "https://api.openai.com/v1/chat/completions"
@@ -117,18 +117,18 @@ class Generator:
     async def reply(self, facts: ReplyFacts, deadline: float) -> Guidance:
         if type(facts) is not ReplyFacts:
             return Guidance()
-        result = await self._generate(facts, deadline)
-        if result.mode == "rules_only":
-            return Guidance(note=compose_reply(facts, "acknowledge"), attempts=result.attempts)
-        return result
+        return await self._generate(facts, deadline)
 
     async def _generate(self, facts: FareFacts | SafetyFacts | ReplyFacts, deadline: float) -> Guidance:
         deadline = min(deadline, monotonic() + self.config.generation_timeout_seconds)
         config = self.config
+        local_model = config.local_slm_model
+        if isinstance(facts, ReplyFacts):
+            local_model = config.reply_local_slm_model or local_model
         attempts = []
         for mode, model, url in (
             ("openai", config.openai_model, OPENAI_URL),
-            ("local_slm", config.local_slm_model, LOCAL_URL),
+            ("local_slm", local_model, LOCAL_URL),
         ):
             if not model or (mode == "openai" and not config.openai_api_key):
                 continue
@@ -168,17 +168,25 @@ class Generator:
     async def request(self, mode, model, url, facts):
         context = {"facts": facts.model_dump()}
         if isinstance(facts, ReplyFacts):
-            field, choices = "tone", TONE_OPTIONS
-            instruction = "Choose an appropriate tone for a brief rider reply based on the report category. "
-            if mode == "local_slm":
-                try:
-                    tones = (await run_in_threadpool(bitext_tone_signals)).get(facts.category)
-                except (OSError, UnicodeError, KeyError, AttributeError, csv.Error):
-                    raise ProviderUnavailable() from None
-                if not tones:
-                    raise ProviderUnavailable()
-                context["bitext_tone_counts"] = tones
-                instruction += "Use the Bitext tone counts as examples of common tones for related support replies. "
+            try:
+                cues = (await run_in_threadpool(bitext_style_cues)).get(facts.category)
+            except (OSError, UnicodeError, KeyError, AttributeError, csv.Error):
+                raise ProviderUnavailable() from None
+            if not cues:
+                raise ProviderUnavailable()
+            context = {"report_topic": TOPICS[facts.category], "bitext_style_cues": cues}
+            instruction = (
+                f"The rider contacted RideDesk about {TOPICS[facts.category]}. "
+                "Write an empathetic reply in two short English sentences under thirty words. "
+                "Mention what the rider reported and invite any further details through RideDesk. "
+                "Use the Bitext phrases for style inspiration. Write a fresh reply in your own words. "
+                "Use no names, locations, numbers, contact information, links, findings, promises or refund claims. "
+                "Return the reply as plain text."
+            )
+            if facts.policy_clause_id:
+                context["reviewed_policy_guidance"] = RIDER_GUIDANCE[facts.policy_clause_id]
+                instruction += (" Use the policy context to frame the acknowledgement. An approved policy sentence "
+                                "will follow your reply, so avoid repeating it or making separate policy claims.")
         elif isinstance(facts, SafetyFacts):
             field = "decision"
             choices = {"review": "Request human safety review", "clear": "No additional flag"}
@@ -188,21 +196,26 @@ class Generator:
         else:
             field, choices = "note", NOTES[facts.recommendation]
             instruction = "Choose one approved note for the verified fare result. "
+        if not isinstance(facts, ReplyFacts):
+            instruction += f'Return only a JSON object with one key, "{field}", and its option ID.'
+            context["options"] = choices
         payload = {
             "model": model,
             "messages": [
-                {"role": "system", "content": instruction
-                 + f'Return only a JSON object with one key, "{field}", and its option ID.'},
-                {"role": "user", "content": json.dumps({**context, "options": choices})},
+                {"role": "system", "content": instruction},
+                {"role": "user", "content": json.dumps(context)},
             ],
-            "response_format": {"type": "json_object"},
         }
+        if not isinstance(facts, ReplyFacts):
+            payload["response_format"] = {"type": "json_object"}
         headers = {}
         if mode == "openai":
             headers["Authorization"] = "Bearer " + self.config.openai_api_key.get_secret_value()
             payload.update(store=False, max_completion_tokens=self.config.generation_max_output_tokens)
         else:
             payload["max_tokens"] = self.config.generation_max_output_tokens
+        if isinstance(facts, ReplyFacts):
+            payload["temperature"] = 0.5
 
         # No environment proxy, redirects, tools or credential forwarding to the local model.
         async with httpx.AsyncClient(transport=self.transport, trust_env=False) as client:
@@ -221,15 +234,14 @@ class Generator:
         message = choice["message"]
         if choice.get("finish_reason") != "stop" or message.get("refusal") or message.get("tool_calls"):
             raise RejectedOutput()
-        note = json.loads(message["content"])
-        if not isinstance(note, dict) or set(note) != {field} or note[field] not in choices:
-            raise RejectedOutput()
         usage = reply.get("usage") or {}
         tokens = usage.get("total_tokens") if isinstance(usage, dict) else None
-        # Render reviewed text only. Never return or log the provider's response body.
         if isinstance(facts, ReplyFacts):
-            answer = compose_reply(facts, note[field])
+            answer = validate_reply(facts, message["content"])
         else:
+            note = json.loads(message["content"])
+            if not isinstance(note, dict) or set(note) != {field} or note[field] not in choices:
+                raise RejectedOutput()
             answer = note[field] if isinstance(facts, SafetyFacts) else choices[note[field]]
         return answer, tokens if type(tokens) is int and tokens >= 0 else "unmeasured"
 

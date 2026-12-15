@@ -55,7 +55,15 @@ Sign in as **R-101**, open **Rider report**, and enter the issue details. Select
 
 Sending records a simulated in-app notification. Refunds and suspensions follow their own approval workflow.
 
-Drafts use reviewed wording for the report category and mention a refund only when there is a verified credit. Configure OpenAI with the model and spending settings in [the environment example](../.env.example). Configure `RHC_LOCAL_SLM_MODEL` and run its compatible local service on port 11434 for the backup. The backup uses tone counts from the [local Bitext dataset](DATA_GUIDE.md#generate-the-local-dataset). When neither model can prepare a draft, the form offers a template.
+**Generate reply** runs the same policy lookup as **Search policy**. The draft includes rider-facing guidance from the top verified clause, and the reviewer can see the clause ID, file and page beneath the textbox. OpenAI and the local SLM use that guidance and reviewed style cues from the [local Bitext dataset](DATA_GUIDE.md#generate-the-local-dataset). The application adds a refund statement only for a verified credit. When a verified policy or model draft is unavailable, the reviewer can write a reply manually.
+
+For the local fallback, use the Qwen2.5 1.5B Instruct checkpoint from the Day 22 SLM lab in the training repository. With the lab weights and a compatible training Python environment already installed, activate that environment and start the model from this repository:
+
+```sh
+python scripts/serve_training_slm.py --model-path "/path/to/SLM/models/qwen2.5-1.5b"
+```
+
+Set `RHC_REPLY_LOCAL_SLM_MODEL=qwen2.5:1.5b` in the capstone `.env` and restart the API. The adapter loads the checkpoint once and binds to localhost port 11434. Configure the primary OpenAI model and its spending limit using the [environment example](../.env.example).
 
 If the reply panel says the running API needs an update, restart the local API with `npm run api` from `frontend/`, then select **Retry**. Startup creates the reply table in the configured database.
 
@@ -65,7 +73,33 @@ If the reply panel says the running API needs an update, restart the local API w
 
 If an older demo is missing tickets, stop the API and rerun the seed to load the [sample rows](../data/samples/workbench.json).
 
-In the Admin Workbench, **ADM-01** owns four reports with synthetic trips. Filter by **Me** and expand a ticket to see the pickup and drop-off zones and times in **Trip details**.
+### Build the 25-ticket demo
+
+From `capstone/`, build a fresh database using an existing local database as the source of the standard demo logins. Choose an unused output filename on each run.
+
+```sh
+PYTHONPATH=backend backend/.venv/bin/python scripts/seed_ticket_demo.py \
+  --source .runtime/copilot.sqlite3 --output .runtime/demo-tickets-25.sqlite3
+```
+
+Set `COPILOT_DB_PATH=.runtime/demo-tickets-25.sqlite3` in the capstone `.env`, restart the API and sign in again. **ADM-01** can see all 25 tickets in **Workbench**. Use **OP-01** for the Support cases, including the refund proposal, and **R-101** to view sent replies. The source database retains its original tickets, pending actions and history. To return to it, set `COPILOT_DB_PATH=.runtime/copilot.sqlite3` and restart the API.
+
+With the local MiniLM files available, publish the PDF vectors for hybrid policy search and policy-grounded replies:
+
+```sh
+PYTHONPATH=backend backend/.venv/bin/python -m app.services.evidence.policy_pdfs \
+  --database .runtime/demo-tickets-25.sqlite3
+```
+
+| Category | Ticket IDs | Demo highlights |
+| --- | --- | --- |
+| Fare dispute | TKT-101, TKT-104, TKT-111, TKT-121, TKT-122 | As OP-01, TKT-101 recommends a ₹100 refund and TKT-121 shows no refund due. As ADM-01, TKT-122 shows manual review because GPS coverage is sparse. |
+| Payment issue | TKT-102, TKT-112, TKT-123, TKT-124, TKT-125 | TKT-112 shows pending. TKT-123 shows a settlement and correction. TKT-124 shows a failed attempt. TKT-125 shows two settlements. |
+| Lost item | TKT-103, TKT-113, TKT-126, TKT-127, TKT-128 | TKT-126 has a verified trip and supports an end-to-end reply to R-101. TKT-128 demonstrates manual follow-up for a missing trip. |
+| Route complaint | TKT-105, TKT-114, TKT-129, TKT-130, TKT-131 | TKT-129 matches the baseline, TKT-130 has sparse GPS and TKT-131 shows a detour. |
+| Safety | TKT-202, TKT-302, TKT-204, TKT-205, TKT-206 | These cover S1, S2, S3, S4 and awaiting review respectively. TKT-202 has urgent follow-up and an auditable contact reveal. TKT-302 supports a suspension proposal. TKT-206 supports an end-to-end reply to R-101. |
+
+In the Admin Workbench, **ADM-01** owns four reports with synthetic trips. Select **Assigned to me** and expand a ticket to see the pickup and drop-off zones and times in **Trip details**.
 
 | Ticket | Trip | Workflow |
 | --- | --- | --- |
@@ -79,6 +113,8 @@ For older demos, rerun `npm run seed` from `frontend/` with the API stopped to l
 ### Change a ticket assignment
 
 In the Admin Workbench, open the ticket and choose a reviewer from the **Assignment** dropdown in the details. On Safety tickets, the dropdown is under **Response timeline**. The selection saves immediately. A Support-authorised Admin can assign ordinary tickets to another active Support reviewer. A Safety Admin can hand off a Safety ticket they own or assign a report awaiting a reviewer to another Safety Admin. The new reviewer can open the report as soon as the change is saved.
+
+An Admin viewing a Support ticket assigned to someone else sees the overview. To open the rider report, analysis and reply tools, select your account in **Assignment**.
 
 Finish any pending approval or approved simulation before transferring its ticket. The Audit view records the change and both reviewer IDs.
 

@@ -161,13 +161,14 @@ export function AdminTickets({ canRevealPhone }: { canRevealPhone: boolean }) {
   if (!items) return <p role="status">Loading tickets…</p>
 
   const id = filters.id.trim().toLowerCase(), title = filters.title.trim().toLowerCase()
+  const assignedToMe = filters.assignment === "Me"
   const visible = items.filter(item => item.ticket_id.toLowerCase().includes(id)
     && item.title.toLowerCase().includes(title)
     && (!filters.severity || severityLabel(item) === filters.severity)
     && (!category || item.category === category)
     && (!filters.status || item.status === filters.status)
     && (!filters.receipt || item.queue_received_at?.startsWith(filters.receipt))
-    && (!filters.assignment || item.assignment === filters.assignment))
+    && (!filters.assignment || (assignedToMe ? item.assigned_to_me : item.assignment === filters.assignment)))
   const current = selected === null ? undefined : visible.find(item => item.ticket_id === selected) ?? visible[0]
   const options = (values: string[]) => [...new Set(values)].sort()
 
@@ -250,6 +251,10 @@ export function AdminTickets({ canRevealPhone }: { canRevealPhone: boolean }) {
     <div className="workbench-split">
     <section className="panel case-list admin-ticket-list">
       <TicketCategoryTabs categories={items.map(item => item.category)} current={category} onSelect={setCategory} />
+      <div className="filter-row">
+        <button type="button" className="outline" aria-pressed={assignedToMe}
+          onClick={() => changeFilter("assignment", assignedToMe ? "" : "Me")}>Assigned to me</button>
+      </div>
       <div className="table-scroll" tabIndex={0} role="region" aria-label="Admin ticket list">
         <table aria-label="Admin tickets">
           <TicketTableHead filters={<>
@@ -263,7 +268,7 @@ export function AdminTickets({ canRevealPhone }: { canRevealPhone: boolean }) {
               onChange={value => changeFilter("status", value)} /></td>
             <td><input type="date" aria-label="Filter by queue receipt date (UTC)" value={filters.receipt}
               onChange={event => changeFilter("receipt", event.currentTarget.value)} /></td>
-            <td><ColumnSelect label="Filter by assignment" value={filters.assignment} options={options(items.map(item => item.assignment))}
+            <td><ColumnSelect label="Filter by assignment" value={filters.assignment} options={options(["Me", ...items.map(item => item.assignment)])}
               onChange={value => changeFilter("assignment", value)} /></td>
           </>} />
           <tbody>{visible.map(item => <TicketTableRow key={item.ticket_id} id={item.ticket_id}
@@ -289,8 +294,11 @@ export function AdminTickets({ canRevealPhone }: { canRevealPhone: boolean }) {
         <TicketAssignment key={current.ticket_id} ticketId={current.ticket_id} assignment={current.assignment}
           writing={writing} onSave={saveAssignment} />
       </dl>
-      {current.assigned_to_me && <SupportTicketDetails key={current.ticket_id}
-        ticketId={current.ticket_id} category={current.category} writing={writing} />}
+      {current.assigned_to_me
+        ? <SupportTicketDetails key={current.ticket_id}
+            ticketId={current.ticket_id} category={current.category} writing={writing} />
+        : <p>Only the assigned reviewer can open the rider report, analysis, and reply tools.
+            Select your account under Assignment to review this ticket.</p>}
       {reviewError && <p role="alert">{reviewError}</p>}
     </section>}
     {current?.kind === "safety" && <section className="panel workbench-detail ticket-detail" aria-label="Safety ticket details" key={current.ticket_id}>
