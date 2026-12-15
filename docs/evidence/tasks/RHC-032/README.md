@@ -36,3 +36,13 @@ backend/.venv/bin/python -m pytest -c backend/pyproject.toml \
 **Passed** · The full backend command `backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests -q -W error --tb=short -rs` ran 351 passing tests. The optional LiteParse/OCRia-nano check was skipped.
 
 **Untested** · Live OpenAI and local SLM failover, hosted outages and production backlog or latency. The Chroma drill used deterministic test embeddings. [Drill source](../../../../tests/drills/test_outages.py)
+
+## Safety worker shutdown
+
+**Failed intermittently** · The GitHub feature-branch smoke run flagged the home-address denial test. The separate PR run passed on the same commit. The sanitized smoke summary identifies the failing test and phase.
+
+**Reproduced and fixed locally** · Pausing a Safety worker database read across application shutdown let the read finish after engine disposal and produced an unclosed SQLite connection warning. Shutdown now signals the worker and awaits its in-flight operation before disposing the engine. The regression failed on the previous implementation and passed after the fix.
+
+**Passed** · The shutdown regression and denial suite passed together with `python -m pytest -c backend/pyproject.toml --rootdir . tests/test_safety_review.py::test_shutdown_waits_for_safety_storage tests/test_denials.py -q -W error --tb=short` (11 tests). The full `python ci/smoke.py` command passed with Python 3.14.
+
+**Passed** · The Chrome workflow exercised API stop and restart with the new shutdown logic.
