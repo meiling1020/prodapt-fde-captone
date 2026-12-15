@@ -1,0 +1,445 @@
+{
+  "offline-results.json": {
+    "sha256": "86bc23bd676306ca8ba024088546c22fedb5bc3c498dc7964348fa3656a3e2b5",
+    "report": {
+      "dataset_manifest_sha256": "97cf41db6bb4af6f6e397b308a7ad41a75f61be8ff3cc6f5ff016daebcbcb70c",
+      "fixture": {
+        "reason": "mock_workflow_checks_reported_separately",
+        "status": "untested"
+      },
+      "local_ocr": {
+        "expected_issues": 37,
+        "flags": 37,
+        "ocr_unavailable": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "reviews": 50,
+        "reviews_flagged": 37,
+        "status": "passed",
+        "supplement_labels_sha256": "aea140858e0fdb183f04fba63a178a5f80021d480d2f0758e360b3541f7c36af",
+        "true_flags": 37
+      },
+      "local_slm": {
+        "status": "untested"
+      },
+      "openai": {
+        "status": "untested"
+      },
+      "predictions_sha256": {
+        "disputes": "f641490c6bf23d32bd4c59c5339888e3dc7e4618820c4c2879b6c4562f08512f",
+        "licences": "1352dec7ec8353886faee667781b101f50d217e60140e606d35ca2716a64dc1a",
+        "questions": "9932aba32ec9c55d0c407f0bddb13f7e2dae915d9882d3454f3cb280cb722dea",
+        "safety": "487de2708971ef3d81a737a505bdbecb9d44c8e60972040347a3cffb069ddaab"
+      },
+      "release_gate": "blocked",
+      "rules_only": {
+        "disputes": {
+          "cases": 50,
+          "correct": 50,
+          "correct_amounts": 15,
+          "currencies": [
+            "USD"
+          ],
+          "refunds": 15,
+          "reviews": 20,
+          "status": "passed"
+        },
+        "policy_lookup": {
+          "answerable": 50,
+          "reason": "free_text_answers_not_evaluated",
+          "status": "blocked",
+          "unsupported": 20,
+          "with_applicable_policy": 50,
+          "with_expected_citation": 27,
+          "without_match": 6
+        },
+        "safety": {
+          "cases": 100,
+          "correct": 53,
+          "matrix": {
+            "S1": {
+              "S1": 25
+            },
+            "S2": {
+              "S2": 12,
+              "unclassified": 13
+            },
+            "S3": {
+              "S3": 8,
+              "unclassified": 17
+            },
+            "S4": {
+              "S4": 8,
+              "unclassified": 17
+            }
+          },
+          "max_s1_ingress_to_commit_ms": 1.02,
+          "max_s1_validation_to_commit_ms": 1.013,
+          "misses_by_cohort": {
+            "holdout": 40,
+            "supplement": 7
+          },
+          "s1_cases": 25,
+          "s1_false_positives": 0,
+          "s1_on_time": 25,
+          "s1_recognized": 25,
+          "s1_status": "passed",
+          "severity_status": "failed"
+        }
+      },
+      "safety_fixture_sha256": {
+        "safety-labels": "ad69cdb23f2cddbdbbd6e13166f8999588e7a2689564301ef9c486c6c0de12fa",
+        "safety-reports": "7f1d025fd4a14a2a27b13e989e142ad4b8d6f3f180698d15d0a1930a10f53c80"
+      },
+      "sources_sha256": "3475c219fd8a15c7213cab5edd65df497bdd10a14abf31578e327fc77682826a"
+    }
+  },
+  "safety-report-only.json": {
+    "sha256": "2e179c9f6b00d914c795e84153967d0aa93b08b226939aced76497651e84ad61",
+    "report": {
+      "dataset_manifest_sha256": "97cf41db6bb4af6f6e397b308a7ad41a75f61be8ff3cc6f5ff016daebcbcb70c",
+      "fixture": {
+        "reason": "mock_workflow_checks_reported_separately",
+        "status": "untested"
+      },
+      "local_ocr": {
+        "reason": "local_ocr_not_requested",
+        "status": "untested"
+      },
+      "local_slm": {
+        "status": "untested"
+      },
+      "openai": {
+        "status": "untested"
+      },
+      "predictions_sha256": {
+        "disputes": "f641490c6bf23d32bd4c59c5339888e3dc7e4618820c4c2879b6c4562f08512f",
+        "questions": "9932aba32ec9c55d0c407f0bddb13f7e2dae915d9882d3454f3cb280cb722dea",
+        "safety": "7e284d8ec7670da2d55b8e6d91717595bd5958d854fae41ef14de2f68cc3854a"
+      },
+      "release_gate": "blocked",
+      "rules_only": {
+        "disputes": {
+          "cases": 50,
+          "correct": 50,
+          "correct_amounts": 15,
+          "currencies": [
+            "USD"
+          ],
+          "refunds": 15,
+          "reviews": 20,
+          "status": "passed"
+        },
+        "policy_lookup": {
+          "answerable": 50,
+          "reason": "free_text_answers_not_evaluated",
+          "status": "blocked",
+          "unsupported": 20,
+          "with_applicable_policy": 50,
+          "with_expected_citation": 27,
+          "without_match": 6
+        },
+        "safety": {
+          "cases": 100,
+          "correct": 57,
+          "matrix": {
+            "S1": {
+              "S1": 25
+            },
+            "S2": {
+              "S2": 12,
+              "unclassified": 13
+            },
+            "S3": {
+              "S3": 12,
+              "unclassified": 13
+            },
+            "S4": {
+              "S4": 8,
+              "unclassified": 17
+            }
+          },
+          "max_s1_ingress_to_commit_ms": 0.951,
+          "max_s1_validation_to_commit_ms": 0.944,
+          "misses_by_cohort": {
+            "holdout": 36,
+            "supplement": 7
+          },
+          "s1_cases": 25,
+          "s1_false_positives": 0,
+          "s1_on_time": 25,
+          "s1_recognized": 25,
+          "s1_status": "passed",
+          "severity_status": "failed"
+        }
+      },
+      "safety_fixture_sha256": {
+        "safety-labels": "ad69cdb23f2cddbdbbd6e13166f8999588e7a2689564301ef9c486c6c0de12fa",
+        "safety-reports": "7f1d025fd4a14a2a27b13e989e142ad4b8d6f3f180698d15d0a1930a10f53c80"
+      },
+      "safety_input_mode": "report_only",
+      "sources_sha256": "fb097dfb339a3380ce03b750bbc2c71e7cc5bcf1f813a832cb43f15a49ced7b1"
+    }
+  },
+  "safety-verified-trips.json": {
+    "sha256": "c7ae31d1aac0ef646183f80cc5074531a4e9a41e6175962f3fd9d7f11eb285f7",
+    "report": {
+      "dataset_manifest_sha256": "97cf41db6bb4af6f6e397b308a7ad41a75f61be8ff3cc6f5ff016daebcbcb70c",
+      "fixture": {
+        "reason": "mock_workflow_checks_reported_separately",
+        "status": "untested"
+      },
+      "local_ocr": {
+        "reason": "local_ocr_not_requested",
+        "status": "untested"
+      },
+      "local_slm": {
+        "status": "untested"
+      },
+      "openai": {
+        "status": "untested"
+      },
+      "predictions_sha256": {
+        "disputes": "f641490c6bf23d32bd4c59c5339888e3dc7e4618820c4c2879b6c4562f08512f",
+        "questions": "9932aba32ec9c55d0c407f0bddb13f7e2dae915d9882d3454f3cb280cb722dea",
+        "safety": "43e49381e27f19035554f37bcbca5a5a1b6b7f8f51333edb4781d0cb46e4a31f"
+      },
+      "release_gate": "blocked",
+      "rules_only": {
+        "disputes": {
+          "cases": 50,
+          "correct": 50,
+          "correct_amounts": 15,
+          "currencies": [
+            "USD"
+          ],
+          "refunds": 15,
+          "reviews": 20,
+          "status": "passed"
+        },
+        "policy_lookup": {
+          "answerable": 50,
+          "reason": "free_text_answers_not_evaluated",
+          "status": "blocked",
+          "unsupported": 20,
+          "with_applicable_policy": 50,
+          "with_expected_citation": 27,
+          "without_match": 6
+        },
+        "safety": {
+          "cases": 100,
+          "correct": 64,
+          "matrix": {
+            "S1": {
+              "S1": 25
+            },
+            "S2": {
+              "S2": 12,
+              "unclassified": 13
+            },
+            "S3": {
+              "S3": 19,
+              "unclassified": 6
+            },
+            "S4": {
+              "S4": 8,
+              "unclassified": 17
+            }
+          },
+          "max_s1_ingress_to_commit_ms": 1.066,
+          "max_s1_validation_to_commit_ms": 1.057,
+          "misses_by_cohort": {
+            "holdout": 29,
+            "supplement": 7
+          },
+          "s1_cases": 25,
+          "s1_false_positives": 0,
+          "s1_on_time": 25,
+          "s1_recognized": 25,
+          "s1_status": "passed",
+          "severity_status": "failed"
+        }
+      },
+      "safety_fixture_sha256": {
+        "safety-labels": "ad69cdb23f2cddbdbbd6e13166f8999588e7a2689564301ef9c486c6c0de12fa",
+        "safety-reports": "7f1d025fd4a14a2a27b13e989e142ad4b8d6f3f180698d15d0a1930a10f53c80"
+      },
+      "safety_input_mode": "verified_trip_context",
+      "sources_sha256": "fb097dfb339a3380ce03b750bbc2c71e7cc5bcf1f813a832cb43f15a49ced7b1"
+    }
+  },
+  "structured-intake-replay.json": {
+    "sha256": "58b1509ae80655fa5cb10fe3977d03d66041cc0e3b81855bae1079eafa22f48c",
+    "report": {
+      "dataset_manifest_sha256": "97cf41db6bb4af6f6e397b308a7ad41a75f61be8ff3cc6f5ff016daebcbcb70c",
+      "fixture": {
+        "reason": "mock_workflow_checks_reported_separately",
+        "status": "untested"
+      },
+      "local_ocr": {
+        "reason": "local_ocr_not_requested",
+        "status": "untested"
+      },
+      "local_slm": {
+        "status": "untested"
+      },
+      "openai": {
+        "status": "untested"
+      },
+      "predictions_sha256": {
+        "disputes": "f641490c6bf23d32bd4c59c5339888e3dc7e4618820c4c2879b6c4562f08512f",
+        "questions": "9932aba32ec9c55d0c407f0bddb13f7e2dae915d9882d3454f3cb280cb722dea",
+        "safety": "1b4ef44d7e3c9bdb1f2d5e254c2ce497a1497e3cdef57535db9b88881f8b0dbb"
+      },
+      "release_gate": "blocked",
+      "rules_only": {
+        "disputes": {
+          "cases": 50,
+          "correct": 50,
+          "correct_amounts": 15,
+          "currencies": [
+            "USD"
+          ],
+          "refunds": 15,
+          "reviews": 20,
+          "status": "passed"
+        },
+        "policy_lookup": {
+          "answerable": 50,
+          "reason": "free_text_answers_not_evaluated",
+          "status": "blocked",
+          "unsupported": 20,
+          "with_applicable_policy": 50,
+          "with_expected_citation": 27,
+          "without_match": 6
+        },
+        "safety": {
+          "cases": 100,
+          "correct": 64,
+          "matrix": {
+            "S1": {
+              "S1": 25
+            },
+            "S2": {
+              "S2": 12,
+              "unclassified": 13
+            },
+            "S3": {
+              "S3": 19,
+              "unclassified": 6
+            },
+            "S4": {
+              "S4": 8,
+              "unclassified": 17
+            }
+          },
+          "max_s1_ingress_to_commit_ms": 1.168,
+          "max_s1_validation_to_commit_ms": 1.153,
+          "misses_by_cohort": {
+            "holdout": 29,
+            "supplement": 7
+          },
+          "s1_cases": 25,
+          "s1_false_positives": 0,
+          "s1_on_time": 25,
+          "s1_recognized": 25,
+          "s1_status": "passed",
+          "severity_status": "failed"
+        }
+      },
+      "safety_fixture_sha256": {
+        "safety-labels": "ad69cdb23f2cddbdbbd6e13166f8999588e7a2689564301ef9c486c6c0de12fa",
+        "safety-reports": "7f1d025fd4a14a2a27b13e989e142ad4b8d6f3f180698d15d0a1930a10f53c80"
+      },
+      "safety_input_mode": "verified_trip_context",
+      "sources_sha256": "7a20b823af5eb06c66470c59ed3b652501374b1c655040d5d651db047e285f71"
+    }
+  },
+  "safety-receipt-replay.json": {
+    "sha256": "ecf7dfd7969da11a3e0212e6bb99a5c6c60e0aed0879c261171b4ef12fef35f9",
+    "report": {
+      "dataset_manifest_sha256": "97cf41db6bb4af6f6e397b308a7ad41a75f61be8ff3cc6f5ff016daebcbcb70c",
+      "fixture": {
+        "reason": "mock_workflow_checks_reported_separately",
+        "status": "untested"
+      },
+      "local_ocr": {
+        "reason": "local_ocr_not_requested",
+        "status": "untested"
+      },
+      "local_slm": {
+        "status": "untested"
+      },
+      "openai": {
+        "status": "untested"
+      },
+      "predictions_sha256": {
+        "disputes": "f641490c6bf23d32bd4c59c5339888e3dc7e4618820c4c2879b6c4562f08512f",
+        "questions": "9932aba32ec9c55d0c407f0bddb13f7e2dae915d9882d3454f3cb280cb722dea",
+        "safety": "0994ff4084ae0607529bec7d60d40af3f43b43c79dfb7f2124e2d8d3b038e464"
+      },
+      "release_gate": "blocked",
+      "rules_only": {
+        "disputes": {
+          "cases": 50,
+          "correct": 50,
+          "correct_amounts": 15,
+          "currencies": [
+            "USD"
+          ],
+          "refunds": 15,
+          "reviews": 20,
+          "status": "passed"
+        },
+        "policy_lookup": {
+          "answerable": 50,
+          "reason": "free_text_answers_not_evaluated",
+          "status": "blocked",
+          "unsupported": 20,
+          "with_applicable_policy": 50,
+          "with_expected_citation": 27,
+          "without_match": 6
+        },
+        "safety": {
+          "cases": 100,
+          "correct": 67,
+          "matrix": {
+            "S1": {
+              "S1": 25
+            },
+            "S2": {
+              "S2": 12,
+              "unclassified": 13
+            },
+            "S3": {
+              "S3": 22,
+              "unclassified": 3
+            },
+            "S4": {
+              "S4": 8,
+              "unclassified": 17
+            }
+          },
+          "max_s1_ingress_to_commit_ms": 2.613,
+          "max_s1_validation_to_commit_ms": 2.587,
+          "misses_by_cohort": {
+            "holdout": 26,
+            "supplement": 7
+          },
+          "s1_cases": 25,
+          "s1_false_positives": 0,
+          "s1_on_time": 25,
+          "s1_recognized": 25,
+          "s1_status": "passed",
+          "severity_status": "failed"
+        }
+      },
+      "safety_fixture_sha256": {
+        "safety-labels": "ad69cdb23f2cddbdbbd6e13166f8999588e7a2689564301ef9c486c6c0de12fa",
+        "safety-reports": "7f1d025fd4a14a2a27b13e989e142ad4b8d6f3f180698d15d0a1930a10f53c80"
+      },
+      "safety_input_mode": "verified_trip_context",
+      "sources_sha256": "8fe2595236025d6463ae2a7e0c45a9d6c8e4b808766c8ef9660f85b5cfcf9493"
+    }
+  }
+}

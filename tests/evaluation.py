@@ -2,8 +2,10 @@
 
 import pytest
 
-from scripts.evaluate_quality import linked, score_disputes, score_licences, score_safety
-from scripts.evaluate_safety_cohort import CohortCase, reviewed_labels, score, write_review_packet
+from scripts.evaluate_quality import (
+    CohortCase, linked, reviewed_labels, score_disputes, score_licences, score_safety,
+    score_safety_cohort, write_review_packet,
+)
 
 
 def test_fare_counts_amount_tolerance_and_unjustified_review():
@@ -45,10 +47,10 @@ def test_fresh_cohort_draft_cannot_pass_safety_acceptance():
               for number in range(1, 101)]
     predictions = [dict(row, cohort="safety-v2", commit_ms=10, ingress_ms=12,
                         prior_link_verified=row["severity"] == "S4") for row in labels]
-    assert score(predictions, labels, reviewed=False)["safety_acceptance"] == "blocked"
-    assert score(predictions, labels, reviewed=True)["safety_acceptance"] == "passed"
+    assert score_safety_cohort(predictions, labels, reviewed=False)["safety_acceptance"] == "blocked"
+    assert score_safety_cohort(predictions, labels, reviewed=True)["safety_acceptance"] == "passed"
     predictions[-1]["prior_link_verified"] = False
-    assert score(predictions, labels, reviewed=True)["safety_acceptance"] == "failed"
+    assert score_safety_cohort(predictions, labels, reviewed=True)["safety_acceptance"] == "failed"
 
 
 def test_fresh_cohort_rejects_unconfirmed_or_changed_review_data(tmp_path):

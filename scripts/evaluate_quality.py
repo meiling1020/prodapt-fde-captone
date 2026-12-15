@@ -1,8 +1,9 @@
-"""Measure the protected RHC-029 holdout without loading labels into predictions."""
+"""Evaluate the archived RHC-029 holdout and the fresh safety cohort."""
 
 import argparse
 from collections import Counter, defaultdict
-from datetime import date, datetime, timezone
+import csv
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from hashlib import sha256
 import json
@@ -13,14 +14,16 @@ from tempfile import TemporaryDirectory
 from time import monotonic_ns
 from unittest.mock import patch
 
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
 from pypdf import PdfReader
 from sqlalchemy.orm import Session
 
 from app.agents import compliance, support
+from app.contracts import CaseType
 from app.database import open_database
 from app.models import Account, Role, SafetyQueueItem, SourceEvent
 from app.services.evidence import fares, routes, search
-from app.services.tickets.intake import RiderReport, record_report
+from app.services.tickets.intake import RiderReport, SafetyIndicators, record_report
 from app.settings import CAPSTONE_DIR
 from app.tools import licence_documents
 from ci.smoke import build_inputs
@@ -245,6 +248,11 @@ def score_licences(pairs):
                 recall=round(true / required, 4) if required else None)
 
 
+def source_fingerprint():
+    sources = {path.relative_to(CAPSTONE_DIR).as_posix(): digest(path) for path in build_inputs()}
+    return sha256(json.dumps(sources, sort_keys=True).encode()).hexdigest()
+
+
 def run(dataset, workspace, local_ocr, *, verified_trips=False):
     manifest_path = dataset / "manifest.json"
     fingerprints = json.loads(manifest_path.read_text())["hashes"]
@@ -278,11 +286,9 @@ def run(dataset, workspace, local_ocr, *, verified_trips=False):
     question_pairs = linked(rows(workspace, "questions"), load("evaluation/questions"), "question_id")
     answerable = [(result, label) for result, label in question_pairs if label["answerable"]]
     unsupported = [result for result, label in question_pairs if not label["answerable"]]
-    sources = {path.relative_to(CAPSTONE_DIR).as_posix(): digest(path) for path in build_inputs()}
-    sources["scripts/evaluate_quality.py"] = digest(Path(__file__))
     return {
         "dataset_manifest_sha256": digest(manifest_path),
-        "sources_sha256": sha256(json.dumps(sources, sort_keys=True).encode()).hexdigest(),
+        "sources_sha256": source_fingerprint(),
         "safety_fixture_sha256": {name: digest(FIXTURES / f"{name}.jsonl")
                                   for name in ("safety-reports", "safety-labels")},
         "predictions_sha256": predictions,
@@ -304,25 +310,205 @@ def run(dataset, workspace, local_ocr, *, verified_trips=False):
     }
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--dataset", type=Path, default=OUTPUT)
-    parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--local-ocr", action="store_true")
-    parser.add_argument("--verified-safety-trips", action="store_true",
-                        help="Publish owned holdout trip metadata in the disposable safety database")
-    args = parser.parse_args()
+SAFETY_COHORT_INPUTS = FIXTURES / "safety-v2-inputs.jsonl"
+COHORT_REPORT_AT = datetime(2025, 1, 15, 12, tzinfo=timezone.utc)
+REVIEW_COLUMNS = ("case_id", "submitted_category", "description", "rider_answers",
+                  "verified_completed_trip", "owned_prior_receipt", "confirmed_severity")
+
+
+class CohortCase(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    case_id: str = Field(pattern=r"^SV2-[0-9]{3}$")
+    type: CaseType
+    description: str = Field(min_length=1, max_length=2000, repr=False)
+    safety_indicators: SafetyIndicators = Field(default_factory=SafetyIndicators)
+    verified_completed_trip: StrictBool = False
+    owned_prior_receipt: StrictBool = False
+
+
+def read_jsonl(path):
+    with path.open(encoding="utf-8") as stream:
+        yield from map(json.loads, stream)
+
+
+def load_cases(path):
+    records = indexed(read_jsonl(path), "case_id")
+    if len(records) != sum(SEVERITIES.values()):
+        raise ValueError("Cohort must contain 100 unique cases")
+    return [CohortCase.model_validate(row) for row in records.values()]
+
+
+def review_fields(case):
+    return dict(case_id=case.case_id, submitted_category=case.type, description=case.description,
+                rider_answers=json.dumps(case.safety_indicators.model_dump(exclude_none=True), sort_keys=True),
+                verified_completed_trip="yes" if case.verified_completed_trip else "no",
+                owned_prior_receipt="yes" if case.owned_prior_receipt else "no")
+
+
+def write_review_packet(path, cases):
+    with path.open("x", encoding="utf-8", newline="") as stream:
+        writer = csv.DictWriter(stream, REVIEW_COLUMNS, lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(dict(review_fields(case), confirmed_severity="") for case in cases)
+
+
+def reviewed_labels(path, cases):
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        reader = csv.DictReader(stream)
+        if tuple(reader.fieldnames or ()) != REVIEW_COLUMNS:
+            raise ValueError("Invalid review worksheet columns")
+        reviewed = indexed(reader, "case_id")
+    expected = {case.case_id: review_fields(case) for case in cases}
+    if reviewed.keys() != expected.keys():
+        raise ValueError("Review worksheet must contain every input case")
+    for ref, fields in expected.items():
+        entry = reviewed[ref]
+        severity = entry.pop("confirmed_severity")
+        if entry != fields or severity not in SEVERITIES:
+            raise ValueError("Review worksheet contains altered inputs or unconfirmed severity")
+        yield dict(case_id=ref, severity=severity)
+
+
+def predict_safety_cohort(cases, database):
+    engine = open_database(database)
+    try:
+        with Session(engine) as db, db.begin():
+            db.add_all([
+                Account(id="ADM-01", role=Role.ADMIN, grants=["safety_team"], password_hash="unusable"),
+                Account(id="OP-01", role=Role.SUPPORT, grants=["support"], password_hash="unusable"),
+            ])
+        for case in cases:
+            rider = f"R-{case.case_id}"
+            trip_id = f"T-{case.case_id}" if case.verified_completed_trip else None
+            prior = None
+            with Session(engine) as db, db.begin():
+                if trip_id:
+                    earlier = (COHORT_REPORT_AT - timedelta(minutes=15)).isoformat()
+                    db.add(SourceEvent(source="trips", reference=trip_id, trip_id=trip_id, fingerprint="synthetic-cohort",
+                                       payload={"rider_id": rider, "dropoff_time": earlier},
+                                       received_at=earlier, processed_at=earlier))
+                if case.owned_prior_receipt:
+                    earlier = COHORT_REPORT_AT - timedelta(days=3)
+                    previous = RiderReport(rider_id=rider, type="safety", reported_at=earlier,
+                                           description="The rider previously submitted a safety concern.")
+                    prior, _, _ = record_report(db, previous, validated_at=earlier, allow_sample_replay=False)
+            ingress = monotonic_ns()
+            form = RiderReport(rider_id=rider, type=case.type, trip_id=trip_id, follow_up_ticket_id=prior,
+                               description=case.description, reported_at=COHORT_REPORT_AT, safety_indicators=case.safety_indicators)
+            result = record_safety_sample(engine, form, ingress=ingress, verified_trip=trip_id is not None)
+            yield dict(case_id=case.case_id, cohort="safety-v2", **result)
+    finally:
+        engine.dispose()
+
+
+def score_safety_cohort(predictions, labels, *, reviewed):
+    pairs = linked(predictions, labels, "case_id")
+    metrics = score_safety(pairs)
+    expected_s4 = [(result, label) for result, label in pairs if label["severity"] == "S4"]
+    s4_with_link = sum(result["severity"] == "S4" and result["prior_link_verified"] for result, _ in expected_s4)
+    any_unlinked_s4 = any(result["severity"] == "S4" and not result["prior_link_verified"] for result, _ in pairs)
+    metrics["s4_correct_with_verified_link"] = s4_with_link
+    status = "blocked"
+    if reviewed and "blocked" not in (metrics["severity_status"], metrics["s1_status"]):
+        status = "passed" if (metrics["severity_status"] == metrics["s1_status"] == "passed"
+                              and not any_unlinked_s4) else "failed"
+    return dict(metrics=metrics, label_status="reviewed_sheet_supplied" if reviewed else "draft",
+                safety_acceptance=status)
+
+
+def write_json(path, output):
+    with path.open("x", encoding="utf-8") as stream:
+        json.dump(output, stream, indent=2, sort_keys=True)
+        stream.write("\n")
+
+
+def execute_holdout(args):
     try:
         with TemporaryDirectory(prefix="rhc-029-") as folder:
             report = run(args.dataset, Path(folder), args.local_ocr, verified_trips=args.verified_safety_trips)
-        with args.output.open("x", encoding="utf-8") as stream:
-            json.dump(report, stream, indent=2, sort_keys=True)
-            stream.write("\n")
+        write_json(args.output, report)
     except (OSError, ValueError, KeyError):
         print("RHC-029 could not complete. Check the frozen dataset, fixtures and output destination.", file=sys.stderr)
         return 2
     print("RHC-029 release gate blocked. Sanitised report written.")
     return 1
+
+
+def execute_safety_cohort(args):
+    try:
+        cases = load_cases(args.inputs)
+        inputs_hash = digest(args.inputs)
+        if args.command == "review-packet":
+            write_review_packet(args.output, cases)
+            return 0
+        if args.command == "predict":
+            with TemporaryDirectory(prefix="safety-cohort-") as folder:
+                results = list(predict_safety_cohort(cases, Path(folder) / "safety.sqlite3"))
+            write_json(args.output, dict(inputs_sha256=inputs_hash, mode="rules_only", predictions=results,
+                                        sources_sha256=source_fingerprint()))
+            return 0
+
+        prediction_record = json.loads(args.predictions.read_text(encoding="utf-8"))
+        if prediction_record["inputs_sha256"] != inputs_hash or prediction_record["mode"] != "rules_only":
+            raise ValueError("Predictions do not match the current input cohort")
+        predictions = prediction_record["predictions"]
+        if indexed(predictions, "case_id").keys() != {case.case_id for case in cases}:
+            raise ValueError("Predictions do not cover the frozen cohort")
+        if args.reviewed_packet:
+            if not re.fullmatch(r"[A-Za-z0-9_-]{2,40}", args.reviewer or ""):
+                raise ValueError("An independent reviewer reference is required")
+            labels_path = args.reviewed_packet
+            answers = list(reviewed_labels(labels_path, cases))
+        else:
+            labels_path = args.draft_labels
+            answers = list(read_jsonl(labels_path))
+        output = score_safety_cohort(predictions, answers, reviewed=args.reviewed_packet is not None)
+        output.update(inputs_sha256=inputs_hash, sources_sha256=prediction_record["sources_sha256"],
+                      predictions_sha256=digest(args.predictions), labels_sha256=digest(labels_path))
+        if args.reviewed_packet:
+            output["reviewer"] = args.reviewer
+        write_json(args.output, output)
+        print(f"Safety acceptance {output['safety_acceptance']}. Sanitised report written.")
+        return int(output["safety_acceptance"] != "passed")
+    except (OSError, ValueError, KeyError, csv.Error):
+        print("Could not evaluate the safety cohort. Check the inputs, predictions, worksheet and output path.",
+              file=sys.stderr)
+        return 2
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    workflows = parser.add_subparsers(dest="workflow", required=True)
+
+    holdout = workflows.add_parser("holdout", help="Run the archived operations holdout")
+    holdout.add_argument("--dataset", type=Path, default=OUTPUT)
+    holdout.add_argument("--output", type=Path, required=True)
+    holdout.add_argument("--local-ocr", action="store_true")
+    holdout.add_argument("--verified-safety-trips", action="store_true",
+                         help="Publish owned holdout trip metadata in the disposable safety database")
+    holdout.set_defaults(execute=execute_holdout)
+
+    cohort = workflows.add_parser("safety-cohort", help="Prepare, predict or score the fresh safety cohort")
+    cohort.add_argument("--inputs", type=Path, default=SAFETY_COHORT_INPUTS)
+    steps = cohort.add_subparsers(dest="command", required=True)
+    steps.add_parser("review-packet", help="Write a blank review worksheet")
+    steps.add_parser("predict", help="Freeze predictions without opening labels")
+    scorer = steps.add_parser("score", help="Score predictions against separate labels")
+    for step in steps.choices.values():
+        step.add_argument("--output", type=Path, required=True)
+    scorer.add_argument("--predictions", type=Path, required=True)
+    labels = scorer.add_mutually_exclusive_group(required=True)
+    labels.add_argument("--draft-labels", type=Path)
+    labels.add_argument("--reviewed-packet", type=Path)
+    scorer.add_argument("--reviewer", help="Reviewer reference for the independently completed packet")
+    cohort.set_defaults(execute=execute_safety_cohort)
+
+    arguments = list(sys.argv[1:] if argv is None else argv)
+    # Commands documented before consolidation invoke the holdout with flags only.
+    if arguments and arguments[0].startswith("--") and arguments[0] != "--help":
+        arguments.insert(0, "holdout")
+    args = parser.parse_args(arguments)
+    return args.execute(args)
 
 
 if __name__ == "__main__":
