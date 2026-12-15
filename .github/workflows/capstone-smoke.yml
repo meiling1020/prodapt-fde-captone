@@ -20,10 +20,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.14'
       - name: Install locked backend
@@ -35,9 +35,10 @@ jobs:
           set -o pipefail
           mkdir -p .runtime/ci/functional
           backend/.venv/bin/python ci/smoke.py | tee .runtime/ci/functional/smoke.txt
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: '24'
+          package-manager-cache: false
       - name: Build React and verify the local HTTPS workflow
         working-directory: frontend
         run: |
@@ -57,20 +58,21 @@ jobs:
           cd .runtime/ci/functional
           sha256sum ridedesk.tar.gz > ridedesk.sha256
           git rev-parse HEAD > commit.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: success()
         with:
           name: candidate-${{ github.sha }}
+          overwrite: true
           path: |
             .runtime/ci/functional/ridedesk.tar.gz
             .runtime/ci/functional/ridedesk.sha256
             .runtime/ci/functional/commit.txt
           include-hidden-files: true
           if-no-files-found: error
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: functional-evidence-${{ github.sha }}
+          name: functional-evidence-${{ github.sha }}-${{ github.run_attempt }}
           path: .runtime/ci/functional/smoke.txt
           include-hidden-files: true
 
@@ -81,15 +83,16 @@ jobs:
     env:
       CAPSTONE_SECURITY_ONLINE_TOOLS: '1'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.14'
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: '24'
+          package-manager-cache: false
       - name: Install locked backend
         run: |
           python -m pip install uv==0.12.5
@@ -101,10 +104,10 @@ jobs:
         run: |
           echo "Security promotion drill failed as requested."
           exit 1
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: security-evidence-${{ github.sha }}
+          name: security-evidence-${{ github.sha }}-${{ github.run_attempt }}
           path: .runtime/ci/security/*.json
           include-hidden-files: true
 
@@ -120,10 +123,10 @@ jobs:
       QUALITY_RUN_ID: ${{ vars.RHC_QUALITY_DATASET_RUN_ID }}
       QUALITY_MANIFEST_SHA256: ${{ vars.RHC_QUALITY_MANIFEST_SHA256 }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.14'
       - name: Install locked backend
@@ -133,7 +136,7 @@ jobs:
           uv sync --project backend --locked
       - name: Download pinned frozen holdout
         if: env.QUALITY_RUN_ID != '' && env.QUALITY_MANIFEST_SHA256 != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: ride-hailing-quality-holdout
           run-id: ${{ env.QUALITY_RUN_ID }}
@@ -151,10 +154,10 @@ jobs:
         run: |
           echo "Quality promotion drill failed as requested."
           exit 1
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: quality-evidence-${{ github.sha }}
+          name: quality-evidence-${{ github.sha }}-${{ github.run_attempt }}
           path: .runtime/ci/quality.json
           include-hidden-files: true
 
@@ -166,7 +169,7 @@ jobs:
     timeout-minutes: 5
     environment: staging
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: candidate-${{ github.sha }}
           path: staging
@@ -176,8 +179,9 @@ jobs:
           test "$(cat commit.txt)" = "$GITHUB_SHA"
           sha256sum --check ridedesk.sha256
           tar -tzf ridedesk.tar.gz backend/app/main.py frontend/dist/index.html
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: staging-${{ github.sha }}
+          overwrite: true
           path: staging/
           if-no-files-found: error
