@@ -66,6 +66,8 @@ PYTHONPATH=backend backend/.venv/bin/python -m scripts.build_operations_dataset 
 
 The importer reads only the shared catalogue and development event sources. It checks digests before writing, sends safety reports through protected intake and records duplicate events on replay. It uses structured policy clauses. The generated licence files and privacy probes are offline fixtures. Use the bundled licence reviews for the authorisation and OCR demo.
 
+New imported workbench tickets use the shared numeric allocator and the `TKT-XXX` or `TKT-XXXX` format. The protected ledger retains the dataset reference so replays resolve to the same ticket. Existing legacy references remain readable. The local allocator supports up to 9,999 numbered tickets.
+
 ## Dataset history
 
 The generated v4 snapshot was retired in favour of the one-month operations export. The original public files, bundled demos and historical evidence remain available.

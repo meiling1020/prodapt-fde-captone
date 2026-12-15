@@ -3,6 +3,7 @@
 import hashlib
 import json
 import logging
+import re
 from collections import Counter
 from datetime import datetime, timezone
 from typing import Literal
@@ -14,9 +15,9 @@ from sqlalchemy.orm import Session
 
 from ...contracts import TicketRecord, Contract, Currency, Money, Text, Timestamp, Trip
 from ...models import Driver, ReportOriginal, SourceEvent, StoredTrip
-from ...ticket_ids import canonical_ticket_id
+from ...ticket_ids import NUMBERED_TICKET_ID_PATTERN, canonical_ticket_id, source_ticket_replay_key
 from ..audit import store_traces, trace_event
-from ..tickets.intake import RiderReport, record_report
+from ..tickets.intake import RiderReport, allocate_ticket_id, record_report
 from ..tickets.triage import assess
 
 
@@ -75,6 +76,7 @@ class TripLink(Contract):
     pickup_time: Timestamp
     dropoff_time: Timestamp
     currency: Currency
+    evidence_version: Text
 
 
 class Point(Contract):
@@ -178,9 +180,10 @@ class Reject(ValueError):
 
 
 class Importer:
-    def __init__(self, engine, anchors=None):
+    def __init__(self, engine, anchors=None, *, number_external_tickets=False):
         self.engine = engine
         self.anchors = anchors or {}
+        self.number_external_tickets = number_external_tickets
         self.trips = {}
         self.policies = {}
         self.traces = {}
@@ -294,6 +297,17 @@ class Importer:
         fresh, linked = [], {}
         for row, item, report in batch:
             ref, fingerprint = row["reference"], row["fingerprint"]
+            if (self.number_external_tickets and report and source in ("disputes", "safety") and ref not in seen
+                    and not re.fullmatch(NUMBERED_TICKET_ID_PATTERN, ref)):
+                # Source IDs stay in the protected ledger. The workbench uses the shared number allocator.
+                number = allocate_ticket_id(db, source_ticket_replay_key(source, ref))
+                row = dict(row, reference=number,
+                           payload=dict(row["payload"], ticket_id=number, source_reference=ref))
+                ref = number
+                if ref not in seen:
+                    existing = db.get(SourceEvent, (source, ref))
+                    if existing is not None:
+                        seen[ref] = existing.fingerprint
             if ref in seen:
                 if seen[ref] != fingerprint:
                     counts["rejected"] += 1

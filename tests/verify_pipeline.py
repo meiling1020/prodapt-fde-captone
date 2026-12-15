@@ -1,9 +1,10 @@
 """Explicit offline replay using the operations development split in a temporary DB."""
 
 import json
-from unittest.mock import patch
+import re
 import secrets
 from collections import Counter
+from unittest.mock import patch
 
 import pytest
 from sqlalchemy import func, select
@@ -12,15 +13,16 @@ from sqlalchemy.orm import Session
 from app.database import open_database
 from app.models import AuditEvent, Ticket, SafetyQueueItem, SourceEvent
 from app.services.operations.incidents import correlate
-from app.ticket_ids import canonical_ticket_id
+from app.ticket_ids import NUMBERED_TICKET_ID_PATTERN
 from scripts.build_operations_dataset import OUTPUT, import_operations
 from scripts.operations_data import rows
 
 
-def development_cases():
+def development_cases(db):
     fares = {item["trip_id"] for item in rows(OUTPUT / "development", "fares")}
-    return {canonical_ticket_id(row["case_id"]) for row in rows(OUTPUT / "development", "tickets")
-            if row["trip_id"] in fares and row["case_id"] == "C-FARE-" + row["trip_id"]}
+    return dict(db.execute(select(SourceEvent.trip_id, SourceEvent.reference).where(
+        SourceEvent.source == "disputes", SourceEvent.trip_id.in_(fares),
+    )).all())
 
 
 @pytest.fixture(scope="module")
@@ -43,7 +45,8 @@ def test_ledger_and_safety_replay(pipeline):
         queue = Counter(db.scalars(select(SafetyQueueItem.severity)))
         audits = db.scalar(select(func.count()).select_from(AuditEvent))
         assert db.scalar(select(func.count()).select_from(SourceEvent).where(SourceEvent.processed_at.is_(None))) == 0
-        assert not db.scalar(select(Ticket.id).where(Ticket.access_label == "support", Ticket.id.like("TKT-C-SAFE-%")))
+        assert not db.scalar(select(Ticket.id).join(SourceEvent, SourceEvent.reference == Ticket.id)
+                             .where(SourceEvent.source == "safety", Ticket.access_label == "support"))
     engine.dispose()
     replay = import_operations(engine, OUTPUT)
     assert replay["published"] == 0
@@ -53,7 +56,8 @@ def test_ledger_and_safety_replay(pipeline):
     assert totals == imported + seeded
     assert sum(queue.values()) == imported["safety"]
     assert queue["S1"] > 0
-    assert first["published"] == sum(imported.values()) - imported["safety"]
+    # Both intake sources publish their report link in the receipt transaction.
+    assert first["published"] == sum(imported.values()) - imported["safety"] - imported["disputes"]
     for source, result in first["sources"].items():
         assert result["rejected"] == 0
         assert result["duplicate"] == 0
@@ -83,8 +87,9 @@ async def test_development_tool_reads(pipeline):
     cookie = secrets.token_urlsafe(32)
     with Session(engine) as db, db.begin():
         db.add(LoginSession(token_hash=digest(cookie), account_id="OP-01", expires_at=int(time.time())+300))
-    refs = sorted(development_cases())
+        refs = sorted(development_cases(db).values())
     assert len(refs) == 10
+    assert all(re.fullmatch(NUMBERED_TICKET_ID_PATTERN, ref) for ref in refs)
     for ref in refs:
         async with connect(engine, cookie, agent="support", task="fare_dispute", ticket_id=ref) as (mcp, args):
             for name, required in (("trip_summary", "pickup_zone"), ("route_summary", "samples"),
@@ -108,18 +113,18 @@ async def test_development_fares(pipeline, offline, monkeypatch, tmp_path):
     cookie = secrets.token_urlsafe(32)
     with Session(engine) as db, db.begin():
         db.add(LoginSession(token_hash=digest(cookie), account_id="OP-01", expires_at=int(time.time())+300))
-    refs = sorted(development_cases())
+        refs = development_cases(db)
 
     if offline:
         monkeypatch.setattr(search, "MODEL", tmp_path / "absent")
     # Finish all predictions before opening the development answer file.
     with patch.object(search, "rank", wraps=search.rank) as ranking:
-        results = {ref: await investigate(engine, cookie, ref) for ref in refs}
+        results = {ref: await investigate(engine, cookie, ticket) for ref, ticket in refs.items()}
         assert {len(call.args[2]) for call in ranking.call_args_list} == {6}
     labels = list(rows(OUTPUT / "evaluation", "development-disputes"))
     assert len(results) == len(labels) == 10
     for label in labels:
-        result = results[canonical_ticket_id(label["case_id"])]
+        result = results[label["trip_id"]]
         assert result["recommendation"] == label["gt_decision"], label["scenario"]
         # Gaps, delays and ordinary detours must not trigger the jump investigation.
         if label["scenario"] == "jump":
@@ -160,7 +165,7 @@ def test_scoped_related_evidence(pipeline):
     start = datetime(2025, 1, 1, tzinfo=timezone.utc)
     end = datetime(2027, 1, 1, tzinfo=timezone.utc)
     with Session(engine) as db:
-        allowed = development_cases()
+        allowed = set(development_cases(db).values())
         allowed.update(i.incident_id for i in correlate(db, record=False))
     with patch("app.services.evidence.search.correlate", wraps=correlate) as rebuild:
         hits = similar(engine, "OP-01", "NYC", "fare", start, end)

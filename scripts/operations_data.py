@@ -465,7 +465,7 @@ def import_development(engine, lookup, anchors, records):
         raise ValueError("Zone lookup mismatch")
     with Session(engine) as db, db.begin():
         anchors.update(seed_geography(db))
-    importer = Importer(engine, anchors)
+    importer = Importer(engine, anchors, number_external_tickets=True)
     # Resolve safety links before any ordinary batch processing.
     forms = list(records("safety"))
     needed = {row.get("trip_id") for row in forms}

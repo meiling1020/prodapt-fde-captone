@@ -11,7 +11,7 @@ from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.orm import Session
 
 from ...contracts import CaseType
-from ...ticket_ids import TICKET_ID_PATTERN, canonical_ticket_id, legacy_ticket_id
+from ...ticket_ids import NUMBERED_TICKET_ID, TICKET_ID_PATTERN, canonical_ticket_id, legacy_ticket_id
 from ...models import Account, AuditEvent, IntakeTicketNumber, Ticket, ReportOriginal, Role, SafetyAdvisory, SourceEvent
 from ...security.access import digest, permissions
 from ...security.privacy import rider_alias
@@ -69,7 +69,7 @@ SAMPLES = {
 
 
 class IntakeUnavailable(Exception):
-    """No permitted demo reviewer is available to own this case."""
+    """The ticket could not be admitted or assigned."""
 
 
 class ReplayConflict(Exception):
@@ -87,6 +87,7 @@ def allocate_ticket_id(db: Session, replay_key: str | None) -> str:
     if retry_token:
         number = db.scalar(select(IntakeTicketNumber.number).where(IntakeTicketNumber.retry_token == retry_token))
         if number is not None:
+            # A database made before the bounded allocator may still have older IDs.
             return f"TKT-{number:03d}"
         # A retry can arrive after an upgrade from the UUID-based intake.
         legacy_id = f"TKT-{retry_token}"
@@ -95,7 +96,9 @@ def allocate_ticket_id(db: Session, replay_key: str | None) -> str:
 
     while True:
         number = db.scalar(insert(IntakeTicketNumber).values(retry_token=None).returning(IntakeTicketNumber.number))
-        ticket_id = f"TKT-{number:03d}"
+        if number > 9999:
+            raise IntakeUnavailable
+        ticket_id = NUMBERED_TICKET_ID.validate_python(f"TKT-{number:03d}")
         if db.get(Ticket, ticket_id) is None and ticket_id not in SAMPLES:
             if retry_token:
                 db.get(IntakeTicketNumber, number).retry_token = retry_token
