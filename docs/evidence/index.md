@@ -49,7 +49,7 @@ See the [assignment alignment review](assignment-alignment.md) for requirements 
 | RHC-028 | SEC-01–SEC-10, NEG-01–NEG-09 | Six local security checks for one build | Five passed. Dependency advisories block promotion. | [Security reports](tasks/RHC-028/README.md) |
 | RHC-029 | NFR-01, FR-04–FR-07 | Frozen quality holdout, durable S1 receipt, local OCR and policy retrieval coverage | Blocked. Disputes, S1 and licence precision passed. Exact severity reached 57/100 on the same inputs and 64/100 with verified trip context. Policy answers and live models remain untested. | [Quality report](tasks/RHC-029/README.md) |
 | RHC-030 | EV-03 | Functional, security and AI promotion gates | Untested | Scheduled in [M6](../TASKS.md#m6--evaluation-and-release-gates) |
-| RHC-032 | EV-04, NFR-04 | Full dependency-outage and recovery drill | Partial. Ingestion replay and reviewer-unavailability checks passed locally. | [Replay evidence](tasks/RHC-010/README.md) and [remaining recovery tasks](../TASKS.md#m7--recovery-release-and-demonstration) |
+| RHC-032 | EV-04, NFR-03, NFR-04 | Provider and MCP outages, durable S1 routing, Chroma recovery and GPS catch-up | Passed locally with fault injection | [Drill results and timings](tasks/RHC-032/README.md) |
 | RHC-031 | EV-02 | Panel issue remediation and verification | Blocked | Awaiting panel pack under PRD Q-01 |
 
 The local smoke demonstration does not establish release promotion, production readiness or full security coverage.
