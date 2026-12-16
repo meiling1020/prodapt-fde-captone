@@ -34,9 +34,15 @@ An administrator publishes these repository variables under **Settings → Secre
 
 GitHub Actions verifies the signature, commit, source fingerprint and manifest digest before reading the statuses. Staging requires every check to pass. The verifier uploads only the aggregate. It uses the authorised reviewer's signature as the evidence of the protected replay and reviews.
 
-## Current results
+## Baseline results on `579a073f`
 
 - The latest private replay passed all 50 fare disputes and all 25 archived S1 routing checks.
 - The scoped extractive replay covered all 50 answerable questions, supported all 75 claims and declined all 20 unsupported questions. Local OCR also passed.
 - Archived exact severity remains 67/100. An unseen, independently labelled acceptance cohort is still needed.
 - The OpenAI and local SLM free-text reviews remain untested. Fixture results and extractive results cannot satisfy these checks.
+
+### Hosted verification and the updated candidate
+
+The [hosted baseline run](https://github.com/meiling1020/prodapt-fde-captone/actions/runs/49718762497) reported `missing_signed_quality_evidence`. The local replay of the same revision passed disputes, archived S1 routing, extractive citations and OCR. Independent Safety review was blocked and both provider reviews were untested. An unsigned local summary was generated for diagnosis.
+
+The [Safety development follow-up](../RHC-029/README.md#recent-safety-development-evidence) records the updated intake rules and offline evaluations. Keep the archived severity score as a regression diagnostic. A release attestation still requires a new independently labelled acceptance cohort, completed OpenAI and local SLM reviews, and the authorised reviewer's signature for the exact commit that Actions checks out.

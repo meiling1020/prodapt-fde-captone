@@ -28,8 +28,9 @@ def projection(db, ticket_id, tool):
         indicators = SafetyIndicators.model_validate({
             key: value for key, value in original.indicators.items() if key in SafetyIndicators.model_fields
         })
-        reason = assess_signals(original.submitted_type, original.description, indicators,
-                                "follow_up_ticket_id" in original.indicators)
+        supplied_reference = bool(item.follow_up_ticket_id or original.indicators.get("follow_up_case_id")
+                                  or original.indicators.get("follow_up_ticket_id"))
+        reason = assess_signals(original.submitted_type, original.description, indicators, supplied_reference)
         if reason == "safety_follow_up" and not item.follow_up_ticket_id:
             reason = "needs_review"
         deadline = deadline_for(datetime.fromisoformat(item.validated_at), REASON_SEVERITY.get(reason))
@@ -37,7 +38,8 @@ def projection(db, ticket_id, tool):
                 "queue_deadline": deadline.isoformat() if deadline else None}
     if tool == "get_safety_policy":
         return {"policy": POLICY, "version": "v1",
-                "next_15_minutes": policy_steps(item.severity, original.needs_trip_follow_up, bool(case.assigned_to))}
+                "next_15_minutes": policy_steps(item.severity, original.needs_trip_follow_up, bool(case.assigned_to),
+                                                prior_link_verified=bool(item.follow_up_ticket_id))}
     if tool == "get_safety_case_status":
         return {"severity": item.severity, "queue_received_at": item.queue_received_at,
                 "queue_deadline": item.queue_deadline, "human_acknowledged_at": item.human_acknowledged_at}

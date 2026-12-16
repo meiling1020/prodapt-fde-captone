@@ -125,6 +125,8 @@ Finish any pending approval or approved simulation before transferring its ticke
 
 ## Try the Admin Safety view
 
+Assigned Safety reviewers can see an optional Random Forest suggestion on reports awaiting classification. The [local setup and evaluation notes](evidence/tasks/RHC-029/README.md#local-reviewer-rollout--16-december-2026) explain how to provision the model. Intake rules control classification and queue routing.
+
 - Submit the **TKT-202** Safety concern fixture through the Support API, then sign in as **ADM-01** and open it from the **Safety** tab next to **All tickets** in **Workbench**. If an older TKT-202 already shows **Fare dispute** as its submitted category, stop the API and run `npm run seed` from `frontend/` to correct the matching demo record.
 - On S1 tickets, start with **Urgent rider follow-up** above **Response timeline**. Use **Claim report** when a report has no eligible owner. Use **Acknowledge** to record the human response separately from receipt.
 - In **Rider report**, read the statement and compare the rider’s category and answers with the routed severity. The statement appears inline for the assigned Safety reviewer, and RideDesk records the access when the ticket opens. Select **Search policy** under **Applicable safety policy** to retrieve the rule for the ticket’s severity. RideDesk shows the local reference when the search is unavailable or finds no match.

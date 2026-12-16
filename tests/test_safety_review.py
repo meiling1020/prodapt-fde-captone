@@ -18,6 +18,7 @@ from app.main import create_app
 from app.models import Account, AuditEvent, Ticket, ReportOriginal, SafetyAdvisory, SafetyQueueItem, ToolAudit
 from app.security.access import COOKIE
 from app.services import generation
+from app.services.tickets import severity_suggestion
 from app.services.tickets.intake import SAMPLES
 from app.services.tickets.triage import enqueue
 from app.settings import Settings
@@ -78,6 +79,68 @@ async def test_shutdown_waits_for_safety_storage(tmp_path, monkeypatch):
     assert order == ["read finished", "engine disposed"]
 
 
+@pytest.mark.parametrize("changes_during_inference", [None, "severity", "assignment", "grant", "evidence"])
+async def test_severity_suggestion_is_private_and_read_only(
+        access, sign_in, request_headers, monkeypatch, changes_during_inference):
+    client, engine, _ = access
+    await sign_in()
+    ref = await submit(client, request_headers, body(
+        "The driver didn't yield. Alice Pepperington called on 555-123-1199 from "
+        "123 Garnet Street. alice@road.example TKT-123. " + MARKER,
+        type="safety", trip_id=None, safety_indicators={"immediate_danger": False},
+    ))
+    urgent = await submit(client, request_headers, {"fixture": "TKT-202"})
+    url = f"/safety/{ref}/severity-suggestion"
+    assert (await client.get(url)).status_code == 403
+    await sign_in("ADM-01")
+
+    def suggest(text, context):
+        assert text.startswith("the driver didn't yield")
+        for marker in ("alice", "pepperington", "555", "123", "garnet", "street", "example", MARKER):
+            assert marker not in text
+        assert context["immediate_danger"] == "False" and context["injury"] == "None"
+        assert context["verified_completed_trip"] == context["owned_prior_receipt"] == "False"
+        with Session(engine) as db, db.begin():
+            if changes_during_inference == "severity":
+                db.get(SafetyQueueItem, ref).severity = "S2"
+            elif changes_during_inference == "assignment":
+                db.get(Ticket, ref).assigned_to = None
+            elif changes_during_inference == "grant":
+                db.get(Account, "ADM-01").active = False
+            elif changes_during_inference == "evidence":
+                db.get(ReportOriginal, ref).description = "The evidence changed."
+        return "S3"
+
+    monkeypatch.setattr(severity_suggestion, "suggest", suggest)
+    with Session(engine) as db:
+        row = db.get(SafetyQueueItem, ref)
+        assert row.reason == "needs_review" and row.severity is None
+        original_timing = row.validated_at, row.queue_received_at, row.queue_deadline
+    definitive = await client.get(f"/safety/{urgent}/severity-suggestion")
+    assert definitive.json() == {"suggestion": None}
+    result = await client.get(url)
+    if changes_during_inference == "assignment":
+        assert result.status_code == 404
+    elif changes_during_inference == "grant":
+        assert result.status_code == 401
+    else:
+        assert result.status_code == 200 and result.headers["cache-control"] == "no-store"
+        assert result.json() == {"suggestion": None if changes_during_inference else "S3"}
+    with Session(engine) as db:
+        row = db.get(SafetyQueueItem, ref)
+        assert row.severity == ("S2" if changes_during_inference == "severity" else None)
+        assert (row.validated_at, row.queue_received_at, row.queue_deadline) == original_timing
+        assert row.human_acknowledged_at is None and row.follow_up_ticket_id is None
+
+
+def test_severity_advisory_abstains_on_uncertainty_or_missing_artifact(monkeypatch, tmp_path):
+    assert severity_suggestion.review_suggestion({"S1": .05, "S2": .05, "S3": .65, "S4": .25}) == "S3"
+    assert severity_suggestion.review_suggestion({"S1": .1, "S2": .1, "S3": .59, "S4": .21}) is None
+    assert severity_suggestion.review_suggestion({"S1": .0, "S2": .1, "S3": .55, "S4": .35}) is None
+    monkeypatch.setattr(severity_suggestion, "ARTIFACT", tmp_path / "unavailable.npz")
+    assert severity_suggestion.suggest("the driver didn't yield", {}) is None
+
+
 async def test_severity_review_deadlines_and_owned_follow_up(access, sign_in, request_headers):
     client, engine, _ = access
     await sign_in()
@@ -85,13 +148,17 @@ async def test_severity_review_deadlines_and_owned_follow_up(access, sign_in, re
     s2 = await submit(client, request_headers, body("I was trapped earlier, but I am safe now."))
     s3 = await submit(client, request_headers, body("The trip ended. The driver drove recklessly."))
     s4 = await submit(client, request_headers, body("Following up on my case.", type="safety", follow_up_ticket_id=s2))
-    unowned = await submit(client, request_headers, body("Following up on my case.", type="safety",
+    follow_up = "Any news about my earlier safety report?"
+    text_only = await submit(client, request_headers, body(follow_up, type="payment"))
+    unowned = await submit(client, request_headers, body(follow_up, type="safety",
                                                           rider_id="R-other", follow_up_ticket_id=s2))
+    assert (await client.get("/tickets/" + text_only)).status_code == 404
     await sign_in("ADM-01")
     response = await client.get("/safety")
     items = {row["ticket_id"]: row for row in response.json()["items"]}
     for ref, severity, route, target in ((urgent, "S1", 60, None), (s2, "S2", 300, 900),
-                                        (s3, "S3", 900, 14400), (s4, "S4", 900, 86400)):
+                                        (s3, "S3", 900, 14400), (s4, "S4", 900, 86400),
+                                        (text_only, "S4", 900, 86400)):
         item = items[ref]
         start = datetime.fromisoformat(item["validated_at"])
         assert item["severity"] == severity
@@ -101,6 +168,13 @@ async def test_severity_review_deadlines_and_owned_follow_up(access, sign_in, re
     assert list(items)[0] == urgent
     assert items[s4]["follow_up_ticket_id"] == s2
     assert items[unowned]["severity"] is None and items[unowned]["follow_up_ticket_id"] is None
+    assert items[text_only]["reason"] == "safety_follow_up_unlinked"
+    assert items[text_only]["follow_up_ticket_id"] is None
+    assert "verify ownership" in items[text_only]["next_15_minutes"][0]
+    for ref in (s4, text_only, unowned):
+        guidance = await client.get(f"/safety/{ref}/guidance")
+        assert guidance.status_code == 200
+        assert guidance.json()["classify_safety_report"]["severity"] == items[ref]["severity"]
     with Session(engine) as db:
         assert db.get(SafetyAdvisory, urgent) is None
 

@@ -6,7 +6,7 @@ import pytest
 
 from app.services.evidence import policy_pdfs, search
 from scripts.evaluate_quality import CohortCase, check_independence, score_safety_cohort
-from scripts.quality_gate import provider_score
+from scripts.quality_gate import decision, finalise, provider_score
 
 
 def test_full_overview_keeps_late_approval_clause(monkeypatch, tmp_path):
@@ -21,14 +21,15 @@ def test_full_overview_keeps_late_approval_clause(monkeypatch, tmp_path):
 
 
 def test_new_cohort_must_not_reuse_development_inputs():
-    case = CohortCase(case_id="SV3-001", type="safety", description="A new report.")
+    case = CohortCase(case_id="SV4-001", type="safety", description="A new report.")
     check_independence([case], [])
     with pytest.raises(ValueError):
         check_independence([case], [{"description": "A NEW report!"}])
     with pytest.raises(ValueError):
-        check_independence([case, case.model_copy(update={"case_id": "SV3-002"})], [])
-    with pytest.raises(ValueError):
-        check_independence([case.model_copy(update={"case_id": "SV2-001"})], [])
+        check_independence([case, case.model_copy(update={"case_id": "SV4-002"})], [])
+    for case_id in ("SV2-001", "SV3-001"):
+        with pytest.raises(ValueError):
+            check_independence([case.model_copy(update={"case_id": case_id})], [])
 
 
 def test_exact_severity_threshold_and_late_s1():
@@ -40,6 +41,11 @@ def test_exact_severity_threshold_and_late_s1():
     def score():
         return score_safety_cohort(results, labels, reviewed=True)["safety_acceptance"]
     assert score() == "passed"
+    results[-1].update(prior_link_verified=False, reason="safety_follow_up_unlinked")
+    assert score() == "passed"
+    results[-1]["reason"] = "safety_follow_up"
+    assert score() == "failed"
+    results[-1]["prior_link_verified"] = True
     results[35]["severity"] = None
     assert score() == "failed"
     results[35]["severity"] = "S2"
@@ -84,7 +90,21 @@ def test_provider_scores_require_complete_bound_reviews(tmp_path):
     assert result["faithfulness"] is None and result["status"] == "failed"
 
 
-def test_independent_review_runs_real_intake_before_scoring(tmp_path):
+def test_release_checks_fail_closed():
+    passed = {"status": "passed"}
+    report = dict(rules_only=dict(disputes=passed, safety={"s1_status": "passed"}, extractive_overview=passed),
+                  local_ocr=passed, reviewed_safety={"safety_acceptance": "passed"},
+                  openai=passed, local_slm=passed)
+    assert decision({}) == "blocked"
+    assert finalise(report)["release_gate"] == "passed"
+    report["local_slm"] = {"status": "untested"}
+    assert finalise(report)["release_gate"] == "blocked"
+    report["openai"] = {"status": "failed"}
+    assert finalise(report)["release_gate"] == "failed"
+
+
+@pytest.mark.parametrize("snapshot", ["safety-gold-first-30-v2", "safety-sv3-follow-up-30"])
+def test_independent_review_runs_real_intake_before_scoring(tmp_path, snapshot):
     import csv
     from scripts.evaluate_quality import independent_safety, write_review_packet
 
@@ -97,7 +117,7 @@ def test_independent_review_runs_real_intake_before_scoring(tmp_path):
     cases = []
     for i in range(100):
         description, indicators, completed, prior, _ = samples[i // 25]
-        cases.append(CohortCase(case_id=f"SV3-{i:03}", type="safety",
+        cases.append(CohortCase(case_id=f"SV4-{i:03}", type="safety",
                                 description=f"Offline fixture {i}. {description}",
                                 safety_indicators=indicators, verified_completed_trip=completed,
                                 owned_prior_receipt=prior))
@@ -116,3 +136,10 @@ def test_independent_review_runs_real_intake_before_scoring(tmp_path):
     result = independent_safety(tmp_path, tmp_path, lambda _: [])
     assert result["metrics"]["s1_on_time"] == 25
     assert result["safety_acceptance"] == "passed"
+
+    golden = tmp_path / snapshot
+    golden.mkdir()
+    original = cases[-1].model_copy(update={"case_id": "SV3-030"})
+    (golden / "inputs.jsonl").write_text(original.model_dump_json() + "\n")
+    with pytest.raises(ValueError, match="Previously inspected or repeated safety case"):
+        independent_safety(tmp_path, tmp_path, lambda _: [])

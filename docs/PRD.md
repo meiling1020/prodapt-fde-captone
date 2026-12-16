@@ -213,7 +213,7 @@ A 13 km trip against a 10 km baseline triggers a distance flag with adequate GPS
 | S1 — Critical | Immediate danger, such as a rider who cannot exit safely | Route immediately, within 60 seconds, and display the urgent checklist |
 | S2 — High | Serious incident reported after the rider reaches safety | Route within five minutes. Target human review within 15 minutes |
 | S3 — Medium | Concerning driving after a completed trip, without indications of immediate or serious harm | Route within 15 minutes. Target review within four hours |
-| S4 — Low | Follow-up on an existing safety ticket with no new risk indicators | Link the existing ticket and route within 15 minutes. Target review within 24 hours |
+| S4 — Low | Clear follow-up on an earlier Safety ticket with no new risk indicators | Route within 15 minutes and target review within 24 hours. Link a supplied reference only after verifying ownership. For a clear text-only follow-up, ask the reviewer to confirm the prior ticket. |
 
 - Missing answers stay unknown. Credible immediate danger triggers S1 even when other evidence conflicts. Send unclear safety concerns for prompt human review. Ordinary complaints stay outside the safety severity scale.
 - Show severity, evidence, missing facts, the policy reference and steps due in the next 15 minutes. Route the report even if guidance is missing and flag the gap for review.
