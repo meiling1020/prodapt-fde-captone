@@ -29,7 +29,7 @@ An authorised reviewer verifies the private evidence before signing the exact at
 ssh-keygen -Y sign -f "$QUALITY_SIGNING_KEY" -n ridedesk-quality .runtime/quality-attestation.json
 ```
 
-An administrator publishes these repository variables under **Settings → Secrets and variables → Actions**. Each release candidate needs a fresh signed result. For a pull request, evaluate the exact merge commit that Actions checks out.
+An administrator publishes these repository variables under **Settings → Secrets and variables → Actions**. Sign the exact candidate for any change outside `README.md` and Markdown under `docs/`. For pull requests requiring fresh evidence, evaluate the merge commit that Actions checks out.
 
 | Variable | Value |
 | --- | --- |
@@ -38,7 +38,9 @@ An administrator publishes these repository variables under **Settings → Secre
 | `RHC_QUALITY_ATTESTATION` | Contents of `quality-attestation.json` |
 | `RHC_QUALITY_SIGNATURE` | Contents of `quality-attestation.json.sig` |
 
-GitHub Actions verifies the signature, commit, source fingerprint and manifest digest before reading the statuses. Staging requires every check to pass. The verifier uploads only the aggregate. It uses the authorised reviewer's signature as the evidence of the protected replay and reviews.
+GitHub Actions verifies the signature, source fingerprint and manifest digest before reading the statuses. The quality job fetches checkout history so it can compare the candidate with the signed revision. A clean documentation-only descendant can use signed evidence from an ancestor only when every changed path is `README.md` or a Markdown file under `docs/`. Application code, workflows, test fixtures, dependencies and policy files require a fresh signed replay. The quality artifact records both the signed revision and the checkout it verified. The verifier uploads only the aggregate.
+
+Staging requires every gate to pass and verifies the tested bundle against the current candidate even when the AI-quality gate reused evidence.
 
 ## Baseline results on `579a073f`
 

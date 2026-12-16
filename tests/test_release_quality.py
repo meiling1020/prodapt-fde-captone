@@ -37,7 +37,7 @@ def test_extractive_quality_checks_source_claims(incorrect, status):
 
 
 def test_signature_binds_exact_commit_inputs_and_complete_checks(tmp_path, monkeypatch):
-    args = Namespace(manifest_sha256="b" * 64)
+    args = Namespace(manifest_sha256="b" * 64, allow_documentation_only=False)
     monkeypatch.setattr(quality, "git", lambda *args: "a" * 40)
     monkeypatch.setattr(quality, "source_fingerprint", lambda: "c" * 64)
     for name in ("ATTESTATION", "SIGNATURE", "PUBLIC_KEY"):
@@ -78,3 +78,70 @@ def test_signature_binds_exact_commit_inputs_and_complete_checks(tmp_path, monke
     for status in ("blocked", "failed"):
         sign(report | {"checks": report["checks"] | {"safety_golden": status}})
         assert quality.verify(args)["status"] == status
+
+
+def test_signed_evidence_reuse_is_limited_to_documentation(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    quality.git("init", "-q")
+    quality.git("config", "user.name", "Quality test")
+    quality.git("config", "user.email", "quality-test@example.invalid")
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    doc = docs / "guide.md"
+    doc.write_text("Original documentation.")
+    quality.git("add", ".")
+    quality.git("commit", "-qm", "Signed baseline")
+    baseline = quality.git("rev-parse", "HEAD")
+
+    doc.write_text("Updated documentation.")
+    (tmp_path / "README.md").write_text("Overview.")
+    quality.git("add", ".")
+    quality.git("commit", "-qm", "Documentation change")
+    candidate = quality.git("rev-parse", "HEAD")
+    assert quality.documentation_only_since(baseline, candidate)
+    assert not quality.documentation_only_since(candidate, baseline)
+    assert not quality.documentation_only_since("f" * 40, candidate)
+
+    manifest = "b" * 64
+    monkeypatch.setattr(quality, "source_fingerprint", lambda: "c" * 64)
+    monkeypatch.setattr(quality, "verify_signature", lambda *args: True)
+    summary = {"schema": quality.ATTESTATION_SCHEMA, "commit": baseline, "sources_sha256": "c" * 64,
+               "dataset_manifest_sha256": manifest, "report_sha256": "d" * 64,
+               "checks": dict.fromkeys(REQUIRED_CHECKS, "passed")}
+    monkeypatch.setenv("RHC_QUALITY_ATTESTATION", json.dumps(summary))
+    monkeypatch.setenv("RHC_QUALITY_SIGNATURE", "test-signature")
+    monkeypatch.setenv("RHC_QUALITY_PUBLIC_KEY", "ssh-ed25519 " + "A" * 68)
+    args = Namespace(manifest_sha256=manifest, allow_documentation_only=False)
+    assert quality.verify(args)["status"] == "blocked"
+    args.allow_documentation_only = True
+    result = quality.verify(args)
+    assert result["status"] == "passed"
+    assert result["commit"] == baseline
+    assert result["verified_commit"] == candidate
+    assert result["evidence_scope"] == "documentation_only"
+
+    fixture = docs / "quality-labels.jsonl"
+    fixture.write_text("{}\n")
+    quality.git("add", ".")
+    quality.git("commit", "-qm", "Evaluation data change")
+    assert quality.verify(args)["status"] == "blocked"
+
+    quality.git("rm", "docs/quality-labels.jsonl")
+    quality.git("commit", "-qm", "Restore evaluation inputs")
+    assert quality.verify(args)["status"] == "passed"
+
+    quality.git("mv", "README.md", "overview.md")
+    (tmp_path / "README.md").mkdir()
+    (tmp_path / "README.md" / "application.py").write_text("Runtime input.")
+    quality.git("add", ".")
+    quality.git("commit", "-qm", "Replace root README with executable input directory")
+    assert quality.verify(args)["status"] == "blocked"
+
+    quality.git("rm", "-r", "README.md")
+    quality.git("mv", "overview.md", "README.md")
+    quality.git("commit", "-qm", "Restore root README")
+    assert quality.verify(args)["status"] == "passed"
+
+    quality.git("mv", "docs/guide.md", "application.py")
+    quality.git("commit", "-qm", "Move documentation into an application path")
+    assert quality.verify(args)["status"] == "blocked"

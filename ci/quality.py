@@ -77,6 +77,21 @@ def verify_signature(summary, signature, public_key):
     return verified.returncode == 0
 
 
+def documentation_only_since(signed_commit, candidate):
+    """Compare tracked trees so changes outside the Markdown allowlist need fresh evidence."""
+    ancestor = subprocess.run(["git", "merge-base", "--is-ancestor", signed_commit, candidate],
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5)
+    if ancestor.returncode or git("status", "--porcelain", "--untracked-files=all"):
+        return False
+    changed = subprocess.check_output(
+        ["git", "diff", "--name-only", "-z", "--no-ext-diff", "--no-textconv", "--no-renames",
+         "--ignore-submodules=none", signed_commit, candidate, "--"],
+        stderr=subprocess.DEVNULL, timeout=10,
+    )
+    return all(path == b"README.md" or (path.startswith(b"docs/") and path.endswith(b".md"))
+               for path in changed.split(b"\0") if path)
+
+
 def verify(args):
     raw = os.environ.get("RHC_QUALITY_ATTESTATION", "")
     signature = os.environ.get("RHC_QUALITY_SIGNATURE", "")
@@ -100,10 +115,16 @@ def verify(args):
         return {"status": "blocked", "reason": "invalid_attestation_schema"}
     if not verify_signature(summary, signature, public_key):
         return {"status": "blocked", "reason": "invalid_attestation_signature"}
-    if (summary["commit"] != git("rev-parse", "HEAD") or summary["sources_sha256"] != source_fingerprint()
+    if (summary["sources_sha256"] != source_fingerprint()
             or summary["dataset_manifest_sha256"] != args.manifest_sha256):
         return {"status": "blocked", "reason": "stale_or_mismatched_quality_evidence"}
-    return summary | {"status": decision(checks)}
+    candidate = git("rev-parse", "HEAD")
+    scope = "exact_commit"
+    if summary["commit"] != candidate:
+        if not args.allow_documentation_only or not documentation_only_since(summary["commit"], candidate):
+            return {"status": "blocked", "reason": "stale_or_mismatched_quality_evidence"}
+        scope = "documentation_only"
+    return summary | {"status": decision(checks), "verified_commit": candidate, "evidence_scope": scope}
 
 
 def main():
@@ -114,6 +135,8 @@ def main():
     local.add_argument("--evidence-dir", required=True, type=Path)
     local.add_argument("--attestation", type=Path, help="Write an unsigned aggregate from a clean checkout")
     hosted = commands.add_parser("verify", help="Verify the signed aggregate for the checked-out commit")
+    hosted.add_argument("--allow-documentation-only", action="store_true",
+                        help="Reuse evidence from a signed ancestor if only approved Markdown paths differ")
     for command in (local, hosted):
         command.add_argument("--manifest-sha256", default="")
         command.add_argument("--output", required=True, type=Path)
