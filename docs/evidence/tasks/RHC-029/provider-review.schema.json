@@ -1,0 +1,137 @@
+{
+  "$defs": {
+    "Answer": {
+      "additionalProperties": false,
+      "properties": {
+        "question_id": {
+          "title": "Question Id",
+          "type": "integer"
+        },
+        "response_sha256": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Response Sha256",
+          "type": "string"
+        },
+        "substantive": {
+          "title": "Substantive",
+          "type": "boolean"
+        },
+        "missing_evidence": {
+          "title": "Missing Evidence",
+          "type": "boolean"
+        },
+        "claims": {
+          "items": {
+            "$ref": "#/$defs/Claim"
+          },
+          "title": "Claims",
+          "type": "array"
+        }
+      },
+      "required": [
+        "question_id",
+        "response_sha256",
+        "substantive",
+        "missing_evidence",
+        "claims"
+      ],
+      "title": "Answer",
+      "type": "object"
+    },
+    "Claim": {
+      "additionalProperties": false,
+      "properties": {
+        "policy_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Policy Id"
+        },
+        "clause": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Clause"
+        },
+        "supported": {
+          "title": "Supported",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "policy_id",
+        "clause",
+        "supported"
+      ],
+      "title": "Claim",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "provider": {
+      "enum": [
+        "openai",
+        "local_slm"
+      ],
+      "title": "Provider",
+      "type": "string"
+    },
+    "model": {
+      "pattern": "^[a-zA-Z0-9._:/-]{1,100}$",
+      "title": "Model",
+      "type": "string"
+    },
+    "reviewer": {
+      "pattern": "^[a-zA-Z0-9_-]{2,40}$",
+      "title": "Reviewer",
+      "type": "string"
+    },
+    "prompt_sha256": {
+      "pattern": "^[a-f0-9]{64}$",
+      "title": "Prompt Sha256",
+      "type": "string"
+    },
+    "sources_sha256": {
+      "title": "Sources Sha256",
+      "type": "string"
+    },
+    "dataset_manifest_sha256": {
+      "title": "Dataset Manifest Sha256",
+      "type": "string"
+    },
+    "privacy_passed": {
+      "title": "Privacy Passed",
+      "type": "boolean"
+    },
+    "answers": {
+      "items": {
+        "$ref": "#/$defs/Answer"
+      },
+      "title": "Answers",
+      "type": "array"
+    }
+  },
+  "required": [
+    "provider",
+    "model",
+    "reviewer",
+    "prompt_sha256",
+    "sources_sha256",
+    "dataset_manifest_sha256",
+    "privacy_passed",
+    "answers"
+  ],
+  "title": "ProviderReview",
+  "type": "object"
+}

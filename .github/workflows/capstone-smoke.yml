@@ -115,12 +115,11 @@ jobs:
     name: AI quality gate
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    permissions:
-      contents: read
-      actions: read
     env:
       PYTHONPATH: backend
-      QUALITY_RUN_ID: ${{ vars.RHC_QUALITY_DATASET_RUN_ID }}
+      RHC_QUALITY_ATTESTATION: ${{ vars.RHC_QUALITY_ATTESTATION }}
+      RHC_QUALITY_SIGNATURE: ${{ vars.RHC_QUALITY_SIGNATURE }}
+      RHC_QUALITY_PUBLIC_KEY: ${{ vars.RHC_QUALITY_PUBLIC_KEY }}
       QUALITY_MANIFEST_SHA256: ${{ vars.RHC_QUALITY_MANIFEST_SHA256 }}
     steps:
       - uses: actions/checkout@v6
@@ -130,23 +129,12 @@ jobs:
         with:
           python-version: '3.14'
       - name: Install locked backend
-        id: quality_backend
         run: |
           python -m pip install uv==0.12.5
           uv sync --project backend --locked
-      - name: Download pinned frozen holdout
-        if: env.QUALITY_RUN_ID != '' && env.QUALITY_MANIFEST_SHA256 != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
-        uses: actions/download-artifact@v8
-        with:
-          name: ride-hailing-quality-holdout
-          run-id: ${{ env.QUALITY_RUN_ID }}
-          github-token: ${{ github.token }}
-          path: .runtime/ci/holdout
-      - name: Replay disputes, safety and cited policy answers
-        if: ${{ !cancelled() && steps.quality_backend.outcome == 'success' }}
+      - name: Verify signed holdout and provider evidence
         run: >-
-          backend/.venv/bin/python -W error -m ci.quality
-          --dataset .runtime/ci/holdout
+          backend/.venv/bin/python -W error -m ci.quality verify
           --manifest-sha256 "$QUALITY_MANIFEST_SHA256"
           --output .runtime/ci/quality.json
       - name: Demonstrate a failed quality gate

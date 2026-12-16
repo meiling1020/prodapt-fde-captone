@@ -14,7 +14,7 @@ The [release workflow](../../../../.github/workflows/capstone-smoke.yml) impleme
 | Exact safety severity | Failed | 67/100 against a target of 90/100. |
 | S1 routing | Passed | 25/25 recognised and committed to the queue within 60 seconds. |
 | Extractive citation faithfulness | Failed | 36/56 claims supported, or 64.3%, against a target of 95%. Coverage was 22/50 against 45/50. Unsupported refusals were 6/20 against 20/20. |
-| Hosted promotion drills | Untested | Need a CI-safe holdout artifact, a passing baseline and a GitHub Actions run to capture the three deliberate failures and corrected promotions. |
+| Hosted promotion drills | Untested | Need a signed quality attestation, a passing baseline and a GitHub Actions run to capture the three deliberate failures and corrected promotions. |
 | Live providers and OCR | Untested | This replay scored rule-based and extractive outputs. |
 
 ## Replay
@@ -32,3 +32,5 @@ PYTHONPATH=backend backend/.venv/bin/python -W error -m ci.quality \
 The local quality report records counts, input and prediction digests, and provider modes. Frozen labels and per-case outputs stay in the evaluation workspace.
 
 See the [Pinecone and SQLite follow-up](vector-backend.md) for the corrected local security replay and live retrieval evidence.
+
+The [AI quality follow-up](ai-quality.md) describes the protected local replay and signed GitHub Actions handoff.

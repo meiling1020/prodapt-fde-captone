@@ -22,12 +22,13 @@ from app.agents import compliance, support
 from app.contracts import CaseType
 from app.database import open_database
 from app.models import Account, Role, SafetyQueueItem, SourceEvent
-from app.services.evidence import fares, routes, search
+from app.services.evidence import fares, policy_pdfs, routes, search
 from app.services.tickets.intake import RiderReport, SafetyIndicators, record_report
 from app.settings import CAPSTONE_DIR
 from app.tools import licence_documents
 from ci.smoke import build_inputs
 from scripts.build_operations_dataset import OUTPUT, write_licences
+from scripts.quality_gate import finalise, provider_score
 from scripts.operations_data import checked_file, digest, rows, write_rows
 
 FIXTURES = CAPSTONE_DIR / "tests/fixtures/quality"
@@ -197,7 +198,6 @@ def policy_lookup(load, workspace):
     passages = {doc["policy_id"]: numbered_clauses(" ".join(doc["clauses"][1:])) for doc in catalogue}
     scope = re.compile(r" in (NYC|Bengaluru)(?: for (.+))? in (2025|2026)\?$|"
                        r" for (.+) in (NYC|Bengaluru) in (2025|2026)\?$")
-    # The frozen questions name the city, topic and year expected by the lookup.
     with patch.object(search, "MODEL", workspace / "offline-encoder"):
         for row in load("holdout/questions"):
             match = scope.search(row["question"])
@@ -211,10 +211,13 @@ def policy_lookup(load, workspace):
             if document:
                 policy_id = document["policy_id"]
                 chunks = passages[policy_id]
-                result = search.rank(workspace / "offline-index", policy_id, chunks, row["question"])
-                excerpts = {key: chunks[key] for key in result["ids"]}
+                # City, category and year already constrain the eligible source.
+                query = row["question"][:match.start()]
+                result = policy_pdfs.rank_policy(workspace / "offline-index", policy_id, chunks, category, query)
+                if result and set(result["ids"]) <= chunks.keys():
+                    excerpts = {key: chunks[key] for key in result["ids"]}
             yield dict(question_id=row["question_id"], citation=policy_id if excerpts else None,
-                       claims=excerpts, missing_evidence=not excerpts, applicable_policy=document is not None)
+                       claims=excerpts, missing_evidence=not excerpts)
 
 
 def policy_sources(load):
@@ -295,7 +298,8 @@ def source_fingerprint():
     return sha256(json.dumps(sources, sort_keys=True).encode()).hexdigest()
 
 
-def run(dataset, workspace, local_ocr, *, verified_trips=False):
+def run(dataset, workspace, local_ocr, *, verified_trips=False, evidence_dir=None):
+    original_sources = source_fingerprint()
     manifest_path = dataset / "manifest.json"
     fingerprints = json.loads(manifest_path.read_text())["hashes"]
 
@@ -326,9 +330,9 @@ def run(dataset, workspace, local_ocr, *, verified_trips=False):
         document_score["supplement_labels_sha256"] = digest(supplement_labels)
 
     question_pairs = linked(rows(workspace, "questions"), load("evaluation/questions"), "question_id")
-    answerable = [(result, label) for result, label in question_pairs if label["answerable"]]
-    unsupported = [result for result, label in question_pairs if not label["answerable"]]
-    return {
+    sources = policy_sources(load)
+    policy_score = score_policy(question_pairs, sources)
+    report = {
         "dataset_manifest_sha256": digest(manifest_path),
         "sources_sha256": source_fingerprint(),
         "safety_fixture_sha256": {name: digest(FIXTURES / f"{name}.jsonl")
@@ -339,18 +343,22 @@ def run(dataset, workspace, local_ocr, *, verified_trips=False):
             "disputes": score_disputes(linked(rows(workspace, "disputes"), load("evaluation/holdout-disputes"), "case_id")),
             "safety": score_safety(linked(rows(workspace, "safety"), [
                 *load("evaluation/holdout-safety"), *rows(FIXTURES, "safety-labels")], "case_id")),
-            "extractive_overview": score_policy(question_pairs, policy_sources(load)),
-            "policy_lookup": {"status": "blocked", "reason": "free_text_answers_not_evaluated",
-                              "answerable": len(answerable),
-                              "with_applicable_policy": sum(r["applicable_policy"] for r, _ in answerable),
-                              "with_expected_citation": sum(r["citation"] == label["policy_id"] for r, label in answerable),
-                              "unsupported": len(unsupported), "without_match": sum(r["citation"] is None for r in unsupported)},
+            "extractive_overview": policy_score,
         },
         "local_ocr": document_score,
         "fixture": {"status": "untested", "reason": "mock_workflow_checks_reported_separately"},
         "openai": {"status": "untested"}, "local_slm": {"status": "untested"},
-        "release_gate": "blocked",
+        "reviewed_safety": {"safety_acceptance": "blocked", "reason": "no_independent_cohort"},
     }
+    if evidence_dir is not None:
+        for provider in ("openai", "local_slm"):
+            report[provider] = provider_score(evidence_dir / f"{provider}.json", provider, report,
+                                              indexed([label for _, label in question_pairs], "question_id"), sources)
+        if (evidence_dir / "safety-inputs.jsonl").is_file():
+            report["reviewed_safety"] = independent_safety(evidence_dir, workspace, load)
+    if original_sources != report["sources_sha256"] or original_sources != source_fingerprint():
+        raise ValueError("Source files changed during evaluation")
+    return finalise(report)
 
 
 SAFETY_COHORT_INPUTS = FIXTURES / "safety-v2-inputs.jsonl"
@@ -361,7 +369,7 @@ REVIEW_COLUMNS = ("case_id", "submitted_category", "description", "rider_answers
 
 class CohortCase(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    case_id: str = Field(pattern=r"^SV2-[0-9]{3}$")
+    case_id: str = Field(pattern=r"^SV[2-9]-[0-9]{3}$")
     type: CaseType
     description: str = Field(min_length=1, max_length=2000, repr=False)
     safety_indicators: SafetyIndicators = Field(default_factory=SafetyIndicators)
@@ -439,7 +447,7 @@ def predict_safety_cohort(cases, database):
             form = RiderReport(rider_id=rider, type=case.type, trip_id=trip_id, follow_up_ticket_id=prior,
                                description=case.description, reported_at=COHORT_REPORT_AT, safety_indicators=case.safety_indicators)
             result = record_safety_sample(engine, form, ingress=ingress, verified_trip=trip_id is not None)
-            yield dict(case_id=case.case_id, cohort="safety-v2", **result)
+            yield dict(case_id=case.case_id, cohort=f"safety-v{case.case_id[2]}", **result)
     finally:
         engine.dispose()
 
@@ -459,6 +467,37 @@ def score_safety_cohort(predictions, labels, *, reviewed):
                 safety_acceptance=status)
 
 
+def independent_safety(directory, workspace, load):
+    inputs = directory / "safety-inputs.jsonl"
+    packet = directory / "safety-reviewed.csv"
+    reviewer = directory / "safety-reviewer.txt"
+    if not packet.is_file() or not reviewer.is_file():
+        return {"safety_acceptance": "blocked", "reason": "incomplete_safety_review"}
+    if not re.fullmatch(r"[A-Za-z0-9_-]{2,40}", reviewer.read_text().strip()):
+        raise ValueError("Missing reviewer reference")
+    cases = load_cases(inputs)
+    known = [*read_jsonl(SAFETY_COHORT_INPUTS), *rows(FIXTURES, "safety-reports"),
+             *load("holdout/restricted/safety")]
+    check_independence(cases, known)
+    frozen = workspace / "independent.jsonl"
+    write_rows(frozen, predict_safety_cohort(cases, workspace / "independent.sqlite3"))
+    result = score_safety_cohort(list(read_jsonl(frozen)), list(reviewed_labels(packet, cases)), reviewed=True)
+    result.update(inputs_sha256=digest(inputs), predictions_sha256=digest(frozen),
+                  labels_sha256=digest(packet), reviewer_sha256=digest(reviewer))
+    return result
+
+
+def check_independence(cases, known):
+    def normalise(text):
+        return " ".join(re.findall(r"\w+", text.casefold()))
+    seen = {normalise(row["description"]) for row in known}
+    for case in cases:
+        text = normalise(case.description)
+        if case.case_id.startswith("SV2-") or not text or text in seen:
+            raise ValueError("Previously inspected or repeated safety case")
+        seen.add(text)
+
+
 def write_json(path, output):
     with path.open("x", encoding="utf-8") as stream:
         json.dump(output, stream, indent=2, sort_keys=True)
@@ -468,13 +507,14 @@ def write_json(path, output):
 def execute_holdout(args):
     try:
         with TemporaryDirectory(prefix="rhc-029-") as folder:
-            report = run(args.dataset, Path(folder), args.local_ocr, verified_trips=args.verified_safety_trips)
+            report = run(args.dataset, Path(folder), args.local_ocr, verified_trips=args.verified_safety_trips,
+                         evidence_dir=args.evidence_dir)
         write_json(args.output, report)
-    except (OSError, ValueError, KeyError):
+    except (OSError, ValueError, KeyError, csv.Error):
         print("RHC-029 could not complete. Check the frozen dataset, fixtures and output destination.", file=sys.stderr)
         return 2
-    print("RHC-029 release gate blocked. Sanitised report written.")
-    return 1
+    print(f"RHC-029 release gate {report['release_gate']}. Sanitised report written.")
+    return int(report["release_gate"] != "passed")
 
 
 def execute_safety_cohort(args):
@@ -505,7 +545,11 @@ def execute_safety_cohort(args):
         else:
             labels_path = args.draft_labels
             answers = list(read_jsonl(labels_path))
+        if prediction_record["sources_sha256"] != source_fingerprint():
+            raise ValueError("Stale prediction sources")
         output = score_safety_cohort(predictions, answers, reviewed=args.reviewed_packet is not None)
+        if any(case.case_id.startswith("SV2-") for case in cases):
+            output.update(safety_acceptance="blocked", reason="development_cohort")
         output.update(inputs_sha256=inputs_hash, sources_sha256=prediction_record["sources_sha256"],
                       predictions_sha256=digest(args.predictions), labels_sha256=digest(labels_path))
         if args.reviewed_packet:
@@ -529,6 +573,7 @@ def main(argv=None):
     holdout.add_argument("--local-ocr", action="store_true")
     holdout.add_argument("--verified-safety-trips", action="store_true",
                          help="Publish owned holdout trip metadata in the disposable safety database")
+    holdout.add_argument("--evidence-dir", type=Path, help="Private independently reviewed evidence directory")
     holdout.set_defaults(execute=execute_holdout)
 
     cohort = workflows.add_parser("safety-cohort", help="Prepare, predict or score the fresh safety cohort")

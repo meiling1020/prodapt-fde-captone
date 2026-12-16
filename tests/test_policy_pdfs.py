@@ -241,6 +241,33 @@ async def test_generated_reply_uses_the_ticket_policy_and_rechecks_access(access
     assert calls == [fare["clause_id"], "RD-SAF-GLB-v1-01"]
 
 
+def test_overviews_are_scoped_and_specific_questions_need_evidence(tmp_path, monkeypatch):
+    monkeypatch.setattr(search, "model_ready", lambda: False)
+    doc = next(d for d in policy_pdfs.load_catalogue(policy_pdfs.CORPUS) if d.policy_id == "RD-FAR-NYC-v1")
+    for query in ("What is the pet surcharge?", "Which rule applies for parking?",
+                  "What is the policy?", "Can I get a hotel discount?"):
+        result = policy_pdfs.lookup(tmp_path, policy_pdfs.CORPUS, doc, query)
+        assert result["status"] == "needs_review" and result["citations"] == []
+    overview = policy_pdfs.lookup(tmp_path, policy_pdfs.CORPUS, doc, "Explain the policy for fare")
+    assert overview["mode"] == "scoped_overview"
+    assert all(c["retrieval_score"] is None for c in overview["citations"])
+    assert [c["clause_id"] for c in overview["citations"]] == [s.clause_id for s in doc.sections]
+    monkeypatch.setattr(search, "rank", lambda *a, **kw: {"ids": ["stale"]})
+    assert not policy_pdfs.lookup(tmp_path, policy_pdfs.CORPUS, doc, "tolls")["citations"]
+
+
+def test_scoped_paraphrases_in_keyword_fallback(tmp_path, monkeypatch):
+    from scripts.evaluate_retrieval import measure
+    from app.settings import CAPSTONE_DIR
+
+    monkeypatch.setattr(search, "model_ready", lambda: False)
+    path = CAPSTONE_DIR / "tests/fixtures/quality/policy-paraphrases.jsonl"
+    docs = {d.policy_id: d for d in policy_pdfs.load_catalogue(policy_pdfs.CORPUS)}
+    score = measure(tmp_path, docs, [json.loads(line) for line in path.read_text().splitlines()])
+    assert score["top1"] >= 14 and score["top3"] == 16
+    assert score["refused"] == score["unsupported"] == 4
+
+
 @pytest.mark.parametrize("remote_result", ["valid", "timeout", "unknown_clause", "incomplete", "unavailable"])
 def test_bundled_policy_prefers_pinecone_then_uses_sqlite(tmp_path, monkeypatch, remote_result):
     import httpx

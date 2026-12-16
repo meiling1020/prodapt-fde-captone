@@ -157,17 +157,71 @@ def applicable(root, city, category, event_at):
     return Document.model_validate(selected) if selected else None
 
 
+# Rewrite only known policy concepts. The final allowlist still comes from the
+# authorised PDF. Never embed arbitrary query text or split identifiers into words.
+STOP_WORDS = frozenset("""
+a an the at and or in on from to of for after before with by as this that these it
+is are was were be been do does did has have had i my we our me you your can could
+what which when how who why where may will should there about policy rule rules
+""".split())
+CONCEPTS = {
+    "twice": "duplicate capture", "double": "duplicate", "debits": "capture",
+    "reserved": "pending hold", "authorize": "approval", "authorise": "approval",
+    "reimbursement": "refund", "tolls": "toll", "reconciled": "reconciliation",
+    "call": "contact", "phone": "contact", "close": "closure",
+    "license": "licence", "expired": "expiry", "compare": "comparison",
+    "reveal": "unmasking", "undo": "reversal", "impossible": "implausible",
+}
+PHRASES = {
+    "off course": "distance excess", "never showed up": "no show arrival",
+    "cannot get out": "immediate danger", "can't get out": "immediate danger",
+    "can't leave": "immediate danger", "unable to exit": "immediate danger",
+}
+
+
+def rank_policy(path, partition_id, passages, category, query, *, hosted=False):
+    """Search a single pre-authorised version. Broad questions use its topic field."""
+    topic = category.replace("_", " ")
+    words = [word.strip(".,!?;:()[]\"'") for word in query.casefold().split()]
+    question = " ".join(words)
+    overview = re.fullmatch(
+        r"(?:which (?:rule|policy) applies|what does (?:the )?policy require|what is the next step|"
+        r"(?:show|explain|summarise|summarize) (?:the )?(?:policy|rules)|policy overview)"
+        rf"(?: for {re.escape(topic)})?", question)
+    if overview:
+        # The caller already resolved an authorised, effective document. Its
+        # source order is meaningful here, but a similarity score would not be.
+        # A complete overview must retain later clauses such as mandatory approval.
+        ids = list(passages)
+        return {"mode": "scoped_overview", "ids": ids, "relevance": dict.fromkeys(ids)}
+
+    vocabulary = set(re.findall(r"[a-z]{2,}", " ".join(passages.values()).casefold()))
+    # A generic fee clause cannot establish a specific charge for a subject
+    # absent from the policy. Keep the qualifier attached to its head noun.
+    for modifier, noun in zip(words, words[1:]):
+        if (noun in {"fee", "surcharge", "rate", "discount", "charge"}
+                and modifier not in STOP_WORDS and modifier not in vocabulary
+                and not vocabulary.intersection(CONCEPTS.get(modifier, "").split())):
+            return None
+    expanded = []
+    for word in words:
+        if word not in STOP_WORDS:
+            expanded.append(word)
+            expanded.extend(CONCEPTS.get(word, "").split())
+    for phrase, synonyms in PHRASES.items():
+        if f" {phrase} " in f" {question} ":
+            expanded.extend(synonyms.split())
+    protected = list(dict.fromkeys(word for word in expanded if word in vocabulary))
+    if not protected:
+        return None
+    return search.rank(path, partition_id, passages, " ".join(protected), preindexed=True, hosted=hosted)
+
+
 def lookup(path, root, doc, query):
     clauses = extract_clauses(root, doc)
-    passages = texts(clauses)
-    # Only terms already present in the reviewed policy enter MiniLM. Drop numbers,
-    # identifiers and out-of-vocabulary text. Never store the question or raw excerpts.
-    vocabulary = set(re.findall(r"[a-z]{2,}", " ".join(passages.values()).casefold()))
-    terms = (word.strip(".,!?;:()[]\"'") for word in query.casefold().split())
-    protected_query = " ".join(word for word in terms if word in vocabulary)
-    if not protected_query:
+    result = rank_policy(path, partition(doc), texts(clauses), doc.category, query, hosted=root == CORPUS)
+    if not result or not set(result["ids"]) <= clauses.keys():
         return {"status": "needs_review", "reason": "no_policy_terms", "citations": []}
-    result = search.rank(path, partition(doc), passages, protected_query, preindexed=True, hosted=root == CORPUS)
     citations = [
         dict(clauses[key], policy_id=doc.policy_id, version=doc.version, file=doc.file, city=doc.city,
              retrieval_score=result["relevance"][key], rank=position)
