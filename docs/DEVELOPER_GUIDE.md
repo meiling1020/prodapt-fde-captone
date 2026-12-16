@@ -125,6 +125,8 @@ Finish any pending approval or approved simulation before transferring its ticke
 
 ## Try the Admin Safety view
 
+Assigned Safety reviewers can see an optional Random Forest suggestion on reports awaiting classification. The [local setup and evaluation notes](evidence/tasks/RHC-029/README.md#local-reviewer-rollout--16-december-2026) explain how to provision the model. Intake rules control classification and queue routing.
+
 - Submit the **TKT-202** Safety concern fixture through the Support API, then sign in as **ADM-01** and open it from the **Safety** tab next to **All tickets** in **Workbench**. If an older TKT-202 already shows **Fare dispute** as its submitted category, stop the API and run `npm run seed` from `frontend/` to correct the matching demo record.
 - On S1 tickets, start with **Urgent rider follow-up** above **Response timeline**. Use **Claim report** when a report has no eligible owner. Use **Acknowledge** to record the human response separately from receipt.
 - In **Rider report**, read the statement and compare the rider’s category and answers with the routed severity. The statement appears inline for the assigned Safety reviewer, and RideDesk records the access when the ticket opens. Select **Search policy** under **Applicable safety policy** to retrieve the rule for the ticket’s severity. RideDesk shows the local reference when the search is unavailable or finds no match.
@@ -187,6 +189,16 @@ backend/.venv/bin/python ci/verify_smoke.py
 
 The second command reproduces a blocked run and a corrected run in a temporary copy. See the [workflow](../.github/workflows/capstone-smoke.yml) and [evidence index](evidence/index.md).
 
+### GitHub Actions release gates
+
+The [release workflow](../.github/workflows/capstone-smoke.yml) runs three gates against the same commit. The functional job runs the offline backend tests, builds the frontend and runs its Chrome workflow. The security job runs the six checks below and uploads their sanitised reports. The AI quality job verifies a signed result from the protected local evaluation.
+
+Keep the frozen operations export, two frozen human-labelled Safety snapshots and provider reviews on the approved local machine. The [quality replay and signing instructions](evidence/tasks/RHC-030/ai-quality.md) describe the handoff. GitHub Actions receives only a signed aggregate covering dispute agreement, archived S1 routing, golden-set Safety regression, OCR, extractive citations and the two separately reviewed providers. Missing, stale or invalid evidence blocks promotion.
+
+On `main`, the `staging` environment job requires success from every gate. It verifies the candidate's checksum and commit, then publishes the tested bundle as `staging-<commit SHA>` in GitHub Actions. This is the prototype's simulated staging target. PRs run the gates before merge.
+
+For a gate drill, dispatch the workflow from `main` with `block_gate` set to `functional`, `security` or `quality`. The chosen job deliberately fails after its real checks pass. Save the run and skipped staging job as barrier evidence. Dispatch again with `block_gate` set to `none` for the corrected run. Genuine dependency findings, missing holdout results or below-threshold scores still block promotion. Record those outcomes in the release evidence.
+
 ### Local security checks
 
 ```sh
@@ -200,7 +212,7 @@ The runner writes six build-scoped reports and exits with an error if any check 
 | Topic | Details |
 | --- | --- |
 | <a name="backend-settings"></a><a name="optional-model-assistance"></a>Backend settings and model fallback | [Environment settings](DEVELOPER_REFERENCE.md#backend-settings) · [OpenAI, local SLM and rules-only modes](DEVELOPER_REFERENCE.md#optional-model-assistance) |
-| <a name="hybrid-policy-search"></a>Search | [ChromaDB, BM25 and RRF](DEVELOPER_REFERENCE.md#hybrid-policy-search) |
+| <a name="hybrid-policy-search"></a>Search | [Pinecone, SQLite, BM25 and RRF](DEVELOPER_REFERENCE.md#hybrid-policy-search) |
 | <a name="reconstruct-an-imported-fare"></a><a name="investigate-a-gps-jump"></a>Fare and GPS evidence | [Imported fares](DEVELOPER_REFERENCE.md#reconstruct-an-imported-fare) · [Fraud handoff](DEVELOPER_REFERENCE.md#investigate-a-gps-jump) |
 | <a name="rank-incident-causes-locally"></a><a name="check-affected-riders"></a>Incidents and payments | [Root-cause ranking](DEVELOPER_REFERENCE.md#rank-incident-causes-locally) · [Affected riders](DEVELOPER_REFERENCE.md#check-affected-riders) |
 | <a name="data-contracts-and-agent-permissions"></a><a name="shared-read-only-mcp-tools"></a><a name="local-privacy-boundaries"></a>Access and privacy | [Data contracts](DEVELOPER_REFERENCE.md#data-contracts-and-agent-permissions) · [MCP tool permissions](DEVELOPER_REFERENCE.md#shared-read-only-mcp-tools) · [Privacy boundaries](DEVELOPER_REFERENCE.md#local-privacy-boundaries) |

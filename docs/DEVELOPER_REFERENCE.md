@@ -292,6 +292,14 @@ The local endpoint uses [Ollama's compatibility API](https://docs.ollama.com/api
 
 ## Hybrid policy search
 
+Run the scoped policy ranking diagnostic from the project root.
+
+```sh
+PYTHONPATH=backend backend/.venv/bin/python -m scripts.evaluate_quality retrieval
+```
+
+The earlier `python -m scripts.evaluate_retrieval` command still runs the same diagnostic.
+
 After installing the backend dependencies, run this optional command once from the project root with internet access.
 
 ```sh

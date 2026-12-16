@@ -32,6 +32,7 @@ __pycache__/
 /data/restricted/
 /data/indexes/
 *.chroma/
+*.vectors/
 
 /.runtime/
 node_modules/

@@ -2,7 +2,7 @@
 
 import logging
 import re
-import warnings
+import httpx
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
@@ -19,20 +19,22 @@ from sqlalchemy.orm import Session, aliased
 from ...models import Account, Ticket, Role, SourceEvent
 from ...security.access import permissions
 from ...settings import settings
+from . import minilm, pinecone
 from .fares import tariff
+from .vector_store import VectorStore
 from ..operations.incidents import correlate
 
 LOG = logging.getLogger(__name__)
 MODEL = Path(__file__).resolve().parents[4] / ".runtime" / "minilm"
-MODEL_FILES = ("config.json", "model.onnx", "special_tokens_map.json",
-                 "tokenizer_config.json", "tokenizer.json", "vocab.txt")
+MODEL_FILES = minilm.MODEL_FILES
 WORKER = ThreadPoolExecutor(max_workers=1)
+HOSTED_WORKER = ThreadPoolExecutor(max_workers=1)
 EVIDENCE_COLLECTION = "protected_minilm_v1"
 POLICY_PDF_COLLECTION = "policy_pdf_minilm_v1"
 
 
 def index_path(db_path):
-    return Path(db_path).resolve().with_suffix(".chroma")
+    return Path(db_path).resolve().with_suffix(".vectors")
 
 
 def fuse(*rankings):
@@ -56,46 +58,27 @@ def keywords(chunks, query):
     return [k for k in sorted(keys, key=lambda k: (-scores[k], k)) if scores[k] > 0][:settings.search_candidates]
 
 
-@lru_cache(maxsize=1)
 def model():
-    from chromadb.utils.embedding_functions import ONNXMiniLM_L6_V2
-
-    encoder = ONNXMiniLM_L6_V2()
-    encoder.DOWNLOAD_PATH = MODEL
-    return encoder
+    return minilm.encoder(MODEL / "onnx")
 
 
 @lru_cache(maxsize=8)
 def collection(path, name=EVIDENCE_COLLECTION):
-    # Chroma 1.5 uses this deprecated asyncio helper during import on Python 3.14.
-    with warnings.catch_warnings():
-        warnings.filterwarnings("ignore", "'asyncio.iscoroutinefunction' is deprecated",
-                                DeprecationWarning, module=r"chromadb\.")
-        import chromadb
-        from chromadb.config import Settings
-
-    client = chromadb.PersistentClient(path=str(path), settings=Settings(anonymized_telemetry=False))
-    return client.get_or_create_collection(name, embedding_function=None)
+    return VectorStore(path, name)
 
 
 def sync_vectors(path, partition, chunks, *, metadata=None, collection_name=EVIDENCE_COLLECTION):
-    """Reconcile one partition. Never store passage text in Chroma."""
+    """Reconcile only the chosen partition. Cache vectors and metadata without passages."""
     store = collection(path, collection_name)
-    existing = store.get(where={"partition": partition}, include=["metadatas"] if metadata else [])
-    old = set(existing["ids"])
-    rows = {key: dict(metadata[key] if metadata else {}, partition=partition) for key in chunks}
-    missing = sorted(chunks.keys() - old)
+    existing = store.read(partition=partition)
+    missing = sorted(chunks.keys() - existing.keys())
     if missing:
-        store.upsert(ids=missing, embeddings=model()([chunks[k] for k in missing]),
-                     metadatas=[rows[key] for key in missing])
-    if metadata:
-        changed = [key for key, previous in zip(existing["ids"], existing["metadatas"])
-                   if key in rows and previous != rows[key]]
-        if changed:
-            store.update(ids=changed, metadatas=[rows[key] for key in changed])
-    stale = old - chunks.keys()
-    if stale:
-        store.delete(ids=sorted(stale))
+        existing.update((key, (vector, {})) for key, vector in
+                        zip(missing, model()([chunks[key] for key in missing]), strict=True))
+    rows = {key: (existing[key][0], dict(metadata[key] if metadata else {}, partition=partition))
+            for key in chunks}
+    if rows != existing:
+        store.reconcile(partition, rows)
     return store
 
 
@@ -103,54 +86,75 @@ def model_ready():
     return all((MODEL / "onnx" / name).is_file() for name in MODEL_FILES)
 
 
-def vectors(path, partition, chunks, query):
-    store = sync_vectors(path, partition, chunks)
-    return query_vectors(store, chunks, model()([query]))
+def cosine_similarity(query, vector):
+    scale = hypot(*query) * hypot(*vector)
+    return fsum(q * v for q, v in zip(query, vector, strict=True)) / scale if scale else 0.0
 
 
 def cosine_relevance(query, vector):
-    scale = hypot(*query) * hypot(*vector)
-    cosine = fsum(q * v for q, v in zip(query, vector, strict=True)) / scale if scale else 0.0
-    return min(1.0, max(0.0, cosine))
+    return min(1.0, max(0.0, cosine_similarity(query, vector)))
 
 
-def indexed_vectors(path, partition, chunks, query):
-    """Use a published PDF partition only when all selected vectors are present."""
-    if not (path / "chroma.sqlite3").is_file():
-        return [], {}
-    store = collection(path, POLICY_PDF_COLLECTION)
+def score_vectors(store, partition, chunks, embedding):
     records = store.get(ids=sorted(chunks), where={"partition": partition}, include=["embeddings"])
     if set(records["ids"]) != chunks.keys():
-        return [], {}
-    embeddings = model()([query])
-    relevance = {key: cosine_relevance(embeddings[0], vector)
-                 for key, vector in zip(records["ids"], records["embeddings"], strict=True)}
-    return query_vectors(store, chunks, embeddings), relevance
+        return {}
+    return {key: cosine_similarity(embedding, vector)
+            for key, vector in zip(records["ids"], records["embeddings"], strict=True)}
 
 
-def query_vectors(store, chunks, embeddings):
-    # Restrict candidates before nearest-neighbour ranking, including after a rebuild.
-    return store.query(ids=sorted(chunks), query_embeddings=embeddings,
-                       n_results=min(settings.search_candidates, len(chunks)), include=[])["ids"][0]
+def vectors(path, partition, chunks, query):
+    store = sync_vectors(path, partition, chunks)
+    scores = score_vectors(store, partition, chunks, model()([query])[0])
+    return sorted(scores, key=lambda key: (-scores[key], key))[:settings.search_candidates]
 
 
-def rank(path, partition, chunks, query, *, preindexed=False):
+def indexed_vectors(path, partition, chunks, query, *, hosted=False):
+    """Try hosted policy search, then score the authorised SQLite vectors exactly."""
+    started = monotonic()
+    embedding = model()([query])[0]
+    remaining = settings.vector_timeout_seconds - (monotonic() - started)
+    if hosted and remaining > 0.25 and pinecone.configured():
+        request = HOSTED_WORKER.submit(pinecone.rank, partition, chunks.keys(), embedding)
+        try:
+            scores = request.result(timeout=min(4.0, remaining - 0.25))
+            if scores:
+                return scores, "pinecone"
+        except (httpx.HTTPError, KeyError, TypeError, ValueError, TimeoutError):
+            # Network and provider diagnostics can include request details.
+            pass
+        finally:
+            request.cancel()
+    if not (path / "vectors.sqlite3").is_file():
+        return {}, None
+    store = collection(path, POLICY_PDF_COLLECTION)
+    return score_vectors(store, partition, chunks, embedding), "sqlite"
+
+
+def rank(path, partition, chunks, query, *, preindexed=False, hosted=False):
     """A missing model or a slow vector index must never widen permissions."""
     started = monotonic()
     lexical = keywords(chunks, query) if chunks else []
     mode, ids = "bm25_only", lexical[:settings.search_top_k]
     relevance = {}
+    backend = None
     try:
         # Only explicit setup may download model files. Offline starts remain usable.
         if chunks and model_ready():
             vector_search = indexed_vectors if preindexed else vectors
-            job = WORKER.submit(vector_search, path, partition, chunks, query)
+            job = WORKER.submit(vector_search, path, partition, chunks, query,
+                                **({"hosted": hosted} if preindexed else {}))
             try:
                 ranked = job.result(timeout=settings.vector_timeout_seconds)
             finally:
                 # Drop queued requests if the local index is stalled.
                 job.cancel()
-            semantic, relevance = ranked if preindexed else (ranked, {})
+            if preindexed:
+                scores, backend = ranked
+                semantic = sorted(scores, key=lambda key: (-scores[key], key))[:settings.search_candidates]
+                relevance = {key: min(1.0, max(0.0, score)) for key, score in scores.items()}
+            else:
+                semantic = ranked
             if not semantic or not set(semantic) <= chunks.keys():
                 raise ValueError("Stale vector results")
             mode, ids = "hybrid", fuse(lexical, semantic)
@@ -166,6 +170,7 @@ def rank(path, partition, chunks, query, *, preindexed=False):
             query_terms = set(terms(query))
             relevance = {key: len(query_terms.intersection(terms(chunks[key]))) / len(query_terms) for key in ids}
         result["relevance"] = {key: relevance[key] for key in ids}
+        result["vector_backend"] = backend if mode == "hybrid" else None
     return result
 
 
@@ -286,5 +291,6 @@ def similar(engine, actor_id, city, category, start, end):
 
 
 if __name__ == "__main__":
-    # Explicit one-time setup uses Chroma's checksum-verified MiniLM archive.
+    if not model_ready():
+        minilm.provision(MODEL)
     print("Local embedding dimensions:", len(model()(["fare policy"])[0]))

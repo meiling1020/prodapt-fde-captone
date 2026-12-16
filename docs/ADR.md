@@ -60,6 +60,8 @@
 
 ## ADR 05 · ChromaDB, BM25 and Reciprocal Rank Fusion
 
+**Prototype update, 16 December 2026.** The prototype uses Pinecone for bundled synthetic policy PDF vectors, backed by exact cosine search in SQLite. Other evidence vectors stay in SQLite. BM25, RRF, scope checks and citation verification still apply. This replaces the embedded ChromaDB package and its transitive orjson dependency after the release audit reported unresolved advisories.
+
 [Architecture · Hybrid search contract](ARCHITECTURES.md#52-hybrid-search-contract)
 
 **Status** Approved at Gate 2. Ranking parameters remain subject to evaluation.

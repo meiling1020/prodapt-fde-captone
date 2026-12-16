@@ -1,0 +1,20 @@
+{"policy":"RD-PAY-GLB-v1","query":"Why was I billed twice?","clause":2}
+{"policy":"RD-PAY-BLR-v1","query":"Two debits for the same ride","clause":2}
+{"policy":"RD-PAY-GLB-v1","query":"My bank says the amount is reserved","clause":1}
+{"policy":"RD-FAR-BLR-v2","query":"Who can authorize a reimbursement?","clause":5}
+{"policy":"RD-FAR-NYC-v1","query":"How are tolls reconciled?","clause":4}
+{"policy":"RD-FAR-DEM-v1","query":"Was the detour caused by a route change?","clause":3}
+{"policy":"RD-FAR-BLR-v2","query":"How far off course was the ride?","clause":2}
+{"policy":"RD-LOST-GLB-v1","query":"Can I call the driver about my missing phone?","clause":2}
+{"policy":"RD-LOST-GLB-v1","query":"How do we close the case after return?","clause":3}
+{"policy":"RD-CAN-GLB-v1","query":"Passenger never showed up","clause":2}
+{"policy":"RD-SAF-GLB-v1","query":"I cannot get out of this vehicle","clause":1}
+{"policy":"RD-LIC-BLR-v1","query":"Is the license expired?","clause":2}
+{"policy":"RD-LIC-BLR-v1","query":"Compare this document against last year's record","clause":3}
+{"policy":"RD-PRI-GLB-v1","query":"Who may reveal a protected value?","clause":4}
+{"policy":"RD-GPS-GLB-v1","query":"An impossible location jump was observed","clause":1}
+{"policy":"RD-SUS-GLB-v1","query":"How can we undo a suspension?","clause":4}
+{"policy":"RD-PAY-GLB-v1","query":"Is there a wheelchair rental discount?","clause":null}
+{"policy":"RD-FAR-NYC-v1","query":"What is the pet surcharge?","clause":null}
+{"policy":"RD-LOST-GLB-v1","query":"Does the policy cover hotel upgrades?","clause":null}
+{"policy":"RD-LIC-BLR-v1","query":"What is the weekend parking rate?","clause":null}

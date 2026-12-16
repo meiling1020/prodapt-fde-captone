@@ -161,3 +161,129 @@ async def test_structured_rider_intake_routes_and_links_only_verified_follow_ups
         assert indicators["safe_now"] is True and indicators["incident_kind"] == "threat"
     await sign_in("OP-01")
     assert (await client.get(f"/tickets/{valid}")).status_code == 404
+
+
+@pytest.mark.parametrize("text", [
+    "The driver ignores my pleas to exit.",
+    "The door only opens from outside and no one will open it.",
+    "He keeps stopping then pulls away before I can get out.",
+    "Someone is keeping my door closed while I am trying to leave.",
+])
+def test_obstructed_exit_overrides_prior_completion(text):
+    signals = SafetyIndicators(safe_now=True, immediate_danger=False)
+    assert assess_signals("fare", text, signals, completed_trip=True) == "danger_in_text"
+
+
+def test_new_incident_cues_require_context():
+    signals = SafetyIndicators()
+    assert assess_signals("safety", "The passenger slapped me.", signals) == "needs_review"
+    assert assess_signals("safety", "The passenger slapped me. I am safe now.", signals) == "serious_past_incident"
+    assert assess_signals("safety", "Nobody kicked me. I am safe now.", signals) == "needs_review"
+    assert assess_signals("safety", "They changed lanes without looking.", signals) == "needs_review"
+    assert assess_signals("safety", "They changed lanes without looking.", signals,
+                          completed_trip=True) == "past_concerning_driving"
+
+
+@pytest.mark.parametrize(("description", "completed", "linked", "expected"), [
+    pytest.param("I'm in the passenger seat right now. The driver just threatened to hurt me.",
+                 False, False, "danger_in_text", id="current-ride-threat"),
+    pytest.param("Someone is pursuing me through the taxi rank. I cannot get away.",
+                 False, False, "danger_in_text", id="ongoing-pursuit"),
+    pytest.param("The driver threatened to injure me on the old trip. I'm safely with my neighbour now.",
+                 False, False, "serious_past_incident", id="past-threat-after-reaching-safety"),
+    pytest.param("The driver threatened to hit me earlier. I am safely inside a building?",
+                 False, False, "needs_review", id="safety-question-needs-review"),
+    pytest.param("I'm in the cab now. The driver never threatened to hurt me.",
+                 False, False, "needs_review", id="negated-threat"),
+    pytest.param("I'm still in the car. No one threatened to injure me.",
+                 False, False, "needs_review", id="explicitly-denied-threat"),
+    pytest.param("I'm in the vehicle and not struggling to breathe. The driver refuses to stop.",
+                 False, False, "needs_review", id="denied-distress"),
+    pytest.param("The driver rolled past the stop sign. We arrived without a collision.",
+                 True, False, "past_concerning_driving", id="explicit-no-harm"),
+    pytest.param("The driver rolled past the stop sign. We arrived without a collision but I was hurt.",
+                 True, False, "needs_review", id="no-collision-does-not-negate-harm"),
+    pytest.param("Please reschedule my callback about my existing safety case.",
+                 False, True, "safety_follow_up", id="administrative-with-owned-link"),
+    pytest.param("Please reschedule my callback about my existing safety case.",
+                 False, False, "safety_follow_up_unlinked", id="administrative-without-owned-link"),
+    pytest.param("Please reschedule my callback about my existing safety case. Someone threatened me.",
+                 False, True, "needs_review", id="administrative-with-new-risk"),
+])
+def test_additional_safety_cues_preserve_context(description, completed, linked, expected):
+    assert assess_signals("safety", description, SafetyIndicators(), linked, completed_trip=completed) == expected
+
+
+@pytest.mark.parametrize(("description", "completed", "linked", "expected"), [
+    pytest.param("I am next to the car and the driver is trying to pull me back into it.",
+                 False, False, "danger_in_text", id="current-coercion-outside-vehicle"),
+    pytest.param("The driver is trying to drag me back into the car right now.",
+                 False, False, "danger_in_text", id="current-dragging"),
+    pytest.param("My driver is trying to pull me back into it, the argument about the fare.",
+                 False, False, "needs_review", id="no-physical-coercion-evidence"),
+    pytest.param("Yesterday the driver tried to drag me back into the car. I am safe now.",
+                 False, False, "serious_past_incident", id="past-coercion-resolved"),
+    pytest.param("The driver said he would injure me. I am now secure behind the reception desk.",
+                 False, False, "serious_past_incident", id="past-threat-with-separation"),
+    pytest.param("The driver said he would injure me. I am now secure behind reception. He returned and I cannot leave.",
+                 False, False, "danger_in_text", id="departure-does-not-override-returned-danger"),
+    pytest.param("The driver said he would injure me earlier today.",
+                 False, False, "needs_review", id="past-threat-without-separation"),
+    pytest.param("The driver drifted across the lane line twice.",
+                 True, False, "past_concerning_driving", id="completed-ride-with-lane-drift"),
+    pytest.param("The driver drifted across the lane line twice.",
+                 False, False, "needs_review", id="lane-drift-without-completion"),
+    pytest.param("The driver drifted across the lane line and hurt me.",
+                 True, False, "needs_review", id="lane-drift-with-harm"),
+    pytest.param("The driver was never well above the posted speed limit.",
+                 True, False, "needs_review", id="denied-excess-speed"),
+    pytest.param("Please send me the case number for my existing safety report.",
+                 False, True, "safety_follow_up", id="routine-reference-request"),
+    pytest.param("Please send me the case number for my existing safety report.",
+                 False, False, "safety_follow_up_unlinked", id="routine-request-without-owned-link"),
+    pytest.param("Please send me the case number for my existing safety report. The driver is following me.",
+                 False, True, "needs_review", id="new-risk-overrides-administrative-request"),
+])
+def test_classification_requires_incident_context(description, completed, linked, expected):
+    assert assess_signals("safety", description, SafetyIndicators(), linked, completed_trip=completed) == expected
+
+
+@pytest.mark.parametrize(("description", "linked", "ongoing", "expected"), [
+    pytest.param("I was injured during the trip and have reached the emergency department.",
+                 False, None, "serious_past_incident", id="injury-with-arrival-at-care"),
+    pytest.param("I was injured and haven't reached the hospital yet.",
+                 False, None, "needs_review", id="care-not-yet-reached"),
+    pytest.param("I was hurt and am still in the car on the way to the hospital.",
+                 False, True, "needs_review", id="ongoing-ride-with-unconfirmed-injury-flag"),
+    pytest.param("I survived an assault and am home.",
+                 False, None, "serious_past_incident", id="past-assault-after-return-home"),
+    pytest.param("We got out safely after a major collision.",
+                 False, None, "serious_past_incident", id="escaped-serious-collision"),
+    pytest.param("The driver passed a van across a double solid line.",
+                 False, False, "past_concerning_driving", id="completed-trip-solid-line-passing"),
+    pytest.param("The driver never crossed a solid line to pass.",
+                 False, False, "needs_review", id="negated-solid-line-passing"),
+    pytest.param("I felt worried about the lane changes.",
+                 False, None, "needs_review", id="lane-change-concern-without-completion"),
+    pytest.param("Please confirm whether my earlier safety report is still open.",
+                 True, None, "safety_follow_up", id="owned-status-follow-up"),
+    pytest.param("Please confirm whether my earlier safety report is still open.",
+                 False, None, "safety_follow_up_unlinked", id="status-request-no-prior-link"),
+])
+def test_archived_incident_cues_require_safety_context(description, linked, ongoing, expected):
+    assert assess_signals("safety", description, SafetyIndicators(ongoing=ongoing), linked) == expected
+
+
+@pytest.mark.parametrize(("description", "signals", "expected"), [
+    ("Hi. Any news about my older safety complaint?", {}, "safety_follow_up_unlinked"),
+    ("Can I get the status of the safety ticket I filed?", {}, "safety_follow_up_unlinked"),
+    ("What’s the status of the safety issue I reported last week?", {}, "safety_follow_up_unlinked"),
+    ("Any update on my earlier safety ticket TKT-801?", {}, "safety_follow_up_unlinked"),
+    ("What about the old report?", {}, None),
+    ("Could you tell me the status of my existing fare case?", {}, None),
+    ("Any news about my old safety report? I have something else to tell you.", {}, "needs_review"),
+    ("Any news about my old safety report?", {"new_safety_concern": True}, "needs_review"),
+    ("Any news about my old safety report? The driver will not let me leave.", {}, "danger_in_text"),
+])
+def test_text_only_safety_follow_up_intent(description, signals, expected):
+    assert assess_signals("payment", description, SafetyIndicators(**signals)) == expected

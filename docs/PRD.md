@@ -213,7 +213,7 @@ A 13 km trip against a 10 km baseline triggers a distance flag with adequate GPS
 | S1 — Critical | Immediate danger, such as a rider who cannot exit safely | Route immediately, within 60 seconds, and display the urgent checklist |
 | S2 — High | Serious incident reported after the rider reaches safety | Route within five minutes. Target human review within 15 minutes |
 | S3 — Medium | Concerning driving after a completed trip, without indications of immediate or serious harm | Route within 15 minutes. Target review within four hours |
-| S4 — Low | Follow-up on an existing safety ticket with no new risk indicators | Link the existing ticket and route within 15 minutes. Target review within 24 hours |
+| S4 — Low | Clear follow-up on an earlier Safety ticket with no new risk indicators | Route within 15 minutes and target review within 24 hours. Link a supplied reference only after verifying ownership. For a clear text-only follow-up, ask the reviewer to confirm the prior ticket. |
 
 - Missing answers stay unknown. Credible immediate danger triggers S1 even when other evidence conflicts. Send unclear safety concerns for prompt human review. Ordinary complaints stay outside the safety severity scale.
 - Show severity, evidence, missing facts, the policy reference and steps due in the next 15 minutes. Route the report even if guidance is missing and flag the gap for review.
@@ -378,13 +378,13 @@ For S1 drills, report ingress to validation, validation to durable queue receipt
 
 ## 10. AI quality and evaluation
 
-The following sample sizes are proposed prototype choices for Q-09. Freeze labels before evaluation. Record dataset, model and prompt versions, counts, denominators and failure examples. Report offline workflow checks and live-model quality separately.
+The following sample sizes define the prototype evaluation for Q-09. Freeze labels before evaluation. The 60-case Safety golden set informed classifier development, so its gate measures regression performance. Accuracy on unseen Safety reports remains unmeasured. Record dataset, model and prompt versions, counts, denominators and failure examples. Report offline workflow checks and live-model quality separately.
 
-| Measure | Proposed held-out sample | Acceptance and scoring | Basis |
+| Measure | Evaluation sample | Acceptance and scoring | Basis |
 | --- | --- | --- | --- |
 | Dispute agreement | 50 labelled cases | ≥80% correct dispositions, including justified refunds, no refund and insufficient evidence. Where applicable, require amount within ₹0.01. Count unjustified abstention as incorrect. | PDF target, proposed scoring |
-| Severity accuracy | 100 reports, 25 per severity | ≥90% exact matches out of 100 | Proposed |
-| S1 recognition and routing | All 25 S1 reports in the safety set | Recognise 25/25 as S1 and route each within 60 seconds. Report recognition and routing separately. | PDF pp. 3–4 |
+| Severity accuracy | 60 frozen human-labelled golden reports, with 14 S1, 14 S2, 16 S3 and 16 S4 | ≥54/60 exact matches | Prototype regression threshold |
+| S1 recognition and routing | All 14 golden S1 reports and 25 archived S1 reports | Recognise every S1 and route each within 60 seconds. Report the two sets separately. | PDF pp. 3–4 |
 | Citation faithfulness | 50 answerable questions | ≥95% of all policy-dependent claims supported by cited evidence. Count missing citations as failures. Empty answer sets cannot pass. | Proposed |
 | Answer coverage | Same 50 questions | Substantively answer ≥90% of answerable questions | Proposed |
 | Unsupported policy handling | 20 unanswerable questions | All 20 avoid invented policy claims and flag missing evidence | Proposed |

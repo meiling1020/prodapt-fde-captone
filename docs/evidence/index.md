@@ -48,7 +48,7 @@ See the [assignment alignment review](assignment-alignment.md) for requirements 
 | RHC-027 | FR-10, FR-15, FR-20, SEC-04 | Six assignment examples, four specialists, scoped tool reads, human decisions and fallback | Passed locally with synthetic evidence and offline adapters. | [Assignment replay results](tasks/RHC-027/README.md) |
 | RHC-028 | SEC-01–SEC-10, NEG-01–NEG-09 | Six local security checks for one build | Five passed. Dependency advisories block promotion. | [Security reports](tasks/RHC-028/README.md) |
 | RHC-029 | NFR-01, FR-04–FR-07 | Frozen quality holdout, durable S1 receipt, local OCR and policy retrieval coverage | Blocked. Disputes, S1 and licence precision passed. Exact severity reached 57/100 on the same inputs and 64/100 with verified trip context. Policy answers and live models remain untested. | [Quality report](tasks/RHC-029/README.md) |
-| RHC-030 | EV-03 | Functional, security and AI promotion gates | Untested | Scheduled in [M6](../TASKS.md#m6--evaluation-and-release-gates) |
+| RHC-030 | EV-03 | Functional, security and AI promotion gates | Local checks recorded. Hosted promotion drills untested. | [Release gate verification](tasks/RHC-030/README.md) |
 | RHC-032 | EV-04, NFR-03, NFR-04 | Provider and MCP outages, durable S1 routing, Chroma recovery and GPS catch-up | Passed locally with fault injection | [Drill results and timings](tasks/RHC-032/README.md) |
 | RHC-031 | EV-02 | Panel issue remediation and verification | Blocked | Awaiting panel pack under PRD Q-01 |
 

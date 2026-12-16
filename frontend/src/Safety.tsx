@@ -20,6 +20,7 @@ type TicketListItem = {
 }
 type QueueItem = TicketListItem & {
   kind: "safety"
+  reason: string
   queue_deadline: string | null
   review_target: string | null
   follow_up_ticket_id: string | null
@@ -82,6 +83,20 @@ function SafetyReportDetails({ ticketId }: { ticketId: string }) {
       {report.submitted_type !== "safety" && <p>Safety triage routed this report to the Safety queue.</p>}
     </> : <p role={failed ? "alert" : "status"}>{failed ? "Report details unavailable." : "Loading report details…"}</p>}
   </section>
+}
+
+function SafetySeveritySuggestion({ ticketId }: { ticketId: string }) {
+  const [suggestion, setSuggestion] = useState<Severity | null>(null)
+
+  useEffect(() => {
+    let active = true
+    api<{ suggestion: Severity | null }>(`/safety/${encodeURIComponent(ticketId)}/severity-suggestion`)
+      .then(data => { if (active) setSuggestion(data.suggestion) })
+      .catch(() => {})
+    return () => { active = false }
+  }, [ticketId])
+
+  return suggestion && <p><strong>Model suggestion · {suggestion}</strong> (review only)</p>
 }
 
 type AssignmentOptions = { assigned_to: string | null; reviewers: string[] }
@@ -324,6 +339,8 @@ export function AdminTickets({ canRevealPhone }: { canRevealPhone: boolean }) {
           {canRevealPhone && <Reveal reference={current.ticket_id} field="phone" />}
         </>}
       </section>
+      {current.assigned_to_me && current.severity === null && current.reason === "needs_review" &&
+        <SafetySeveritySuggestion ticketId={current.ticket_id} />}
       {current.assigned_to_me && <SafetyReportDetails ticketId={current.ticket_id} />}
       {/* Receiving a case and a person acknowledging it are distinct events. */}
       <section className="ticket-detail-section">

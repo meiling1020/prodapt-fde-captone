@@ -25,6 +25,9 @@ class Settings(BaseSettings):
     rrf_k: int = Field(60, ge=1, le=1000)
     vector_timeout_seconds: float = Field(5, gt=0, le=30)
 
+    pinecone_api_key: SecretStr = Field(default=SecretStr(""), validation_alias="PINECONE_API_KEY", repr=False)
+    pinecone_index: str = Field("ridedesk-policy", pattern=r"^[a-z0-9][a-z0-9-]{0,44}$")
+
     # A hosted call needs a key, a model and an explicit spend allowance.
     openai_api_key: SecretStr = Field(default=SecretStr(""),
                                       validation_alias="OPENAI_API_KEY",

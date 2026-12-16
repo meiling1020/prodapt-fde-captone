@@ -2,16 +2,17 @@
 
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ...agents.safety import answer_question, review
+from ...agents.safety import answer_question, review, snapshot
 from ...database import get_db
 from ...models import Account, AuditEvent, ReportOriginal, Role, SafetyAdvisory, SafetyQueueItem, SuspensionReview, Ticket
 from ...security.access import COOKIE, current_account, digest, permissions, session_account
 from ...services.audit import record_access_denial
+from ...services.tickets import severity_suggestion
 from ..auth import require_same_origin
 from ...services.tickets.intake import report_fields
 from ...services.tickets.triage import POLICY, deadline_for, policy_steps, policy_summary
@@ -75,7 +76,8 @@ def visible_safety_items(account: Account, db: Session):
             and related.assigned_to == account.id and not related.deleted_at else None,
             "advisory": advisory if owner == account.id and advisory in ("flagged", "unavailable") else None,
             "policy": POLICY, "policy_summary": policy_summary(item.severity),
-            "next_15_minutes": policy_steps(item.severity, missing_trip, owner in eligible),
+            "next_15_minutes": policy_steps(item.severity, missing_trip, owner in eligible,
+                                            prior_link_verified=bool(item.follow_up_ticket_id)),
         })
     return items
 
@@ -90,6 +92,45 @@ def safety_report(ticket_id: str, account: Account = Depends(safety_reader), db:
         record_access_denial(db, "safety_report", "assignment_check_failed", account.id)
         raise HTTPException(404, "Report unavailable")
     return report_fields(report)
+
+
+def suggestion_snapshot(engine, token_hash, ticket_id):
+    with Session(engine) as db:
+        account = session_account(db, token_hash)
+        try:
+            safety_admin(account)
+        except HTTPException:
+            record_access_denial(db, "safety_suggestion", "permission_required", account.id)
+            raise
+        ticket = db.get(Ticket, ticket_id)
+        queue = db.get(SafetyQueueItem, ticket_id)
+        if (not ticket or ticket.deleted_at or ticket.access_label != "safety" or not queue
+                or ticket.assigned_to != account.id):
+            record_access_denial(db, "safety_suggestion", "assignment_check_failed", account.id)
+            raise HTTPException(404, "Report unavailable")
+        if not severity_suggestion.eligible(queue):
+            return None
+        current = snapshot(db, ticket_id)
+        if not current:
+            return None
+        version, _, original, _ = current
+        return version, severity_suggestion.reviewer_inputs(db, original, queue)
+
+
+@router.get("/safety/{ticket_id}/severity-suggestion")
+def safety_severity_suggestion(ticket_id: str, request: Request, response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    engine = request.app.state.engine
+    token_hash = digest(request.cookies.get(COOKIE, ""))
+    current = suggestion_snapshot(engine, token_hash, ticket_id)
+    if current is None:
+        return {"suggestion": None}
+    _, inputs = current
+    suggestion = severity_suggestion.suggest(*inputs)
+    # The session is closed during inference. Recheck live access, status and evidence.
+    if suggestion is not None and suggestion_snapshot(engine, token_hash, ticket_id) != current:
+        suggestion = None
+    return {"suggestion": suggestion}
 
 
 @router.get("/safety/{ticket_id}/guidance", dependencies=[Depends(safety_reader)])

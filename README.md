@@ -69,7 +69,7 @@ For a concerning-driving report, Rider intake can use an owned trip’s verified
 
 ## Test and regenerate data
 
-Build or refresh the [policy PDF search index](data/samples/policy-rag/README.md#load-the-corpus) from the capstone root after provisioning local MiniLM. The authenticated `POST /policies/search` endpoint returns ranked clauses with PDF citations.
+Build or refresh the SQLite fallback with the [policy PDF indexer](data/samples/policy-rag/README.md#load-the-corpus) from the capstone root after provisioning local MiniLM. The authenticated `POST /policies/search` endpoint returns ranked clauses with PDF citations.
 
 ```sh
 PYTHONPATH=backend backend/.venv/bin/python -m app.services.evidence.policy_pdfs
@@ -146,6 +146,6 @@ See the [target entity relationships](docs/ENTITY_RELATIONSHIPS.md) for the inte
 | Set up accounts or troubleshoot HTTPS | [Accounts](docs/DEVELOPER_GUIDE.md#try-the-protected-case) · [Local HTTPS](docs/DEVELOPER_GUIDE.md#run-the-react-console) |
 | Explore the workflows | [User journeys and examples](docs/USER_JOURNEYS_AND_DATA.md) · [API walkthrough](docs/DEVELOPER_GUIDE.md#simulate-a-rider-report) · [GPS handoff](docs/DEVELOPER_GUIDE.md#investigate-a-gps-jump) |
 | Generate, import or verify data | [Demo samples](docs/DATA_GUIDE.md#bundled-demo-samples) · [Data guide](docs/DATA_GUIDE.md) · [Incident analysis](docs/DEVELOPER_GUIDE.md#rank-incident-causes-locally) |
-| Run tests or check results | [Backend](docs/DEVELOPER_GUIDE.md#test-offline) · [Frontend](docs/DEVELOPER_GUIDE.md#frontend-checks) · [CI](docs/DEVELOPER_GUIDE.md#ci-smoke-check) · [Evidence](docs/evidence/index.md) |
+| Run tests or check results | [Backend](docs/DEVELOPER_GUIDE.md#test-offline) · [Frontend](docs/DEVELOPER_GUIDE.md#frontend-checks) · [CI/CD release gates](docs/DEVELOPER_GUIDE.md#github-actions-release-gates) · [Safety golden set](docs/evidence/tasks/RHC-030/ai-quality.md#safety-evidence) · [Evidence](docs/evidence/index.md) |
 | Understand the design | [Architecture](docs/ARCHITECTURES.md) · [ADRs](docs/ADR.md) · [Developer guide](docs/DEVELOPER_GUIDE.md) · [MCP tools](docs/DEVELOPER_GUIDE.md#shared-read-only-mcp-tools) |
 | Review scope and progress | [Discovery](docs/DISCOVERY.md) · [Requirements](docs/PRD.md) · [Decisions](docs/CLIENTS.md) · [Plan](docs/PLANS.md) · [Tasks](docs/TASKS.md) |

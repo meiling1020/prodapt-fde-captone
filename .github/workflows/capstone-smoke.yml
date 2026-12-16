@@ -1,36 +1,175 @@
-name: Capstone smoke
+name: Capstone release gates
 
 on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      block_gate:
+        description: Deliberately fail a gate for the release evidence drill
+        type: choice
+        default: none
+        options: [none, functional, security, quality]
 
 permissions:
   contents: read
 
 jobs:
-  smoke:
+  functional:
+    name: Functional gate
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.14'
-      - name: Install locked environment
+      - name: Install locked backend
         run: |
           python -m pip install uv==0.12.5
           uv sync --project backend --locked
-      - name: Run offline smoke checks
-        run: backend/.venv/bin/python ci/smoke.py
-      - uses: actions/setup-node@v4
+      - name: Run backend unit and integration tests
+        run: |
+          set -o pipefail
+          mkdir -p .runtime/ci/functional
+          backend/.venv/bin/python ci/smoke.py | tee .runtime/ci/functional/smoke.txt
+      - uses: actions/setup-node@v6
         with:
           node-version: '24'
+          package-manager-cache: false
       - name: Build React and verify the local HTTPS workflow
         working-directory: frontend
         run: |
           npm ci --no-audit --no-fund
           npm run build
           npm test
+      - name: Demonstrate a failed functional gate
+        if: inputs.block_gate == 'functional'
+        run: |
+          echo "Functional promotion drill failed as requested." | tee -a .runtime/ci/functional/smoke.txt
+          exit 1
+      - name: Bundle tested candidate
+        run: |
+          git archive --format=tar HEAD backend frontend data/samples -o .runtime/ci/functional/ridedesk.tar
+          tar -rf .runtime/ci/functional/ridedesk.tar frontend/dist
+          gzip .runtime/ci/functional/ridedesk.tar
+          cd .runtime/ci/functional
+          sha256sum ridedesk.tar.gz > ridedesk.sha256
+          git rev-parse HEAD > commit.txt
+      - uses: actions/upload-artifact@v7
+        if: success()
+        with:
+          name: candidate-${{ github.sha }}
+          overwrite: true
+          path: |
+            .runtime/ci/functional/ridedesk.tar.gz
+            .runtime/ci/functional/ridedesk.sha256
+            .runtime/ci/functional/commit.txt
+          include-hidden-files: true
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: functional-evidence-${{ github.sha }}-${{ github.run_attempt }}
+          path: .runtime/ci/functional/smoke.txt
+          include-hidden-files: true
+
+  security:
+    name: Security gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      CAPSTONE_SECURITY_ONLINE_TOOLS: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install locked backend
+        run: |
+          python -m pip install uv==0.12.5
+          uv sync --project backend --locked
+      - name: Scan source and dependencies, test privacy and access boundaries
+        run: backend/.venv/bin/python ci/security.py --output .runtime/ci/security
+      - name: Demonstrate a failed security gate
+        if: inputs.block_gate == 'security'
+        run: |
+          echo "Security promotion drill failed as requested."
+          exit 1
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: security-evidence-${{ github.sha }}-${{ github.run_attempt }}
+          path: .runtime/ci/security/*.json
+          include-hidden-files: true
+
+  quality:
+    name: AI quality gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      PYTHONPATH: backend
+      RHC_QUALITY_ATTESTATION: ${{ vars.RHC_QUALITY_ATTESTATION }}
+      RHC_QUALITY_SIGNATURE: ${{ vars.RHC_QUALITY_SIGNATURE }}
+      RHC_QUALITY_PUBLIC_KEY: ${{ vars.RHC_QUALITY_PUBLIC_KEY }}
+      QUALITY_MANIFEST_SHA256: ${{ vars.RHC_QUALITY_MANIFEST_SHA256 }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+      - name: Install locked backend
+        run: |
+          python -m pip install uv==0.12.5
+          uv sync --project backend --locked
+      - name: Verify signed holdout and provider evidence
+        run: >-
+          backend/.venv/bin/python -W error -m ci.quality verify
+          --manifest-sha256 "$QUALITY_MANIFEST_SHA256"
+          --output .runtime/ci/quality.json
+      - name: Demonstrate a failed quality gate
+        if: inputs.block_gate == 'quality'
+        run: |
+          echo "Quality promotion drill failed as requested."
+          exit 1
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: quality-evidence-${{ github.sha }}-${{ github.run_attempt }}
+          path: .runtime/ci/quality.json
+          include-hidden-files: true
+
+  staging:
+    name: Promote verified candidate to simulated staging
+    needs: [functional, security, quality]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: staging
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: candidate-${{ github.sha }}
+          path: staging
+      - name: Verify the tested commit and bundle
+        working-directory: staging
+        run: |
+          test "$(cat commit.txt)" = "$GITHUB_SHA"
+          sha256sum --check ridedesk.sha256
+          tar -tzf ridedesk.tar.gz backend/app/main.py frontend/dist/index.html
+      - uses: actions/upload-artifact@v7
+        with:
+          name: staging-${{ github.sha }}
+          overwrite: true
+          path: staging/
+          if-no-files-found: error

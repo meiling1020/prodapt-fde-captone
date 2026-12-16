@@ -137,6 +137,10 @@ def owned_report_trip(db: Session, trip_id: str, rider_id: str) -> SourceEvent |
 
 def completed_report_trip(db: Session, report: RiderReport, validated_at: datetime) -> bool:
     trip = owned_report_trip(db, report.trip_id, report.rider_id) if report.trip_id else None
+    return trip_completed_before(trip, report.reported_at, validated_at)
+
+
+def trip_completed_before(trip: SourceEvent | None, reported_at: datetime, validated_at: datetime) -> bool:
     dropoff = trip.payload.get("dropoff_time") if trip else None
     if not isinstance(dropoff, str):
         return False
@@ -144,7 +148,7 @@ def completed_report_trip(db: Session, report: RiderReport, validated_at: dateti
         completed_at = datetime.fromisoformat(dropoff)
     except ValueError:
         return False
-    return completed_at.utcoffset() is not None and completed_at <= min(report.reported_at, validated_at)
+    return completed_at.utcoffset() is not None and completed_at <= min(reported_at, validated_at)
 
 
 def record_report(

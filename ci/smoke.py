@@ -43,6 +43,8 @@ def build_inputs():
     yield sample_dir / "licences/README.txt"
     yield sample_dir / "licences/synthetic-driver-licence.pdf"
     yield sample_dir / "trips.csv"
+    yield from sorted((sample_dir / "policy-rag").rglob("*.pdf"))
+    yield from sorted((ROOT / "tests/fixtures/quality").glob("*.jsonl"))
     for directory in ("scripts", "backend/app", "tests"):
         yield from sorted((ROOT / directory).rglob("*.py"))
 
