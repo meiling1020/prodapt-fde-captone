@@ -65,6 +65,10 @@
   "scripts/evaluate_quality.py": {
     "Secret Keyword": {
       "0ba6213189466365addd78211016a2ac678b6bf3dc47dbd8d75043422e3aba47": "disabled synthetic evaluation account hash placeholder"
+    },
+    "Hex High Entropy String": {
+      "011d0d69b6ce36937a407488b593b50e44a23d0f0b4ed42f764ef0d5e8f4d97a": "verified SHA-256 of a frozen synthetic Safety snapshot manifest",
+      "1170a70925468ccd54c327e525fbc479741735fb838265e4fb51ed515766e8bb": "verified SHA-256 of a frozen synthetic Safety snapshot manifest"
     }
   },
   "tests/conftest.py": {
