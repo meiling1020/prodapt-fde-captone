@@ -60,3 +60,23 @@ The GPT-6 Luna and local Qwen2.5 1.5B runs each captured all 70 policy answers o
 Review each provider separately. Mark substantive answers and explicit insufficient-evidence responses. Record every policy claim, including claims with missing or wrong citations, and check each against the cited clause. Record a privacy result and reviewer reference for each provider. The thresholds are at least 45 of 50 substantive answers, all 20 unsupported questions declined, at least 95% claim support, and a privacy pass.
 
 The private replay on `8991d4b` passed the five checks outside provider review, including 60/60 exact golden Safety decisions and 14/14 golden S1 receipts within 60 seconds. Provider review was pending for both models. Preserve the original capture metadata and verify request equivalence for the candidate when carrying the outputs into the reviewed records. Replay all seven checks for the exact commit Actions will verify before signing a new attestation.
+
+## Signed release evidence · 16 December 2026
+
+The candidate was `16ca688d5c9d2b30e41f4ba242a719db65ed83ca` on `codex/capstone-release-gates`. The security scan initially flagged the two pinned Safety snapshot SHA-256 values. Both values matched the frozen synthetic manifests. Commit `16ca688` recorded exact-line reviews for those checksums, and the security gate passed on the signed candidate.
+
+The initial provider review failed the answer coverage threshold. GPT-6 Luna answered 33/50 answerable questions and supported 78/78 cited claims. Local Qwen answered 5/50 and supported 4/41 claims. Both correctly declined all 20 unsupported questions. The revised prompts gave Luna the verified policy scope and asked Qwen to quote a complete cited clause. Both providers reran the same 70 questions with the same retrieved excerpts.
+
+| Check | Result on the signed candidate |
+| --- | --- |
+| Safety golden regression | **Passed.** 60/60 exact severity matches, all 14 S1 reports queued within 60 seconds, and zero false S1 escalations. |
+| Archived S1 routing | **Passed.** All 25 archived S1 reports reached the queue within 60 seconds. Archived exact severity was 100/100 and remains diagnostic. |
+| GPT-6 Luna | **Passed.** 50/50 substantive answers, 20/20 correct refusals and 53/53 claims supported by their citations. |
+| Local Qwen2.5 1.5B | **Passed.** 50/50 substantive answers, 20/20 correct refusals and 50/50 claims supported by their citations. |
+| Disputes, OCR and extractive policy checks | **Passed** in the private replay. |
+| Hosted branch-push run | **Passed.** Functional, Security and AI quality passed. Simulated staging was skipped because the run targeted the release branch. [Run 49747003487](https://github.com/meiling1020/prodapt-fde-captone/actions/runs/49747003487/attempts/2) |
+| Hosted PR #2 rerun | **Blocked.** Functional and Security passed. AI quality rejected the branch attestation because Actions checked out merge commit `f43effb515a8191f67396f4dde9fed7959cad6cc`. [Run 49747009480](https://github.com/meiling1020/prodapt-fde-captone/actions/runs/49747009480/attempts/2) |
+
+The provider reviews were AI-assisted and approved by the authorised reviewer before signing. The prompt rerun measures performance on the questions used for prompt iteration. The private evidence packet retains the raw outputs, claim reviews, full replay report, detached signature and signing receipt. GitHub Actions received the signed aggregate and verification inputs. The signing key remains local.
+
+The hosted pass applies to `16ca688`. A future commit or PR merge checkout requires its own replay and signed attestation. Staging promotion and the deliberate gate failure drills remain unverified.
