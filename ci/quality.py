@@ -13,6 +13,7 @@ from scripts.evaluate_quality import digest, run, source_fingerprint
 from scripts.quality_gate import REQUIRED_CHECKS, decision
 
 NAMESPACE = "ridedesk-quality"
+ATTESTATION_SCHEMA = 2
 REVISION = re.compile(r"[a-f0-9]{40}")
 DIGEST = re.compile(r"[a-f0-9]{64}")
 PUBLIC_KEY = re.compile(r"ssh-ed25519 [A-Za-z0-9+/]{68}")
@@ -34,7 +35,7 @@ def clean_revision():
 
 def summary_for(revision, report, report_bytes):
     return {
-        "schema": 1,
+        "schema": ATTESTATION_SCHEMA,
         "commit": revision,
         "sources_sha256": report["sources_sha256"],
         "dataset_manifest_sha256": report["dataset_manifest_sha256"],
@@ -90,7 +91,7 @@ def verify(args):
     }:
         return {"status": "blocked", "reason": "invalid_attestation_schema"}
     checks = summary["checks"]
-    if (type(summary["schema"]) is not int or summary["schema"] != 1
+    if (type(summary["schema"]) is not int or summary["schema"] != ATTESTATION_SCHEMA
             or not REVISION.fullmatch(summary["commit"])
             or not all(DIGEST.fullmatch(summary[key]) for key in
                        ("sources_sha256", "dataset_manifest_sha256", "report_sha256"))

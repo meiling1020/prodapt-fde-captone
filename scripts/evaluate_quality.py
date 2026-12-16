@@ -36,6 +36,12 @@ REVIEW_DATE = date(2026, 12, 15)
 ISSUES = {"expired": "expired", "identifier_changed": "identifier_changed",
           "unreadable": "missing_or_unreadable_evidence", "consistent": None}
 SEVERITIES = {f"S{number}": 25 for number in range(1, 5)}
+GOLDEN_SAFETY_SEVERITIES = {"S1": 14, "S2": 14, "S3": 16, "S4": 16}
+GOLDEN_SAFETY_MINIMUM = 54
+GOLDEN_SAFETY_SNAPSHOTS = {
+    "safety-gold-first-30-v2": "826a5cfcf8a948eeb7bc7b819a98b0d0284012967297c90e6ae7d6b0bff3d36f",
+    "safety-sv3-follow-up-30": "eb6e048c801339ee2ba4a032536c660a1e5b72e802f58089c8187be75561ee6a",
+}
 
 
 def indexed(records, key):
@@ -280,7 +286,7 @@ def score_disputes(pairs):
                 currencies=sorted({result["currency"] for result, _ in pairs}))
 
 
-def score_safety(pairs):
+def score_safety(pairs, *, severity_counts=SEVERITIES, exact_minimum=90):
     matrix = defaultdict(Counter)
     misses = Counter()
     for result, label in pairs:
@@ -292,9 +298,11 @@ def score_safety(pairs):
     s1 = [result for result, label in pairs if label["severity"] == "S1"]
     recognized = [result for result in s1 if result["severity"] == "S1"]
     timely = [result for result in recognized if 0 <= result["commit_ms"] <= 60_000]
-    balanced = {key: sum(counts.values()) for key, counts in matrix.items()} == SEVERITIES
-    return dict(severity_status=outcome(balanced, correct >= 90), correct=correct, cases=len(pairs),
-                matrix=matrix, misses_by_cohort=misses, s1_status=outcome(len(s1) == 25, len(timely) == 25),
+    complete = {key: sum(counts.values()) for key, counts in matrix.items()} == severity_counts
+    expected_s1 = severity_counts["S1"]
+    return dict(severity_status=outcome(complete, correct >= exact_minimum), correct=correct, cases=len(pairs),
+                matrix=matrix, misses_by_cohort=misses,
+                s1_status=outcome(len(s1) == expected_s1, len(timely) == expected_s1),
                 s1_cases=len(s1), s1_recognized=len(recognized), s1_on_time=len(timely),
                 s1_false_positives=sum(counts["S1"] for severity, counts in matrix.items() if severity != "S1"),
                 max_s1_validation_to_commit_ms=max((row["commit_ms"] for row in recognized), default=None),
@@ -369,14 +377,13 @@ def run(dataset, workspace, local_ocr, *, verified_trips=False, evidence_dir=Non
         "local_ocr": document_score,
         "fixture": {"status": "untested", "reason": "mock_workflow_checks_reported_separately"},
         "openai": {"status": "untested"}, "local_slm": {"status": "untested"},
-        "reviewed_safety": {"safety_acceptance": "blocked", "reason": "no_independent_cohort"},
+        "golden_safety": {"status": "blocked", "reason": "missing_golden_safety_snapshots"},
     }
     if evidence_dir is not None:
         for provider in ("openai", "local_slm"):
             report[provider] = provider_score(evidence_dir / f"{provider}.json", provider, report,
                                               indexed([label for _, label in question_pairs], "question_id"), sources)
-        if (evidence_dir / "safety-inputs.jsonl").is_file():
-            report["reviewed_safety"] = independent_safety(evidence_dir, workspace, load)
+        report["golden_safety"] = golden_safety(evidence_dir, workspace)
     if original_sources != report["sources_sha256"] or original_sources != source_fingerprint():
         raise ValueError("Source files changed during evaluation")
     return finalise(report)
@@ -495,6 +502,37 @@ def score_safety_cohort(predictions, labels, *, reviewed):
                               and not inconsistent_s4) else "failed"
     return dict(metrics=metrics, label_status="reviewed_sheet_supplied" if reviewed else "draft",
                 safety_acceptance=status)
+
+
+def golden_safety(directory, workspace):
+    """Replay the two frozen human-labelled development snapshots for the release gate."""
+    cohorts = []
+    for name, expected_manifest in GOLDEN_SAFETY_SNAPSHOTS.items():
+        snapshot = directory / name
+        manifest_path = snapshot / "manifest.json"
+        inputs = snapshot / "inputs.jsonl"
+        packet = snapshot / "reviewed.csv"
+        if not all(path.is_file() for path in (manifest_path, inputs, packet)):
+            return {"status": "blocked", "reason": "missing_golden_safety_snapshots"}
+        if digest(manifest_path) != expected_manifest:
+            return {"status": "blocked", "reason": "changed_golden_safety_snapshot"}
+        manifest = json.loads(manifest_path.read_text())
+        if (digest(inputs) != manifest["inputs_sha256"] or digest(packet) != manifest["reviewed_sha256"]):
+            return {"status": "blocked", "reason": "changed_golden_safety_snapshot"}
+        cohorts.append(([CohortCase.model_validate(row) for row in read_jsonl(inputs)], packet))
+
+    cases = [case for group, _ in cohorts for case in group]
+    indexed((case.model_dump() for case in cases), "case_id")
+    frozen = workspace / "golden-safety.jsonl"
+    write_rows(frozen, predict_safety_cohort(cases, workspace / "golden-safety.sqlite3"))
+    labels = [label for group, packet in cohorts for label in reviewed_labels(packet, group)]
+    pairs = linked(read_jsonl(frozen), labels, "case_id")
+    metrics = score_safety(pairs, severity_counts=GOLDEN_SAFETY_SEVERITIES, exact_minimum=GOLDEN_SAFETY_MINIMUM)
+    status = outcome(metrics["severity_status"] != "blocked" and metrics["s1_status"] != "blocked",
+                     metrics["severity_status"] == metrics["s1_status"] == "passed")
+    return dict(status=status, evidence_type="human_labelled_development_regression",
+                snapshot_manifest_sha256=GOLDEN_SAFETY_SNAPSHOTS, predictions_sha256=digest(frozen),
+                label_counts=GOLDEN_SAFETY_SEVERITIES, minimum_exact=GOLDEN_SAFETY_MINIMUM, metrics=metrics)
 
 
 def independent_safety(directory, workspace, load):

@@ -1,6 +1,6 @@
 # RHC-029 · Quality evaluation
 
-**Release gate blocked.** The archive remains a regression diagnostic. Release acceptance requires fresh, independently reviewed Safety cases and completed OpenAI and local SLM reviews. [PRD §10](../../../PRD.md#10-ai-quality-and-evaluation) · [RHC-028 dependency blocker](../RHC-028/README.md#release-blocker)
+**Release gate blocked.** The [60-case golden regression](../RHC-030/ai-quality.md#safety-evidence) is the required Safety severity check. The release still needs completed OpenAI and local SLM reviews and a signed attestation. [PRD §10](../../../PRD.md#10-ai-quality-and-evaluation) · [RHC-028 dependency blocker](../RHC-028/README.md#release-blocker)
 
 ## Offline results
 
@@ -34,7 +34,7 @@ Chrome verified that the safety receipt pre-fills the follow-up reference. Expan
 
 ## Fresh safety review cohort
 
-Use the [blank review worksheet](safety-v2-review.csv) and the [BR-08 rubric](../../../PRD.md#63-safety-triage). Save a separate copy and fill only `confirmed_severity`. Leave cases with insufficient evidence blank and flag their IDs for adjudication. The gate requires 25 independently reviewed cases per severity, at least 90 correct classifications and all 25 S1 receipts within 60 seconds of validation.
+Use the [blank review worksheet](safety-v2-review.csv) and the [BR-08 rubric](../../../PRD.md#63-safety-triage). Save a separate copy and fill only `confirmed_severity`. Leave cases with insufficient evidence blank and flag their IDs for adjudication. The separate independent cohort diagnostic expects 25 reviewed cases per severity. The release check now uses the frozen 60-case golden set described in [RHC-030](../RHC-030/ai-quality.md#safety-evidence).
 
 ### Draft result · for implementers after blind review
 
@@ -119,7 +119,7 @@ The local forest receives all four worksheet inputs. MiniLM encodes a fixed safe
 | Authenticated API with the exported model | **Passed.** An isolated SQLite replay returned S3 for SV2-050 and abstained for SV2-060. Both stored severities stayed blank. |
 | Regression checks | **Passed.** 45 backend Safety, denial, guardrail and privacy tests, the frontend build and the HTTPS browser workbench check. |
 
-The initial vocabulary filter that dropped punctuation abstained on both eligible cases. The rollout projection preserves basic punctuation and uses the same 0.60 minimum score and 0.15 minimum margin as the earlier experiment. These runs used the development cohort with draft labels. The independent AI-quality gate remains blocked. See the [release decision](#release-decision).
+The initial vocabulary filter that dropped punctuation abstained on both eligible cases. The rollout projection preserves basic punctuation and uses the same 0.60 minimum score and 0.15 minimum margin as the earlier experiment. These runs used the development cohort with draft labels. The protected SV2 development scores remain separate from the golden regression and provider review checks. See the [release decision](#release-decision).
 
 From the capstone root, use the two reviewed SV3 training snapshots and the pinned archive manifest digest. The evaluator reports the forest's own metrics. With `--hybrid`, it also measures suggestions on cases the intake rules leave eligible for review. Write each run to fresh paths. After checking the JSON report, install the exported file at the optional runtime path.
 

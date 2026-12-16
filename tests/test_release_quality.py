@@ -49,7 +49,7 @@ def test_signature_binds_exact_commit_inputs_and_complete_checks(tmp_path, monke
     public = key.with_suffix(".pub").read_text().split()[:2]
     monkeypatch.setenv("RHC_QUALITY_PUBLIC_KEY", " ".join(public))
 
-    report = {"schema": 1, "commit": "a" * 40, "sources_sha256": "c" * 64,
+    report = {"schema": quality.ATTESTATION_SCHEMA, "commit": "a" * 40, "sources_sha256": "c" * 64,
               "dataset_manifest_sha256": args.manifest_sha256, "report_sha256": "d" * 64,
               "checks": dict.fromkeys(REQUIRED_CHECKS, "passed")}
     envelope = tmp_path / "quality.json"
@@ -67,6 +67,8 @@ def test_signature_binds_exact_commit_inputs_and_complete_checks(tmp_path, monke
     assert quality.verify(args)["status"] == "passed"
     monkeypatch.setenv("RHC_QUALITY_ATTESTATION", json.dumps(report | {"report_sha256": "e" * 64}))
     assert quality.verify(args)["reason"] == "invalid_attestation_signature"
+    sign(report | {"schema": 1})
+    assert quality.verify(args)["reason"] == "invalid_attestation_schema"
     for field, value in (("commit", "f" * 40), ("dataset_manifest_sha256", "f" * 64),
                          ("sources_sha256", "f" * 64)):
         sign(report | {field: value})
@@ -74,5 +76,5 @@ def test_signature_binds_exact_commit_inputs_and_complete_checks(tmp_path, monke
     sign(report | {"checks": {"ocr": "passed"}})
     assert quality.verify(args)["reason"] == "invalid_attestation_schema"
     for status in ("blocked", "failed"):
-        sign(report | {"checks": report["checks"] | {"safety": status}})
+        sign(report | {"checks": report["checks"] | {"safety_golden": status}})
         assert quality.verify(args)["status"] == status

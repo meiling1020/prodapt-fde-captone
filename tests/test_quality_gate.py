@@ -93,7 +93,7 @@ def test_provider_scores_require_complete_bound_reviews(tmp_path):
 def test_release_checks_fail_closed():
     passed = {"status": "passed"}
     report = dict(rules_only=dict(disputes=passed, safety={"s1_status": "passed"}, extractive_overview=passed),
-                  local_ocr=passed, reviewed_safety={"safety_acceptance": "passed"},
+                  local_ocr=passed, golden_safety=passed,
                   openai=passed, local_slm=passed)
     assert decision({}) == "blocked"
     assert finalise(report)["release_gate"] == "passed"
@@ -143,3 +143,55 @@ def test_independent_review_runs_real_intake_before_scoring(tmp_path, snapshot):
     (golden / "inputs.jsonl").write_text(original.model_dump_json() + "\n")
     with pytest.raises(ValueError, match="Previously inspected or repeated safety case"):
         independent_safety(tmp_path, tmp_path, lambda _: [])
+
+
+@pytest.mark.parametrize(("mistakes", "late_s1", "expected_status"), [
+    (6, False, "passed"), (7, False, "failed"), (0, True, "failed"),
+])
+def test_golden_safety_gate_checks_frozen_inputs_accuracy_and_s1(tmp_path, monkeypatch, mistakes, late_s1,
+                                                              expected_status):
+    import csv
+    from scripts import evaluate_quality as evaluation
+
+    evidence = tmp_path / "evidence"
+    snapshots = {}
+    expected = {}
+    for batch in range(2):
+        folder = evidence / f"golden-{batch}"
+        folder.mkdir(parents=True)
+        cases = []
+        for i, level in enumerate(["S1"] * 7 + ["S2"] * 7 + ["S3"] * 8 + ["S4"] * 8):
+            case_id = f"SV3-{batch * 30 + i + 1:03d}"
+            cases.append(CohortCase(case_id=case_id, type="safety", description=f"Synthetic test input {case_id}."))
+            expected[case_id] = level
+        inputs = folder / "inputs.jsonl"
+        evaluation.write_rows(inputs, (case.model_dump() for case in cases))
+        packet = folder / "reviewed.csv"
+        with packet.open("w", newline="", encoding="utf-8") as stream:
+            writer = csv.DictWriter(stream, evaluation.REVIEW_COLUMNS)
+            writer.writeheader()
+            writer.writerows(evaluation.review_fields(case) | {"confirmed_severity": expected[case.case_id]}
+                             for case in cases)
+        manifest = folder / "manifest.json"
+        manifest.write_text(json.dumps({"inputs_sha256": evaluation.digest(inputs),
+                                        "reviewed_sha256": evaluation.digest(packet)}))
+        snapshots[folder.name] = evaluation.digest(manifest)
+    monkeypatch.setattr(evaluation, "GOLDEN_SAFETY_SNAPSHOTS", snapshots)
+
+    def predictions(cases, _database):
+        for case in cases:
+            level = expected[case.case_id]
+            delay = 60_001 if late_s1 and case.case_id == "SV3-001" else 1
+            yield {"case_id": case.case_id, "cohort": "SV3",
+                   "severity": None if 14 < int(case.case_id[-3:]) <= 14 + mistakes else level,
+                   "commit_ms": delay, "ingress_ms": delay}
+
+    monkeypatch.setattr(evaluation, "predict_safety_cohort", predictions)
+    report = evaluation.golden_safety(evidence, tmp_path)
+    assert report["status"] == expected_status
+    assert report["evidence_type"] == "human_labelled_development_regression"
+    assert report["metrics"]["correct"] == 60 - mistakes
+    assert report["metrics"]["s1_on_time"] == 14 - int(late_s1)
+    assert evaluation.golden_safety(tmp_path, tmp_path)["reason"] == "missing_golden_safety_snapshots"
+    packet.write_text("edited", encoding="utf-8")
+    assert evaluation.golden_safety(evidence, tmp_path)["reason"] == "changed_golden_safety_snapshot"

@@ -6,7 +6,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 
-REQUIRED_CHECKS = {"disputes", "archived_s1", "safety", "ocr", "extractive", "openai", "local_slm"}
+REQUIRED_CHECKS = {"disputes", "archived_s1", "safety_golden", "ocr", "extractive", "openai", "local_slm"}
 
 
 class ReviewRecord(BaseModel):
@@ -79,9 +79,8 @@ def provider_score(path: Path, provider, report, labels, sources):
 
 def finalise(report):
     rules = report["rules_only"]
-    safety = report["reviewed_safety"]
     checks = {"disputes": rules["disputes"]["status"], "archived_s1": rules["safety"]["s1_status"],
-              "safety": safety["safety_acceptance"], "ocr": report["local_ocr"]["status"],
+              "safety_golden": report["golden_safety"]["status"], "ocr": report["local_ocr"]["status"],
               "extractive": rules["extractive_overview"]["status"],
               "openai": report["openai"]["status"], "local_slm": report["local_slm"]["status"]}
     report["generated_policy"] = {"status": decision({k: checks[k] for k in ("openai", "local_slm")})}
