@@ -52,3 +52,11 @@ GitHub Actions verifies the signature, commit, source fingerprint and manifest d
 The [hosted baseline run](https://github.com/meiling1020/prodapt-fde-captone/actions/runs/49718762497) reported `missing_signed_quality_evidence`. The local replay of the same revision passed disputes, archived S1 routing, extractive citations and OCR. Independent Safety review was blocked and both provider reviews were untested. An unsigned local summary was generated for diagnosis.
 
 The [Safety development follow-up](../RHC-029/README.md#recent-safety-development-evidence) records the updated intake rules and offline evaluations. Keep the archived severity score as a regression diagnostic. The current policy uses the golden regression described above. Promotion still requires completed OpenAI and local SLM reviews and the authorised reviewer's signature for the exact commit that Actions checks out.
+
+## Provider review handoff
+
+The GPT-6 Luna and local Qwen2.5 1.5B runs each captured all 70 policy answers on `f382555`. On `8991d4b`, the verifier reproduced all 70 provider request hashes for each model and verified all 140 saved response hashes. The same pinned synthetic questions, retrieved excerpts, model settings and prompts were used. The original captures and the reuse verification remain in the private evidence directory.
+
+Review each provider separately. Mark substantive answers and explicit insufficient-evidence responses. Record every policy claim, including claims with missing or wrong citations, and check each against the cited clause. Record a privacy result and reviewer reference for each provider. The thresholds are at least 45 of 50 substantive answers, all 20 unsupported questions declined, at least 95% claim support, and a privacy pass.
+
+The private replay on `8991d4b` passed the five checks outside provider review, including 60/60 exact golden Safety decisions and 14/14 golden S1 receipts within 60 seconds. Provider review was pending for both models. Preserve the original capture metadata and verify request equivalence for the candidate when carrying the outputs into the reviewed records. Replay all seven checks for the exact commit Actions will verify before signing a new attestation.
