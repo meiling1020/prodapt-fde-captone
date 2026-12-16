@@ -55,7 +55,7 @@ async def test_live_workflow_has_zero_seeded_leaks(
         embedding_inputs.extend(texts)
         return [[1., float(len(item))] for item in texts]
 
-    # Use real persistent Chroma with an offline encoder that captures all its inputs.
+    # Use real persistent SQLite vector storage with an offline encoder that captures all its inputs.
     model_path = tmp_path / "encoder"
     (model_path / "onnx").mkdir(parents=True)
     for filename in search.MODEL_FILES:
@@ -76,7 +76,7 @@ async def test_live_workflow_has_zero_seeded_leaks(
         audit = await client.get("/audit?ticket_id=TKT-101")
         assert audit.status_code == 200
         assert {"dispute_analysis", "model", "access_denied"} <= {row["event"] for row in audit.json()["items"]}
-    collection = search.collection(tmp_path / "test.chroma")
+    collection = search.collection(tmp_path / "test.vectors")
     stored = collection.get(include=["documents", "metadatas"])
     # Fail if instrumentation missed a boundary. Count matches without echoing any values.
     assert model_requests and model_responses and embedding_inputs and stored["ids"]

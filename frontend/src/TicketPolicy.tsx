@@ -4,6 +4,7 @@ import { api } from "./api"
 export type PolicyCitation = { clause_id: string; page: number; file: string }
 type PolicyMatch = {
   mode?: "hybrid" | "bm25_only"
+  vector_backend?: "pinecone" | "sqlite" | null
   citations: (PolicyCitation & { passage: string; retrieval_score?: number; rank?: number })[]
 }
 
@@ -37,7 +38,8 @@ export function TicketPolicy({ ticketId, heading = "Applicable policy", fallback
     {citation ? <>
       <p>{citation.passage}</p>
       <p><strong>{citation.clause_id}</strong> · {citation.file.split("/").pop()} · Page {citation.page}
-        {result?.mode === "hybrid" ? " · Hybrid search" : result?.mode === "bm25_only" ? " · Keyword search" : ""}</p>
+        {result?.mode === "hybrid" ? " · Hybrid search" : result?.mode === "bm25_only" ? " · Keyword search" : ""}
+        {result?.vector_backend === "pinecone" ? " · Pinecone" : result?.vector_backend === "sqlite" ? " · Local SQLite" : ""}</p>
       {typeof citation.retrieval_score === "number" && <p>
         RAG relevance <strong>{citation.retrieval_score.toFixed(4)}</strong>
         {result?.mode === "hybrid" ? " (cosine similarity)" : result?.mode === "bm25_only" ? " (keyword coverage)" : ""}

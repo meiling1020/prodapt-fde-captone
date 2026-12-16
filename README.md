@@ -69,7 +69,7 @@ For a concerning-driving report, Rider intake can use an owned trip’s verified
 
 ## Test and regenerate data
 
-Build or refresh the [policy PDF search index](data/samples/policy-rag/README.md#load-the-corpus) from the capstone root after provisioning local MiniLM. The authenticated `POST /policies/search` endpoint returns ranked clauses with PDF citations.
+Build or refresh the SQLite fallback with the [policy PDF indexer](data/samples/policy-rag/README.md#load-the-corpus) from the capstone root after provisioning local MiniLM. The authenticated `POST /policies/search` endpoint returns ranked clauses with PDF citations.
 
 ```sh
 PYTHONPATH=backend backend/.venv/bin/python -m app.services.evidence.policy_pdfs

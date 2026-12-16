@@ -210,7 +210,7 @@ The runner writes six build-scoped reports and exits with an error if any check 
 | Topic | Details |
 | --- | --- |
 | <a name="backend-settings"></a><a name="optional-model-assistance"></a>Backend settings and model fallback | [Environment settings](DEVELOPER_REFERENCE.md#backend-settings) · [OpenAI, local SLM and rules-only modes](DEVELOPER_REFERENCE.md#optional-model-assistance) |
-| <a name="hybrid-policy-search"></a>Search | [ChromaDB, BM25 and RRF](DEVELOPER_REFERENCE.md#hybrid-policy-search) |
+| <a name="hybrid-policy-search"></a>Search | [Pinecone, SQLite, BM25 and RRF](DEVELOPER_REFERENCE.md#hybrid-policy-search) |
 | <a name="reconstruct-an-imported-fare"></a><a name="investigate-a-gps-jump"></a>Fare and GPS evidence | [Imported fares](DEVELOPER_REFERENCE.md#reconstruct-an-imported-fare) · [Fraud handoff](DEVELOPER_REFERENCE.md#investigate-a-gps-jump) |
 | <a name="rank-incident-causes-locally"></a><a name="check-affected-riders"></a>Incidents and payments | [Root-cause ranking](DEVELOPER_REFERENCE.md#rank-incident-causes-locally) · [Affected riders](DEVELOPER_REFERENCE.md#check-affected-riders) |
 | <a name="data-contracts-and-agent-permissions"></a><a name="shared-read-only-mcp-tools"></a><a name="local-privacy-boundaries"></a>Access and privacy | [Data contracts](DEVELOPER_REFERENCE.md#data-contracts-and-agent-permissions) · [MCP tool permissions](DEVELOPER_REFERENCE.md#shared-read-only-mcp-tools) · [Privacy boundaries](DEVELOPER_REFERENCE.md#local-privacy-boundaries) |

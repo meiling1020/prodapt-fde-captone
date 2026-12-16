@@ -31,7 +31,7 @@ def test_import_and_replay_keep_only_opaque_vectors(tmp_path, monkeypatch):
     monkeypatch.setattr(search, "model_ready", lambda: True)
     database = tmp_path / "test.sqlite3"
     path = policy_pdfs.index_path(database)
-    assert path == search.index_path(database) == tmp_path / "test.chroma"
+    assert path == search.index_path(database) == tmp_path / "test.vectors"
     legacy = policy_pdfs.load_catalogue(policy_pdfs.CORPUS)[0]
     passages = policy_pdfs.texts(policy_pdfs.extract_clauses(policy_pdfs.CORPUS, legacy))
     # Overlapping vector IDs and partitions must still be isolated by collection.
@@ -239,3 +239,62 @@ async def test_generated_reply_uses_the_ticket_policy_and_rechecks_access(access
     denied = await client.post("/tickets/TKT-202/reply/draft", headers=request_headers)
     assert denied.status_code == 401 and "policy_citation" not in denied.json()
     assert calls == [fare["clause_id"], "RD-SAF-GLB-v1-01"]
+
+
+@pytest.mark.parametrize("remote_result", ["valid", "timeout", "unknown_clause", "incomplete", "unavailable"])
+def test_bundled_policy_prefers_pinecone_then_uses_sqlite(tmp_path, monkeypatch, remote_result):
+    import httpx
+    from app.services.evidence import pinecone
+
+    monkeypatch.setattr(search, "model_ready", lambda: True)
+    encoded = []
+
+    def embed(texts):
+        encoded.extend(texts)
+        return [[1.0, float(len(text))] for text in texts]
+
+    monkeypatch.setattr(search, "model", lambda: embed)
+    monkeypatch.setattr(pinecone, "configured", lambda: True)
+    document = next(doc for doc in policy_pdfs.load_catalogue(policy_pdfs.CORPUS)
+                    if doc.policy_id == "RD-PAY-BLR-v1")
+    chunks = policy_pdfs.extract_clauses(policy_pdfs.CORPUS, document)
+    policy_pdfs.index_catalogue(tmp_path, policy_pdfs.CORPUS)
+    expected_namespace = pinecone.namespace(policy_pdfs.partition(document), chunks)
+    encoded.clear()
+
+    def request(method, url, **kwargs):
+        origin = httpx.Request(method, url)
+        if method == "GET":
+            return httpx.Response(200, request=origin, json={
+                "host": "test.svc.us-east-1.pinecone.io", "dimension": 384, "metric": "cosine",
+                "status": {"ready": True},
+            })
+        body = kwargs["json"]
+        assert url == "https://test.svc.us-east-1.pinecone.io/query"
+        assert body["namespace"] == expected_namespace
+        assert body["filter"] == {"chunk_id": {"$in": sorted(chunks)}}
+        assert set(body) == {"namespace", "vector", "topK", "includeValues", "includeMetadata", "filter"}
+        if remote_result == "timeout":
+            raise httpx.ReadTimeout("provider timeout", request=origin)
+        if remote_result == "unavailable":
+            return httpx.Response(503, request=origin)
+        matches = [{"id": key, "score": 0.75} for key in chunks]
+        if remote_result == "unknown_clause":
+            matches[0]["id"] = "other-policy"
+        elif remote_result == "incomplete":
+            matches.pop()
+        return httpx.Response(200, request=origin, json={"matches": matches})
+
+    pinecone.index_host.cache_clear()
+    monkeypatch.setattr(pinecone, "request", request)
+    try:
+        result = policy_pdfs.lookup(tmp_path, policy_pdfs.CORPUS, document,
+                                   "duplicate capture evidence RIDE-PRIVATE-123")
+    finally:
+        pinecone.index_host.cache_clear()
+    assert result["mode"] == "hybrid"
+    assert result["vector_backend"] == ("pinecone" if remote_result == "valid" else "sqlite")
+    assert encoded and all("PRIVATE" not in text for text in encoded)
+    assert result["citations"] and all(row["policy_id"] == document.policy_id for row in result["citations"])
+    if remote_result == "valid":
+        assert all(row["retrieval_score"] == 0.75 for row in result["citations"])

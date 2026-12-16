@@ -5,13 +5,15 @@ from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
 import re
+
+import httpx
 from typing import Literal
 
 from pydantic import AwareDatetime, BaseModel, Field
 from pypdf import PdfReader
 
 from ...settings import CAPSTONE_DIR, SAMPLE_DIR, DatabaseSettings
-from . import search
+from . import pinecone, search
 from .search import index_path
 
 CORPUS = SAMPLE_DIR / "policy-rag"
@@ -165,20 +167,22 @@ def lookup(path, root, doc, query):
     protected_query = " ".join(word for word in terms if word in vocabulary)
     if not protected_query:
         return {"status": "needs_review", "reason": "no_policy_terms", "citations": []}
-    result = search.rank(path, partition(doc), passages, protected_query, preindexed=True)
+    result = search.rank(path, partition(doc), passages, protected_query, preindexed=True, hosted=root == CORPUS)
     citations = [
         dict(clauses[key], policy_id=doc.policy_id, version=doc.version, file=doc.file, city=doc.city,
              retrieval_score=result["relevance"][key], rank=position)
         for position, key in enumerate(result["ids"], start=1)
     ]
     return {"status": "matches" if citations else "needs_review",
-            "mode": result["mode"], "citations": citations}
+            "mode": result["mode"], "vector_backend": result.get("vector_backend"), "citations": citations}
 
 
 def main():
     parser = argparse.ArgumentParser(description="Index the bundled RideDesk policy PDFs locally.")
     parser.add_argument("--database", type=Path, default=CAPSTONE_DIR / DatabaseSettings().database_path,
-                        help="Application database path used to locate the shared Chroma store")
+                        help="Application database path used to locate the local vector index")
+    parser.add_argument("--publish-pinecone", action="store_true",
+                        help="Also upload bundled synthetic policy embeddings to the configured index")
     args = parser.parse_args()
     path = index_path(args.database.resolve())
     try:
@@ -187,7 +191,19 @@ def main():
         parser.exit(1, f"{exc}\n")
     except Exception:
         parser.exit(1, "Policy index unavailable\n")
-    print(f"Indexed {documents} PDFs and reconciled {clauses} vectors in {path}")
+    print(f"Indexed {documents} PDFs and reconciled {clauses} SQLite vectors in {path}")
+    if args.publish_pinecone:
+        if not pinecone.configured():
+            parser.exit(1, "Pinecone configuration missing. The SQLite index is ready.\n")
+        store = search.collection(path, search.POLICY_PDF_COLLECTION)
+        try:
+            for doc in load_catalogue(CORPUS):
+                part = partition(doc)
+                records = store.read(partition=part)
+                pinecone.publish(part, {key: vector for key, (vector, _) in records.items()})
+        except (httpx.HTTPError, KeyError, TypeError, ValueError):
+            parser.exit(1, "Pinecone publication failed. The SQLite index is ready.\n")
+        print(f"Published {clauses} synthetic policy vectors to Pinecone")
 
 
 if __name__ == "__main__":

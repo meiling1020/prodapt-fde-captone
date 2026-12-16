@@ -19,14 +19,16 @@ TEST_ACCOUNTS = {
 def default_backend_settings(monkeypatch):
     # Keep fixture expectations stable when a developer tunes their local demo.
     from app.services import generation
-    from app.services.evidence import search
+    from app.services.evidence import pinecone, search
     from app.settings import Settings
 
     for field in Settings.model_fields:
         monkeypatch.delenv("RHC_" + field.upper(), raising=False)
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("PINECONE_API_KEY", raising=False)
     options = Settings(_env_file=None)
     monkeypatch.setattr(search, "settings", options)
+    monkeypatch.setattr(pinecone, "settings", options)
     monkeypatch.setattr(generation, "generator", generation.Generator(options))
 
 

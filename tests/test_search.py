@@ -1,4 +1,4 @@
-"""Offline retrieval checks. Use an isolated persistent Chroma store for every run."""
+"""Offline retrieval checks. Use an isolated persistent SQLite vector storage store for every run."""
 
 from datetime import datetime, timezone
 
@@ -83,8 +83,8 @@ def test_event_time_category_city_and_policy_conflicts():
     assert resolve([override, local, fallback]) is None
 
 
-def test_persistent_chroma_update_and_recovery(tmp_path, monkeypatch):
-    # This tiny stand-in lets CI exercise actual Chroma without downloading MiniLM.
+def test_sqlite_vector_update_and_recovery(tmp_path, monkeypatch):
+    # This tiny stand-in lets CI exercise actual SQLite vector storage without downloading MiniLM.
     monkeypatch.setattr(search, "model", lambda: lambda texts: [[1., float(len(t))] for t in texts])
     path = tmp_path / "index"
     old = {"a": "fare corrections", "b": "refundable fare"}

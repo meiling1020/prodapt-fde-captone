@@ -4,6 +4,11 @@
       "f9774fe5379254e5ef0e61940df603a2230a3bc1fa3d953c949189f2837d3dd7": "public policy checksum"
     }
   },
+  "backend/app/services/evidence/minilm.py": {
+    "Hex High Entropy String": {
+      "8877a119ea5ea064974e1c6b86c03f4371f0612524fcc6226335ed6def822501": "verified checksum for the public MiniLM model archive"
+    }
+  },
   "backend/app/services/tickets/reply_drafts.py": {
     "Hex High Entropy String": {
       "02926fbfb2cf5440a2378880964e838c1a09d6fa848293f797d7344def06f00b": "approved synthetic policy text checksum",

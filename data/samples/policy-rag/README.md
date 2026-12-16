@@ -25,9 +25,15 @@ PYTHONPATH=backend backend/.venv/bin/python -m app.services.evidence.search
 PYTHONPATH=backend backend/.venv/bin/python -m app.services.evidence.policy_pdfs
 ```
 
-With the default database setting, the PDFs use the `policy_pdf_minilm_v1` collection in `.runtime/copilot.chroma`. Fare evidence and related-case search use another collection in the same store. The indexer follows `COPILOT_DB_PATH` or accepts `--database` to match a custom API database. It checks the [manifest](manifest.json), PDF hashes, clause boundaries and one-based page numbers before updating ChromaDB. Replay reuses existing embeddings and reconciles obsolete PDF IDs within the policy collection.
+With the default database setting, SQLite stores policy vectors in `.runtime/copilot.vectors/vectors.sqlite3`. Fare evidence and related-case retrieval use a separate collection in that same cache. The indexer follows `COPILOT_DB_PATH` or accepts `--database` to match a custom API database. It verifies the manifest, PDF hashes, clause boundaries and page numbers before updating the index. To upgrade from a Chroma index, run the indexer against the existing application database to rebuild its vector cache from the PDFs.
 
-If upgrading from a separate `.runtime/copilot.policy-rag.chroma` directory, stop the local API, rerun the PDF indexer to build the collection in the shared store, and start the API again. The original PDFs remain the source for rebuilds.
+For hosted search, set `PINECONE_API_KEY` privately and `RHC_PINECONE_INDEX` if the index name differs from `ridedesk-policy`. The index must accept 384-dimensional cosine vectors. Publish the bundled synthetic policy vectors explicitly:
+
+```sh
+PYTHONPATH=backend backend/.venv/bin/python -m app.services.evidence.policy_pdfs --publish-pinecone
+```
+
+Hosted policy search sends protected query embeddings, synthetic clause IDs and embeddings. PDF text, ticket evidence and similar-case vectors remain local. If Pinecone is unavailable or returns incomplete or unexpected IDs, the app computes exact cosine similarity against SQLite. BM25 remains available when neither vector path can answer. The response identifies the vector backend used.
 
 Each vector has source and citation metadata (`source_type`, `doc_id`, `policy_id`, `version`, `clause_id`, `file`, `page`, `sha256`) and scope metadata (`city`, `category`, `access_label`, `event_basis`, `overrides_global`). It includes ISO UTC timestamps and numeric epoch seconds for the inclusive start and exclusive end. The API resolves eligibility from the verified catalogue before ranking. PDF passages and questions stay outside the vector store.
 

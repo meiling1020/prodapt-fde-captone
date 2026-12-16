@@ -10,7 +10,7 @@
 
 [Open the full-size architecture diagram](images/architecture-overview.svg) · [See actions and tools by role](USER_JOURNEYS_AND_DATA.md#use-case-guide)
 
-- **Prototype.** One FastAPI app and React console, four specialists, one read-only MCP server and SQLite through SQLAlchemy. Search combines ChromaDB and BM25 with RRF.
+- **Prototype.** One FastAPI app and React console, four specialists, one read-only MCP server and SQLite through SQLAlchemy. Search combines local vector retrieval and BM25 with RRF. Bundled synthetic policies can use Pinecone with SQLite exact cosine fallback.
 - **Production.** Regional services, PostgreSQL and separate processing capacity for bulk events and urgent safety.
 - Follow the [4–7 day delivery plan](PLANS.md). See the [entity relationships](ENTITY_RELATIONSHIPS.md) for the data model and the [evidence index](evidence/index.md) for verified behaviour.
 
@@ -23,7 +23,7 @@
 | Processing | Durable event table and small batches inside FastAPI | Partitioned streams and independently scaled workers |
 | Agents | Four specialists, shared read-only MCP and one internal GPS handoff | Versioned cross-service handoffs and broader evidence checks |
 | Safety | Direct local rules and a restricted queue | Independent regional escalation and failover |
-| Search | Persistent ChromaDB, BM25 and RRF | Regional indexes with monitored refresh and recovery |
+| Search | Pinecone for synthetic policy PDFs, SQLite exact cosine, BM25 and RRF | Regional indexes with monitored refresh and recovery |
 | Sensitive actions | Independently approved, simulated refunds and temporary suspensions | Audited integrations, including separate legal review for disclosures |
 
 ### Local prototype

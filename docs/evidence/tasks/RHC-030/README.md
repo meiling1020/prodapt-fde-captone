@@ -30,3 +30,5 @@ PYTHONPATH=backend backend/.venv/bin/python -W error -m ci.quality \
 ```
 
 The local quality report records counts, input and prediction digests, and provider modes. Frozen labels and per-case outputs stay in the evaluation workspace.
+
+See the [Pinecone and SQLite follow-up](vector-backend.md) for the corrected local security replay and live retrieval evidence.
