@@ -68,9 +68,12 @@ def main() -> int:
             for line in sorted(set(re.findall(rb"^" + location + rb":([0-9]{1,6}):", result.stdout, re.M))):
                 print(f"test_location={path.stem}_{int(line)}")
         for kind in ("AssertionError", "ResourceWarning", "PytestUnraisableExceptionWarning",
+                     "MemoryObjectReceiveStream", "MemoryObjectSendStream", "sqlite3.Connection",
+                     "socket.socket", "event loop", "TextIOWrapper", "BufferedReader",
                      "OperationalError", "TimeoutError", "ValidationError", "KeyError", "ValueError"):
             if kind.encode() in result.stdout:
-                print(f"error_type={kind}")
+                label = kind.replace(".", "_").replace(" ", "_")
+                print(f"error_type={label}")
         print(f"smoke=failed pytest_exit={result.returncode}")
         return result.returncode
 

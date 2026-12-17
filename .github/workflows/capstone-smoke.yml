@@ -34,7 +34,9 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p .runtime/ci/functional
-          backend/.venv/bin/python ci/smoke.py | tee .runtime/ci/functional/smoke.txt
+          # Isolate temporary SQLite fixtures from hosted runner disk contention.
+          test_dir=$(mktemp -d /dev/shm/ridedesk-XXXXXXXX)
+          PYTEST_ADDOPTS="--basetemp=$test_dir/pytest" backend/.venv/bin/python ci/smoke.py | tee .runtime/ci/functional/smoke.txt
       - uses: actions/setup-node@v6
         with:
           node-version: '24'

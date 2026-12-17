@@ -20,7 +20,7 @@ def run(work: Path, label: str, expected: int) -> str:
     expected_summary = "smoke=failed pytest_exit=1" if expected else "smoke=passed"
     failures = lines[1:-1]
     if any(line.startswith("failed_test=") for line in failures) != bool(expected) or any(
-        not re.fullmatch(r"failed_test=test_\w+|test_location=\w+_[0-9]+|error_type=[A-Za-z]+", line) for line in failures
+        not re.fullmatch(r"failed_test=test_\w+|test_location=\w+_[0-9]+|error_type=[A-Za-z0-9_]+", line) for line in failures
     ):
         raise SystemExit(f"{label}: unexpected test diagnostics")
     if len(lines) < 2 or lines[-1] != expected_summary or result.stderr:
