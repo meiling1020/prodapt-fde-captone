@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ...models import Account, ReportOriginal, RiderAlias, SafetyQueueItem, SourceEvent, Ticket
+from ...settings import settings
 from ...security.access import assigned_case, permissions
 from ...tools.mcp_server import binding
 from ..audit import record_access_denial
@@ -97,9 +98,16 @@ def resolve_ticket_policy(scope):
     return policy_pdfs.applicable(policy_pdfs.CORPUS, city, category, event_at) if event_at.utcoffset() is not None else None
 
 
+def meets_policy_threshold(citation: dict) -> bool:
+    score = citation.get("retrieval_score")
+    return type(score) in (float, int) and settings.threshold <= score <= 1
+
+
 def find_ticket_policy(engine, scope):
     doc = resolve_ticket_policy(scope)
     if doc is None:
         return {"status": "needs_review", "citations": []}, None
     result = policy_pdfs.lookup(policy_pdfs.index_path(engine.url.database), policy_pdfs.CORPUS, doc, scope[3])
-    return {**result, "citations": result["citations"][:1]}, doc
+    citations = result["citations"][:1]
+    return {**result, "citations": citations, "minimum_relevance": settings.threshold,
+            "meets_threshold": bool(citations and meets_policy_threshold(citations[0]))}, doc

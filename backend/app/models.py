@@ -148,6 +148,19 @@ class SafetyQueueItem(Base):
     follow_up_ticket_id: Mapped[str | None] = mapped_column(ForeignKey("tickets.id"))
 
 
+class SafetySeverityChange(Base):
+    """Append-only human decisions, separate from original intake and acknowledgement."""
+    __tablename__ = "safety_severity_changes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ticket_id: Mapped[str] = mapped_column(ForeignKey("safety_queue.ticket_id"), index=True)
+    actor_id: Mapped[str] = mapped_column(ForeignKey("accounts.id"))
+    previous_severity: Mapped[str | None]
+    severity: Mapped[str]
+    reason: Mapped[str]
+    occurred_at: Mapped[str]
+
+
 class SafetyAdvisory(Base):
     """One protected screening result per case. Store no provider payload."""
     __tablename__ = "safety_advisories"

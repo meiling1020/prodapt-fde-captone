@@ -1,0 +1,53 @@
+{
+  "build_id": "sha256:13912db3ffd935f37499a2cb614449577666d7bc5330ae5fa8c845ccaf865795",
+  "check": "image-masking",
+  "details": {
+    "tests": [
+      {
+        "name": "test_each_sensitive_region_is_obscured[vehicle-v1-region0]",
+        "status": "passed"
+      },
+      {
+        "name": "test_each_sensitive_region_is_obscured[vehicle-v1-region1]",
+        "status": "passed"
+      },
+      {
+        "name": "test_each_sensitive_region_is_obscured[licence-v1-region2]",
+        "status": "passed"
+      },
+      {
+        "name": "test_image_export_fails_closed",
+        "status": "passed"
+      },
+      {
+        "name": "test_masked_preview_permissions_and_portrait",
+        "status": "passed"
+      },
+      {
+        "name": "test_mcp_document_binding_and_live_recheck",
+        "status": "passed"
+      },
+      {
+        "name": "test_licence_images_are_assigned_and_audited",
+        "status": "passed"
+      },
+      {
+        "name": "test_changed_previous_licence_blocks_both_images",
+        "status": "passed"
+      }
+    ]
+  },
+  "inputs": [
+    "tests/test_privacy.py::test_each_sensitive_region_is_obscured",
+    "tests/test_privacy.py::test_image_export_fails_closed",
+    "tests/test_compliance.py::test_masked_preview_permissions_and_portrait",
+    "tests/test_compliance.py::test_mcp_document_binding_and_live_recheck",
+    "tests/test_review_screens.py::test_licence_images_are_assigned_and_audited",
+    "tests/test_review_screens.py::test_changed_previous_licence_blocks_both_images"
+  ],
+  "status": "passed",
+  "tools": [
+    "pytest==9.2.0",
+    "Pillow==13.0.0"
+  ]
+}

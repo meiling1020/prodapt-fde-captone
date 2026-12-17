@@ -11,6 +11,12 @@ export class RequestError extends Error {
 }
 
 // The browser keeps the HttpOnly cookie. Nothing private goes into local storage.
+// Tab-local selection. The server applies it in addition to normal role checks.
+let currentRegion = ""
+export function selectRegion(value: string) {
+  currentRegion = value
+}
+
 export async function api<T>(path: string, body?: object, retryKey?: string): Promise<T> {
   const response = await fetch("/api" + path, {
     method: body ? "POST" : "GET",
@@ -18,6 +24,7 @@ export async function api<T>(path: string, body?: object, retryKey?: string): Pr
     cache: "no-store",
     headers: {
       "X-Copilot-Request": "1",
+      ...(currentRegion ? { "X-RideDesk-Region": currentRegion } : {}),
       ...(body && { "Content-Type": "application/json" }),
       ...(retryKey && { "Idempotency-Key": retryKey }),
     },

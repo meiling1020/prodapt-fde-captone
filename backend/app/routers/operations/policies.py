@@ -31,6 +31,9 @@ def lookup(body: PolicyLookup, request: Request, account: Account = Depends(curr
         record_access_denial(db, "policy_pdf_search", "permission_required", account.id)
         raise HTTPException(403, "Access denied")
 
+    if db.info.get("region") and body.city != db.info["region"]:
+        raise HTTPException(404, "Record unavailable")
+
     def applicable():
         return policy_pdfs.applicable(policy_pdfs.CORPUS, body.city, body.category, body.event_at)
 

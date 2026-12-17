@@ -1,0 +1,40 @@
+{
+  "after": null,
+  "blocked_by": [
+    "security",
+    "quality"
+  ],
+  "gates": {
+    "functional": {
+      "status": "passed",
+      "tests": 125
+    },
+    "quality": {
+      "checks": {
+        "disputes": "passed",
+        "ocr": "passed",
+        "policy": "blocked",
+        "release": "blocked",
+        "s1": "passed",
+        "severity": "failed"
+      },
+      "status": "failed"
+    },
+    "security": {
+      "checks": {
+        "access": "passed",
+        "dependencies": "failed",
+        "image-masking": "passed",
+        "leakage": "passed",
+        "secrets": "passed",
+        "static-analysis": "passed"
+      },
+      "status": "failed"
+    }
+  },
+  "previous": null,
+  "promoted": false,
+  "run_id": "b53a6c6b0e2544dea2cafc4f154d5a3d",
+  "sha256": "7e592cce3252674d471422a93fed821a45ccb5b8fac1a34492e1677c2f3a5490",
+  "target": "simulated-local"
+}

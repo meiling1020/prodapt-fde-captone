@@ -12,7 +12,6 @@ from time import monotonic
 from fastapi import HTTPException
 from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
-from langsmith import tracing_context
 from sqlalchemy import or_, select
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import SQLAlchemyError
@@ -20,10 +19,12 @@ from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 from typing_extensions import NotRequired, TypedDict
 
-from ..models import Account, AuditEvent, Ticket, ReportOriginal, Role, SafetyAdvisory, SafetyQueueItem
-from ..security.access import permissions
-from ..services import generation
+from .monitoring import monitor, monitored_node
+from ..models import AuditEvent, Ticket, ReportOriginal, SafetyAdvisory, SafetyQueueItem
+from ..security.access import digest, session_account
+from ..services import chat_intent, generation
 from ..services.audit import model_traces, store_traces
+from ..services.tickets.safety_assignment import safety_reviewer
 from ..services.tickets.triage import enqueue
 
 LOG = logging.getLogger(__name__)
@@ -123,12 +124,11 @@ def store_result(engine, ticket_id, version, result):
             if not first_seen:
                 marker.status = "discarded"
                 return
-            reviewer = db.get(Account, "ADM-01")
-            assigned = reviewer and reviewer.role == Role.ADMIN and "safety_team" in permissions(reviewer)
+            reviewer = safety_reviewer(db)
             case.access_label, case.category = "safety", "safety"
-            case.assigned_to = reviewer.id if assigned else None
+            case.assigned_to = reviewer.id if reviewer else None
             enqueue(db, ticket_id, "advisory_review", datetime.fromisoformat(first_seen))
-            if not assigned:
+            if not reviewer:
                 db.add(AuditEvent(ticket_id=ticket_id, event="safety_assignment_pending",
                                   occurred_at=now.isoformat()))
         db.add(AuditEvent(ticket_id=ticket_id, event="safety_advisory_flagged", occurred_at=now.isoformat()))
@@ -139,7 +139,7 @@ async def screen_case(engine, ticket_id):
     if pending is None:
         return
     version, facts = pending
-    with tracing_context(enabled=False):
+    with monitor("safety.screen"):
         screened = await workflow.ainvoke({"ticket_id": ticket_id, "facts": facts})
     result = screened["advisory"]
     await run_in_threadpool(store_result, engine, ticket_id, version, result)
@@ -156,24 +156,19 @@ def pending_ids(engine):
             .order_by(SafetyAdvisory.ticket_id).limit(8)))
 
 
-async def worker(engine, stop: asyncio.Event):
-    """Resume committed advisory checks until the API requests shutdown."""
-    while not stop.is_set():
-        try:
-            await asyncio.wait_for(stop.wait(), timeout=0.5)
-            return
-        except TimeoutError:
-            pass
+async def worker(engine):
+    """One local worker resumes pending checks after restart, outside intake."""
+    while True:
+        await asyncio.sleep(0.5)
         try:
             for ticket_id in await run_in_threadpool(pending_ids, engine):
-                if stop.is_set():
-                    return
                 await screen_case(engine, ticket_id)
         except SQLAlchemyError:
             LOG.warning("Safety advisory worker could not access storage. Pending checks can retry.")
 
 
 class SafetyState(TypedDict):
+    topic: NotRequired[str | None]
     ticket_id: str
     facts: NotRequired[generation.SafetyFacts | None]
     advisory: NotRequired[generation.Guidance]
@@ -191,6 +186,7 @@ def choose_safety_task(state: SafetyState) -> str:
     return "screen_signals" if "facts" in state else "read_review_guidance"
 
 
+@monitored_node
 async def screen_signals(state: SafetyState) -> dict:
     facts = state["facts"]
     guidance = (await generation.generator.safety(facts, monotonic() + 4)
@@ -198,6 +194,7 @@ async def screen_signals(state: SafetyState) -> dict:
     return {"advisory": guidance}
 
 
+@monitored_node
 async def read_review_guidance(state: SafetyState, runtime: Runtime[ReviewContext]) -> dict:
     from ..tools.mcp_server import connect
 
@@ -205,7 +202,13 @@ async def read_review_guidance(state: SafetyState, runtime: Runtime[ReviewContex
     async with connect(context.engine, context.token, agent="safety", task="safety_review",
                        ticket_id=state["ticket_id"]) as (tools, args):
         guidance = {}
-        for name in REVIEW_TOOLS:
+        selected = {
+            "severity": ("get_safety_case_status",),
+            "severity_reason": ("get_safety_case_status", "classify_safety_report"),
+            "steps": ("get_safety_policy",),
+            "acknowledgement": ("get_safety_case_status",),
+        }
+        for name in selected.get(state.get("topic"), REVIEW_TOOLS):
             result = await tools.call_tool(name, args)
             if result.isError or not result.structuredContent:
                 raise PermissionError
@@ -222,11 +225,11 @@ builder.add_edge("read_review_guidance", END)
 workflow = builder.compile()
 
 
-async def review(engine, token, ticket_id):
+async def review(engine, token, ticket_id, topic=None):
     # This optional read runs separately from deterministic queue delivery.
     try:
-        with tracing_context(enabled=False):
-            result = await workflow.ainvoke({"ticket_id": ticket_id}, context=ReviewContext(engine, token))
+        with monitor("safety.review"):
+            result = await workflow.ainvoke({"ticket_id": ticket_id, "topic": topic}, context=ReviewContext(engine, token))
         return result["guidance"]
     except (PermissionError, HTTPException, SQLAlchemyError):
         raise HTTPException(404, "Safety guidance unavailable") from None
@@ -235,23 +238,57 @@ async def review(engine, token, ticket_id):
         raise HTTPException(503, "Safety guidance unavailable") from None
 
 
-async def answer_question(engine, token, ticket_id, question):
-    # Match complete questions so extra instructions or private requests cannot reach tools.
-    phrase = " ".join(question.casefold().replace("’", "'").split()).rstrip("?!. ")
-    phrase = phrase.removeprefix("please, ").removeprefix("please ").removesuffix(" please").rstrip(", ")
-    topic = REVIEW_QUESTIONS.get(phrase)
-    if topic is None:
+REASONS = {
+    "immediate_danger": "The report indicates immediate danger.",
+    "danger_in_text": "The safety rules detected signs of current danger in the report.",
+    "ongoing_injury": "An injury was reported during an ongoing trip.",
+    "serious_past_incident": "A serious incident was reported and the rider indicated they are now safe.",
+    "past_concerning_driving": "The completed trip was flagged for concerning driving.",
+    "safety_follow_up": "This is a follow-up to a prior safety report.",
+    "safety_follow_up_unlinked": "This appears to be a follow-up without a verified prior link.",
+}
+
+
+def check_assignment(engine, token, ticket_id):
+    from ..tools.mcp_server import binding
+
+    with Session(engine) as db:
+        try:
+            binding(db, session_account(db, digest(token)), "safety", "safety_review", ticket_id)
+        except PermissionError:
+            raise HTTPException(404, "Safety guidance unavailable") from None
+
+
+async def answer_question(engine, token, ticket_id, question, previous=None, include_topic=False, *, selected=None):
+    phrase = chat_intent.normalize(question)
+    await run_in_threadpool(check_assignment, engine, token, ticket_id)
+    if chat_intent.denial(phrase):
         raise HTTPException(422, "Unsupported safety question")
-    guidance = await review(engine, token, ticket_id)
-    status = guidance["get_safety_case_status"]
+    topic = selected or REVIEW_QUESTIONS.get(phrase)
+    if not topic:
+        topic = await chat_intent.resolve(phrase, "safety", previous, engine, ticket_id)
+    if not topic:
+        return {"answer": chat_intent.QUESTIONS["safety"], "clarify": True}
+    guidance = await review(engine, token, ticket_id, topic)
+    extra = {"chat_topic": topic} if include_topic else {}
     if topic == "steps":
         policy = guidance["get_safety_policy"]
-        return {"answer": f"Follow {policy['policy']}.", "steps": policy["next_15_minutes"]}
+        return {**extra, "answer": f"Follow {policy['policy']}.", "steps": policy["next_15_minutes"]}
+    status = guidance["get_safety_case_status"]
     if topic == "acknowledgement":
         answer = ("A human reviewer has acknowledged this report." if status["human_acknowledged_at"]
                   else "The report is in the queue and is awaiting human acknowledgement.")
-        return {"answer": answer}
+        return {**extra, "answer": answer}
     severity = status["severity"]
     if severity is None:
         return {"answer": "This report is awaiting severity classification."}
-    return {"answer": f"Recorded severity: {severity}."}
+    answer = f"Recorded severity: {severity}."
+    if topic == "severity_reason":
+        classification = guidance["classify_safety_report"]
+        reason = REASONS.get(classification["reason"])
+        if status.get("human_classified"):
+            reason = "The assigned Safety Admin set this severity after review."
+        elif classification["severity"] != severity or not reason:
+            reason = "The current checks cannot confirm the recorded reason. Request human review."
+        answer += " " + reason
+    return {**extra, "answer": answer}

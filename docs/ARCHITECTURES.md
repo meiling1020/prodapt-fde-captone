@@ -10,7 +10,7 @@
 
 [Open the full-size architecture diagram](images/architecture-overview.svg) · [See actions and tools by role](USER_JOURNEYS_AND_DATA.md#use-case-guide)
 
-- **Prototype.** One FastAPI app and React console, four specialists, one read-only MCP server and SQLite through SQLAlchemy. Search combines local vector retrieval and BM25 with RRF. Bundled synthetic policies can use Pinecone with SQLite exact cosine fallback.
+- **Prototype.** One FastAPI app and React console, four specialists, one read-only MCP server and SQLite through SQLAlchemy. Policy and incident analysis combine local vector retrieval and BM25 with RRF. Optional Pinecone indexes serve bundled synthetic policy PDFs and eligible incident-window tickets, with SQLite exact cosine fallback.
 - **Production.** Regional services, PostgreSQL and separate processing capacity for bulk events and urgent safety.
 - Follow the [4–7 day delivery plan](PLANS.md). See the [entity relationships](ENTITY_RELATIONSHIPS.md) for the data model and the [evidence index](evidence/index.md) for verified behaviour.
 
@@ -23,7 +23,7 @@
 | Processing | Durable event table and small batches inside FastAPI | Partitioned streams and independently scaled workers |
 | Agents | Four specialists, shared read-only MCP and one internal GPS handoff | Versioned cross-service handoffs and broader evidence checks |
 | Safety | Direct local rules and a restricted queue | Independent regional escalation and failover |
-| Search | Pinecone for synthetic policy PDFs, SQLite exact cosine, BM25 and RRF | Regional indexes with monitored refresh and recovery |
+| Search | Scoped policy citations and incident analysis, with SQLite, optional Pinecone, BM25 and RRF | Regional indexes with historical support-case search, monitored refresh and recovery |
 | Sensitive actions | Independently approved, simulated refunds and temporary suspensions | Audited integrations, including separate legal review for disclosures |
 
 ### Local prototype
@@ -43,10 +43,11 @@ flowchart TD
     Queue --> DB[("One SQLite database")]
     Rules -->|Ordinary| Tickets["Support tickets"]
     Tickets --> DB
-    API -->|Authorised ticket task| Router["Select permitted specialist"]
-    Router --> Support["Support"]
-    Router --> Compliance["Driver Compliance"]
-    Router -->|After routing and safety grant| Safety["Safety"]
+    API -->|Selected record chat| Support["RideDesk · Support Agent"]
+    Support -->|Grouped incident| Incident["Incident Analysis"]
+    Incident -->|Scoped aggregate evidence| DB
+    Support --> Compliance["Driver Compliance"]
+    Support -->|Assigned Safety review| Safety["Safety"]
     Support -->|GPS investigation| Fraud["Fraud"]
     Fraud -.->|Protected finding| Support
     Support --> MCP["Shared read-only MCP tools"]
@@ -54,12 +55,45 @@ flowchart TD
     Compliance --> MCP
     Safety --> MCP
     MCP -->|Scoped reads| DB
-    MCP --> Search["ChromaDB and BM25 ranked with RRF"]
+    MCP --> Search["SQLite or Pinecone vectors and BM25 ranked with RRF"]
     API -->|Human decisions| Actions["Approval checks and simulator"]
     Actions --> DB
 ```
 
 </details>
+
+### RideDesk Support Agent
+
+**RideDesk is the conversational identity of the [Support Agent](../backend/app/agents/support.py).** Support owns intent selection, delegation and response coordination in `converse`. Its existing fare and route graph handles ordinary investigations. The [chat panel](../frontend/src/workbench/TicketChat.tsx) sends a record reference, one question and an optional previous topic to [POST /ridedesk/chat](../backend/app/routers/ridedesk.py). The endpoint verifies the session, selected region, record access and permitted tasks. It provides a fresh scope check that Support calls after model routing.
+
+```mermaid
+flowchart TD
+    Q["Question and selected record"] --> A{"Access and privacy checks"}
+    A -->|Denied| Stop["Stop before model or tool calls"]
+    A -->|Allowed| S["RideDesk · Support Agent"]
+    S --> M["OpenAI or local Qwen selects a permitted task"]
+    M -->|Label or provider outage| C{"Support rechecks scope and task"}
+    C -->|Denied or changed| Stop2["Deny or refresh"]
+    C -->|Ambiguous or another workspace| Ask["Clarify or ask for the correct record"]
+    C -->|Ordinary ticket| Tools["Support evidence checks"]
+    Tools -->|Verified GPS jump| F["Fraud Agent"]
+    F -->|Versioned finding| Tools
+    C -->|Assigned restricted report| T["Safety Agent"]
+    C -->|Assigned licence review| D["Driver Compliance Agent"]
+    C -->|Grouped incident| I["Incident Analysis service"]
+    Tools --> R["Support returns the authorised reply"]
+    T --> R
+    D -->|Review summary| R
+    I --> R
+    R -->|Ownership preview only| P["Human confirmation"]
+    P --> W["Recheck grants and owners, transfer and audit"]
+```
+
+The [routing contract](../backend/app/services/support_routing.py) defines the vocabulary, options and validated model input. Support uses the scoped fallback when providers are unavailable. A rejected model label prompts clarification. A question about another workspace asks the user to select the appropriate record.
+
+Support, Safety, Driver Compliance and Fraud retain their four LangGraph workflows. Each specialist uses its own MCP permissions. A Safety-only or Compliance-only reviewer can use RideDesk without gaining access to ordinary Support tickets. Restricted replies stay out of the fare graph and routing prompt. The approval workflow and deterministic S1 intake run independently.
+
+The routing model receives up to 64 approved terms in order, the workspace, permitted tasks and a validated prior topic when available. This can preserve portions of the question. The raw transcript, record references, reports, OCR and GPS stay outside the routing prompt. The incident response can use a separate generation call with aggregate facts. Each provider call uses the configured chat limits. The UI distinguishes routing from answer generation. See [verification and limitations](evidence/tasks/RHC-023-support-workbench-and-incident-board/orchestrator.md).
 
 ### Local privacy boundaries
 
@@ -84,7 +118,7 @@ flowchart TD
     subgraph Protected["Protected application data"]
         Clean --> Scope["Check permissions, ticket scope and allowed fields"]
         Scope -->|Eligible documents only| IndexCheck["Check embedding text and metadata"]
-        IndexCheck --> Search["ChromaDB and BM25"]
+        IndexCheck --> Search["Scoped vectors and BM25"]
         Search -->|Scoped RRF results| Prompt["Check prompt, evidence and tool results"]
         Scope --> Prompt
         SafetyCheck -->|Protected indicators only| Prompt
@@ -118,7 +152,7 @@ flowchart TD
 
 ### Approved project structure
 
-The backend locations below are under `backend/app/`. See the [project map](../README.md#project-structure) for the main files.
+The backend locations below are under `backend/app/`. See the [project map](README.md#project-structure) for the main files.
 
 | Location | Responsibility |
 | --- | --- |
@@ -202,7 +236,7 @@ sequenceDiagram
   participant F as Fraud
   U->>S: Analyse authorised ticket and evidence version
   S->>T: Fetch protected trip, fare, route and payments
-  T->>T: Search eligible policy clauses with ChromaDB and BM25, then fuse with RRF
+  T->>T: Search eligible policy clauses with vector search and BM25, then fuse with RRF
   T-->>S: Facts, quality and evidence references
   alt GPS inconsistency
     S->>F: Ticket, trip, version and reason
@@ -313,9 +347,9 @@ flowchart TB
 
 - Tool reads use the shared read-only MCP server and the permissions in the table above. The Support and Fraud sessions each check the ticket binding and evidence version.
 - The S1 receipt is committed during intake. An authorised reviewer can ask the Safety graph for guidance after the report is queued.
-- The graphs run locally without checkpoints or LangSmith tracing. RideDesk records its protected tool and workflow events in Audit. The human approval service governs simulated refunds and suspensions.
+- The graphs run locally without checkpoints or automatic LangSmith tracing. Optional nested workflow and node summaries use a separate background exporter capped at 64 pending or active runs. RideDesk records its protected tool and workflow events in Audit. The human approval service governs simulated refunds and suspensions.
 
-[Support](../backend/app/agents/support.py) · [Fraud](../backend/app/agents/fraud.py) · [Safety](../backend/app/agents/safety.py) · [Driver Compliance](../backend/app/agents/compliance.py) · [RHC-027 replay evidence](evidence/tasks/RHC-027/README.md#four-langgraph-agent-replay)
+[Support](../backend/app/agents/support.py) · [Fraud](../backend/app/agents/fraud.py) · [Safety](../backend/app/agents/safety.py) · [Driver Compliance](../backend/app/agents/compliance.py) · [RHC-027 replay evidence](evidence/tasks/RHC-027-assignment-scenario-replay/README.md#four-langgraph-agent-replay)
 
 ### Rider evidence links and Fraud review
 
@@ -340,7 +374,7 @@ Document extensions in the release README. Use public NYC trips and Bitext suppo
 
 ### API surface
 
-The table describes target coverage. For the current authenticated walkthrough, see the [Developer Reference](DEVELOPER_REFERENCE.md#api-authentication).
+The table describes target coverage. For the current authenticated walkthrough, see the [Developer Reference](reference/API_AND_REGIONS.md#api-authentication).
 
 | Contract | Identity, validation and response |
 | --- | --- |
@@ -354,7 +388,7 @@ The table describes target coverage. For the current authenticated walkthrough, 
 | POST /unmask | UI session, ticket, field, purpose and explicit grant. Return transient no-store display after audit. |
 | GET /audit | Admin with the audit grant. Returns a bounded list of recent protected event summaries from the existing audit tables. |
 
-The [local Support board](DEVELOPER_GUIDE.md#try-the-support-views) reads up to 50 recent published incidents and can filter by city. Map labels come from the same ticket binding as fare analysis. Scoped chat reuses the fare and route analysis permissions. It matches supported questions and renders deterministic answers from the assigned ticket's verified evidence. Route chat returns measured and baseline distances when verified and cites the route summary. The submitted question stays out of retrieval and model inputs.
+The [local Support board](reference/WORKBENCH.md#try-the-support-views) reads up to 50 recent published incidents and can filter by city. Map labels come from the same ticket binding as fare analysis. Scoped chat reuses the fare and route analysis permissions. It matches supported questions and renders deterministic answers from the assigned ticket's verified evidence. Route chat returns measured and baseline distances when verified and cites the route summary. The submitted question stays out of retrieval and model inputs.
 
 Use server sessions, secure HTTP-only cookies and CSRF checks for writes. Page lists with a proposed default 25 and maximum 100, binding cursor to filters, identity and grants. Recheck access on each page. Revoke sessions on role changes, invalidate cached results by grant version and deny stale reads. Never cache restricted responses in browsers.
 
@@ -382,7 +416,7 @@ Admin rows describe grants on one role. No safety report appears in general supp
 
 [ADR 06](ADR.md#adr-06--model-use-and-safety)
 
-Use one generation adapter for all four specialists. Keep routing, permissions, fare calculations, approval and execution in application code. The following recovery behaviour adapts the [Week 7 Day 33 resilient client exercise](../../Week%207/Day33%20-%20LLM%20Ops/Exercise/Exercise_2_resilient_llm_client.py).
+Use one generation adapter for all four specialists. Keep routing, permissions, fare calculations, approval and execution in application code.
 
 | Condition | Behaviour | Evidence mode |
 | --- | --- | --- |
@@ -392,19 +426,28 @@ Use one generation adapter for all four specialists. Keep routing, permissions, 
 | Access denied, unsafe payload or invalid result | Block the unsafe operation. Never use a second model to bypass a denial. | Protected denial or review event |
 | Scripted tests | Replay fixture responses without contacting either model. | `fixture` |
 
-RHC-017 implements the Support fare path. The only model inputs are a verified disposition and route-deviation flag. The output selects one approved note. See the [provider configuration and limits](DEVELOPER_GUIDE.md#optional-model-assistance).
+RHC-017 implements the Support fare path. The only model inputs are a verified disposition and route-deviation flag. The output selects one approved note. See the [provider configuration and limits](reference/BACKEND_AND_MODELS.md#optional-model-assistance).
 
 Bound the whole request by the PRD latency targets. After recovery verify a protected test request before resuming primary use. Record model version, mode, latency, failure category and usage without payloads. Report quality and cost separately per mode. Unknown costs stay unmeasured. Supply credentials through environment configuration and enforce call, token and spend limits. Exact models, local runtime, hardware and provider access remain open under Q-06. A generation outage leaves the independent retrieval fallback in §5.2 unchanged.
 
 ### 5.2 Hybrid search contract
 
-[ADR 05](ADR.md#adr-05--chromadb-bm25-and-reciprocal-rank-fusion)
+[ADR 05](ADR.md#adr-05--vector-search-bm25-and-reciprocal-rank-fusion)
 
-1. **Build both indexes independently.** The indexing service reads only sanitised chunks with stable document, version and chunk IDs, source references, city, category, scope and effective dates. Persist local embeddings in ChromaDB. Build BM25 in memory from the same protected source text so it can start and reload during a ChromaDB outage. Apply updates and tombstones to both.
-2. **Scope both searches.** Resolve currently permitted IDs and policy versions from the authoritative store before ranking. Pre-filter ChromaDB and rank only eligible BM25 documents. Use the protected query in both paths. If scope cannot be verified, return no protected results.
-3. **Fuse by rank.** Each branch retrieves up to four times `RHC_SEARCH_TOP_K`. The default of five final chunks allows 20 candidates per branch. Fare analysis displays up to two of these after checking the full policy. Deduplicate by versioned chunk ID. For each chunk sum `1 / (60 + rank)` over lists containing it, starting at rank 1. Break ties by stable ID. Rank 2 in both lists scores 2/62, ahead of rank 1 in only one list at 1/61. RRF scores are ordering signals, never refund or confidence thresholds.
-4. **Verify citations.** Recheck access, current source version and event-time applicability before disclosure. Cite the source and clause version. Return `needs_review` on missing or conflicting evidence.
-5. **Recover.** On ChromaDB or embedding timeout, serve authorised BM25 results in keyword order with `mode=bm25_only`. Record mode, latency and index generation without query text. Rebuild ChromaDB from protected source records, replay intervening updates, compare IDs and versions, verify revoked content stays excluded and rerun a known query before restoring `mode=hybrid`.
+1. **Scope each search before ranking.** Policy retrieval selects the permitted category and effective city policy from the catalogue or ledger. Incident analysis limits ticket candidates to the selected incident's city, service, affected zones and time window and excludes restricted reports. Earlier incidents come from the same city and service. Resolve the scope from authoritative records before either search branch runs.
+2. **Use separate lexical and semantic branches.** BM25 ranks protected text in memory. MiniLM embeds the approved policy passages or incident projections and SQLite caches local vectors. Optional Pinecone indexes serve synthetic PDF clauses and scoped incident-window ticket vectors. Earlier incident symptoms, cause profiles and fare-ledger clauses use local vectors. [Hosted configuration and payload boundaries](evidence/tasks/RHC-015-hybrid-policy-retrieval-and-citations/operational-vectors.md)
+3. **Fuse by rank.** For each result, sum `1 / (60 + rank)` over lists containing it, starting at rank 1. Rank 2 in both lists scores 2/62, ahead of rank 1 in only one list at 1/61. Policy search draws up to four times `TOP_K` candidates per branch, 12 by default, and fare analysis displays up to three clauses after checking the full policy. Incident analysis fuses scores separately for earlier incidents, unmatched ticket symptoms and cause profiles. RRF orders evidence independently of refund calculations and rule-based cause scores.
+4. **Recheck before returning results.** Policy lookup revalidates access and event-time applicability and returns authorised clause references. An unresolved policy requires review. Incident analysis rechecks access and the incident snapshot before returning cluster counts and earlier incident references.
+5. **Keep keyword fallback available.** Use SQLite scores when hosted results fail or cannot be validated. Fall back to `bm25_only` when vector retrieval is unavailable or times out. Reconcile the local policy cache from verified PDFs and check a known authorised query after recovery.
+
+[FR-07 is partial](PRD.md#fr-07-implementation-status). General historical support-case search remains open. The current incident analysis ranks eligible tickets within a selected incident and compares earlier incidents.
+
+#### Policy PDF lookup in the prototype
+
+The [policy lookup](../backend/app/services/evidence/policy_pdfs.py) operates on one authorised document selected by city, category and effective date. The API rechecks permissions and the applicable version before returning excerpts.
+
+- For specific questions, the lookup removes common words, expands recognised concepts and keeps only terms found in the selected PDF. For example, “billed twice” can match “duplicate capture”. An unknown modifier such as “pet” cannot justify returning a generic surcharge rule. Missing terms or unexpected clause IDs trigger human review.
+- Explicit overview requests use `scoped_overview`. The lookup returns the complete authorised document in source order with no similarity score. Only ranked searches use `TOP_K`. The [offline evaluation](evidence/tasks/RHC-029-ai-quality-evaluation/README.md#policy-retrieval-and-citation-checks) scores these requests separately from clause ranking. This restores the sixth approval clause omitted in five earlier NYC fare answers. The approval workflow enforces that requirement independently.
 
 ## 6. Production sizing and operations
 
@@ -415,14 +458,14 @@ These are planning estimates. Validate payload size, skew and service time in lo
 | GPS | 200,000 drivers ÷ 4s = 50,000 events/s. At an assumed 300 bytes each, 15 MB/s or 1.296 TB/day if sustained, before replicas and indexes. A 10-minute backlog is 30 million events. At 75,000/s processing with 50,000/s arriving, catch-up takes 20 minutes. |
 | Partitions | At an assumed 1,000 events/s per partition, start testing 80 partitions for 75,000/s recovery. Across 15 cities the mean is ~3,333 GPS/s per city. Hash trips within regions and test hot cities independently. |
 | Trips | 2 million/day ≈ 23/s average. At 2 KB per trip, ~4 GB/day before indexes. Partition by region and date. |
-| Contacts and alerts | 60,000/day ≈ 0.69/s, 10× ≈ 6.94/s. The 1,000-ticket drill averages 1.67/s, so test higher bursts separately. Route 100+ alert types through a versioned registry. |
+| Contacts and alerts | 60,000/day ≈ 0.69/s, 10× ≈ 6.94/s. The assignment minimum is 1,000 tickets in 600s (1.67/s). The [local burst](evidence/tasks/RHC-034-load-and-scalability-testing/README.md) reached 84.1 tickets/s over 11.892s with rules-only generation. Sustained capacity remains untested. Route 100+ alert types through a versioned registry. |
 | Operators | 1,000 connected operators at one query every 30s ≈ 33 requests/s. At 4s assumed mean latency expect ~133 in flight. Test connection pools, provider quotas and queue delay separately. |
 
-**Local operation.** Start React and FastAPI in separate terminals. [Quick start](../README.md#quick-start). Keep SQLite and ChromaDB on local disk. Refresh both retrieval indexes from committed protected records. Use structured logs and a simple permission-checked audit view for traces, metrics and security events.
+**Local operation.** Start React and FastAPI in separate terminals. [Quick start](../README.md#quick-start). Keep the application database and the SQLite vector cache on local disk. Refresh both retrieval indexes from committed protected records. Use structured logs and a simple permission-checked audit view for traces, metrics and security events.
 
 **Prototype GPS data.** Follow PRD §8 for routine downsampling. Keep four-second traces for selected investigations and record the interval per trace. Use a separate high-frequency replay for the scaled load test. The production sizing above is unchanged.
 
-**Low-priority extension · canary rollout.** Complete the required PRD §12.2 rollback drill independently. If time remains after mandatory work, adapt [Day 34’s local canary API](../../Week%207/Day34%20-%20LLM%20Deployment%20and%20Lifecycle/inclass/smartdesk_canary_api.py) and [rollout exercise](../../Week%207/Day34%20-%20LLM%20Deployment%20and%20Lifecycle/Exercises/Exercise_4_canary_router_rollback.py) for the PRD §12.2 drill. After all three CI gates pass, route a stable 5% cohort of synthetic airport trips to a candidate fare rule using a deterministic hash of the opaque trip ID. Record the assigned version per trip. Compare expected charges, errors and P95 latency by version. Include known affected trips in the test cohort. A confirmed overcharge triggers an immediate return to 0%, even with a small sample. With too little evidence, hold promotion. Verify rollback within 15 minutes, reconcile every affected trip and user, independently approve simulated corrections, verify totals and record the postmortem. Keep both versions in one backend. This tests release recovery independently of GPS sampling and load tests.
+**Low-priority extension · canary rollout.** Complete the required PRD §12.2 rollback drill independently. If time permits, test a local canary rollout. After all three CI gates pass, route a stable 5% cohort of synthetic airport trips to a candidate fare rule using a deterministic hash of the opaque trip ID. Record the assigned version per trip. Compare expected charges, errors and P95 latency by version. Include known affected trips in the test cohort. A confirmed overcharge triggers an immediate return to 0%, even with a small sample. With too little evidence, hold promotion. Verify rollback within 15 minutes, reconcile every affected trip and user, independently approve simulated corrections, verify totals and record the postmortem. Keep both versions in one backend. This tests release recovery independently of GPS sampling and load tests.
 
 **Production deployment.** Use regional replicas, staged releases and rollback to the prior compatible image. Use backward-compatible migrations. Protect and test backups. Target 99.95% safety and 99.9% copilot availability. These targets remain untested.
 
@@ -430,12 +473,20 @@ Keep originals, backups and keys in approved regions. Classify personal, safety,
 
 Trace ingest → correlation → dispute → model → action using opaque IDs. Show denials, unmask/unblur, approvals, rejections and reversals in a protected log view. Track city volume, resolution time, safety latency, refund rate, errors, lag, tokens and spend. Alert on S1 deadline risk, leakage, duplicate effects and abnormal refunds. The integrated dashboard remains optional.
 
+### Production controls beyond the local prototype
+
+The [candidate scope matrix](scope.md) records implementation status. In the local diagram, FastAPI, restricted originals, SQLite journals and derived indexes share a host. Raw reports, precise points and original images can exist in restricted storage and processing memory. An entitled reveal also puts clear data in the reviewer browser. Audit the reason and resource reference without copying the revealed value. In production, isolate the original store and its keys from search, inference and telemetry identities. Recheck grants at the reveal endpoint and disable caching of clear responses.
+
+**Later Fraud findings (FR-17).** Support currently awaits one in-process result. In production, publish a versioned finding through a transactional outbox. An authenticated agent-to-agent task carries an opaque finding ID, evidence version, expiry and correlation ID. Resolve linked disputes inside the authorised region. For each dispute, recheck assignment, access and evidence freshness before attaching a protected summary. Deduplicate by finding, version and dispute. Reject expired or superseded updates and exclude safety records. Recompute the recommendation and require fresh approval if its evidence changed. Refer executed effects for human reconciliation. Test delayed delivery, replay and revocation.
+
+**Additional actions (NFR-10).** Bind rider blocks to a policy, impact, evidence version and independent authorised decision. For law-enforcement requests, validate the request reference, scope and jurisdiction before independent legal approval. At delivery, recheck the approval, recipient and permitted fields. Record the reference, approver, field categories, receipt and outcome in the restricted audit trail. Verify delivery and apply approved notification rules. A disclosure cannot be undone. Escalate misdelivery for incident response.
+
 ## 7. Coverage and verification
 
 | PRD §4.1 area | First test or next extension |
 | --- | --- |
 | Orchestration and Fraud handoff | Run all four scoped tasks. Reject cross-ticket and stale findings. For full A2A, wrap the same request in an authenticated versioned task with correlation ID and expiry. Deliver an asynchronous result to related authorised disputes. Test duplicate, delayed, revoked and mismatched messages before enabling it. |
-| GPS spoofing and fake trips | Start with one inconsistent jump and a clean control. Later corroborate movement against trip and settlement records. Evaluate labelled synthetic false positives. |
+| GPS spoofing and fake trips | Distinguish isolated GPS spikes and separate jumps from plausible detours. Independent corroboration against trip and settlement records remains open. Evaluate labelled synthetic false positives. |
 | Collusion and promo abuse | Compare repeated pseudonymous pairs and redemption eligibility against normal controls. Human review only. |
 | Zone surge and ETA | Compare observed fare multipliers and travel times with zone/time baselines and minimum sample counts. Test a seeded surge bug against normal peak demand. |
 | AI evaluation and tone | Run PRD §10 offline with held-out labels. Optionally compare a protected tone and clarity judge with human ratings. |
@@ -447,6 +498,6 @@ Use the [delivery order](PLANS.md#delivery-order) to schedule work and capture e
 
 - Block staging on functional, security and AI failures. Capture one blocked and corrected passing run per category. Include unit and integration tests, static, dependency and secret checks, all nine PRD denials, safety-list exclusion for privileged users and zero leakage at three sinks.
 - Apply PRD §10 denominators and thresholds, including 40/50 dispute agreement, ≥90/100 severity matches, 25/25 S1 recognised and routed within 60s, ≥95% claim faithfulness and ≥90% document issue precision. Record missing evidence, abstentions and provider mode. Keep evaluation labels out of runtime.
-- Test RRF ordering, ties, duplicate chunks and permission filters. Disable ChromaDB, restart search in BM25-only mode, change a policy and verify current citations before and after re-indexing. Simulate OpenAI failure with local SLM available, both models down, stream backlog, MCP outage and combined MCP and both-model failure. Verify mode changes, degraded messaging and recovery back to OpenAI. Verify one durable S1 receipt, no lost events, re-indexing and replay. Roll back a seeded fare regression within 15 minutes including verification. Reconcile affected trips and approved corrective refunds, then write the postmortem.
+- Test RRF ordering, ties, duplicate chunks and permission filters. Disable both vector paths, restart search in BM25-only mode, change a policy and verify current citations before and after re-indexing. Simulate OpenAI failure with local SLM available, both models down, stream backlog, MCP outage and combined MCP and both-model failure. Verify mode changes, degraded messaging and recovery back to OpenAI. Verify one durable S1 receipt, no lost events, re-indexing and replay. Roll back a seeded fare regression within 15 minutes including verification. Reconcile affected trips and approved corrective refunds, then write the postmortem.
 - Measure scaled GPS, ≥1,000 tickets in 10 minutes and ≥50 concurrent users. Inject S1 reports during load and record SQLite lock waits, busy errors, event backlog lag and urgent queue latency. Restart the backend mid-batch and check for missing events or duplicate effects. Record throughput, P50/P95, errors, first bottleneck and environment. Check ≤30s dispute and ≤8s P95 chat. Keep production extrapolations separate.
 - EV-02 awaits the panel pack. Q-01–11 remain open. Publish measured evidence, architecture gaps, risk owners, limitations, README, release notes and built/partial/stubbed/designed-only matrix at release. No test results are claimed here.

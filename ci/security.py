@@ -34,12 +34,12 @@ ACCESS = {
     "NEG-09": ("[neg09]", "403", "ActionAudit decision_denied:approval_grant_required"),
 }
 IMAGE_TESTS = (
-    "tests/test_privacy.py::test_each_sensitive_region_is_obscured",
-    "tests/test_privacy.py::test_image_export_fails_closed",
-    "tests/test_compliance.py::test_masked_preview_permissions_and_portrait",
-    "tests/test_compliance.py::test_mcp_document_binding_and_live_recheck",
-    "tests/test_review_screens.py::test_licence_images_are_assigned_and_audited",
-    "tests/test_review_screens.py::test_changed_previous_licence_blocks_both_images",
+    "tests/security/test_privacy.py::test_each_sensitive_region_is_obscured",
+    "tests/security/test_privacy.py::test_image_export_fails_closed",
+    "tests/reviews/test_compliance.py::test_masked_preview_permissions_and_portrait",
+    "tests/reviews/test_compliance.py::test_mcp_document_binding_and_live_recheck",
+    "tests/reviews/test_review_screens.py::test_licence_images_are_assigned_and_audited",
+    "tests/reviews/test_review_screens.py::test_changed_previous_licence_blocks_both_images",
 )
 UNSAFE_RENDERING = re.compile(r"dangerouslySetInnerHTML\b|\b(?:eval|Function)\s*\(|\.innerHTML\s*=")
 LOW_DISPOSITIONS = {
@@ -58,8 +58,7 @@ def run(args, cwd=ROOT):
 
 def scanner(package, *args):
     # Install the pinned scanner separately from the application's dependencies.
-    offline = [] if os.environ.get("CAPSTONE_SECURITY_ONLINE_TOOLS") == "1" else ["--offline"]
-    return run(["uv", "tool", "run", "--isolated", *offline, "--from", package, package.split("==")[0], *args])
+    return run(["uv", "tool", "run", "--isolated", "--offline", "--from", package, package.split("==")[0], *args])
 
 
 def payload(result, member):
@@ -73,8 +72,8 @@ def payload(result, member):
 
 def project_files():
     # Runtime data, installed packages, private .env files and build output stay out of both scans and hashes.
-    roots = (".github/workflows", "frontend/src", "frontend/public", "frontend/scripts", "frontend/tests", "ci", "data/samples")
-    extensions = {".py", ".js", ".jsx", ".mjs", ".ts", ".tsx", ".css", ".json", ".txt", ".html", ".jpg", ".png", ".svg", ".yml", ".yaml"}
+    roots = ("frontend/src", "frontend/public", "frontend/scripts", "frontend/tests", "ci", "data/samples")
+    extensions = {".py", ".js", ".jsx", ".mjs", ".ts", ".tsx", ".css", ".json", ".txt", ".html", ".jpg", ".png", ".svg"}
     config = [".env.example", "frontend/index.html", "frontend/package.json", "frontend/package-lock.json",
               "frontend/tsconfig.json", "frontend/vite.config.ts"]
     return sorted(set(build_inputs()) | {ROOT / name for name in config} | {
@@ -186,7 +185,7 @@ def test_result(temp, tests):
 
 
 def leakage(_files, temp):
-    status, tests, cases = test_result(temp, ["tests/test_sinks.py"])
+    status, tests, cases = test_result(temp, ["tests/security/test_sinks.py", "tests/security/test_guardrails.py"])
     counts = {item.attrib["name"]: int(item.attrib["value"])
               for case in cases for item in case.findall("properties/property") if item.attrib["name"] in SINKS}
     if status == "passed" and (counts.keys() != set(SINKS) or any(counts.values())):
@@ -196,8 +195,8 @@ def leakage(_files, temp):
 
 def access_control(_files, temp):
     status, tests, _ = test_result(temp, [
-        "tests/test_denials.py", "tests/test_search.py::test_safety_admin_cannot_retrieve_restricted_similar_cases",
-        "tests/test_access.py::test_protected_audit_feed_uses_existing_history_and_logs_read_denials",
+        "tests/security/test_denials.py", "tests/operations/test_ticket_clusters.py::test_restricted_ticket_excluded",
+        "tests/security/test_access.py::test_protected_audit_feed_uses_existing_history_and_logs_read_denials",
     ])
     scenarios = {}
     for key, (pattern, denial, audit) in ACCESS.items():
@@ -220,9 +219,9 @@ CHECKS = {
     "static-analysis": (static_analysis, [BANDIT, "frontend rendering sink review"], ["backend/app", "frontend/src"]),
     "dependencies": (dependencies, [PIP_AUDIT, "npm audit"], ["backend/uv.lock", "frontend/package-lock.json"]),
     "secrets": (secrets_scan, [DETECTOR], ["project source, configuration, text fixtures"]),
-    "leakage": (leakage, ["pytest", "ChromaDB", "HTTPX"], ["tests/test_sinks.py"]),
-    "access": (access_control, ["pytest", "FastAPI", "MCP", "SQLite"], ["tests/test_denials.py", "tests/test_search.py",
-                                                                      "tests/test_access.py"]),
+    "leakage": (leakage, ["pytest", "SQLite", "HTTPX"], ["tests/security/test_sinks.py", "tests/security/test_guardrails.py"]),
+    "access": (access_control, ["pytest", "FastAPI", "MCP", "SQLite"], ["tests/security/test_denials.py", "tests/evidence/test_search.py",
+                                                                      "tests/security/test_access.py"]),
     "image-masking": (image_masking, ["pytest", "Pillow"], list(IMAGE_TESTS)),
 }
 

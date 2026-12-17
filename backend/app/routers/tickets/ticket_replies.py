@@ -10,13 +10,13 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ...database import get_db
-from ...models import Account, ActionProposal, AuditEvent, Refund, ReportOriginal, RiderAlias, Ticket, TicketReply
+from ...models import Account, ActionProposal, AuditEvent, Refund, ReportOriginal, RiderAlias, SafetyQueueItem, Ticket, TicketReply
 from ...security.access import COOKIE, current_account, digest, permissions, session_account
 from ...services import generation
 from ...services.audit import model_traces, record_access_denial, store_traces
 from ...services.evidence import policy_pdfs
-from ...services.tickets.policy import find_ticket_policy, resolve_ticket_policy, ticket_policy_scope
-from ...services.tickets.reply_drafts import REVIEWED_POLICY_HASHES, RIDER_GUIDANCE, ReplyFacts, TOPICS
+from ...services.tickets.policy import find_ticket_policy, meets_policy_threshold, resolve_ticket_policy, ticket_policy_scope
+from ...services.tickets.reply_drafts import REVIEWED_POLICY_HASHES, RIDER_GUIDANCE, ReplyFacts, TOPICS, reported_issue
 from ..auth import require_same_origin
 
 router = APIRouter()
@@ -53,7 +53,8 @@ def draft_context(engine, token_hash: str, ticket_id: str):
         except HTTPException:
             record_access_denial(db, "ticket_reply", "assignment_scope_required", actor_id)
             raise
-        if db.scalar(select(ReportOriginal.ticket_id).where(ReportOriginal.ticket_id == ticket_id)) is None:
+        report = db.get(ReportOriginal, ticket_id)
+        if report is None:
             raise HTTPException(409, "This ticket has no rider report to reply to.")
         if db.get(TicketReply, ticket_id):
             raise HTTPException(409, "An outcome reply has already been sent. Refresh the ticket to view it.")
@@ -64,7 +65,26 @@ def draft_context(engine, token_hash: str, ticket_id: str):
                 Refund.reversed_at.is_(None),
             ).limit(1)
         ) is not None
-        return ReplyFacts(category=category, refund_verified=refund), ticket_policy_scope(db, actor, ticket_id)
+        scope = ticket_policy_scope(db, actor, ticket_id)
+        queue = db.get(SafetyQueueItem, ticket_id) if ticket.access_label == "safety" else None
+        return ReplyFacts(
+            category=category, refund_verified=refund, ticket_status=ticket.status,
+            trip_linked=bool(report.trip_id), needs_trip_follow_up=report.needs_trip_follow_up,
+            severity=queue.severity if queue else None,
+            reported_issue=None if queue else reported_issue(category, report.description),
+        ), scope
+
+
+def verified_guidance(scope, document, citation):
+    """Retrieval proposes a reference. Only the applicable, pinned PDF can confirm it."""
+    if (not document or not isinstance(citation, dict) or document != resolve_ticket_policy(scope)
+            or REVIEWED_POLICY_HASHES.get(document.policy_id) != document.sha256
+            or citation.get("policy_id") != document.policy_id or citation.get("version") != document.version
+            or citation.get("file") != document.file):
+        return False
+    clauses = policy_pdfs.extract_clauses(policy_pdfs.CORPUS, document)
+    return any(row["clause_id"] in RIDER_GUIDANCE and all(citation.get(k) == v for k, v in row.items())
+               for row in clauses.values())
 
 
 @router.post("/tickets/{ticket_id}/reply/draft", dependencies=[Depends(require_same_origin)])
@@ -76,12 +96,15 @@ async def generate_reply(ticket_id: str, request: Request):
         result, document = await run_in_threadpool(find_ticket_policy, engine, scope)
         if (facts, scope) != await run_in_threadpool(draft_context, engine, token, ticket_id):
             raise HTTPException(409, "The ticket or applicable policy changed. Generate a new draft.")
-        citation = next(iter(result["citations"]), None)
-        if (not citation or not document or REVIEWED_POLICY_HASHES.get(document.policy_id) != document.sha256
-                or citation["clause_id"] not in RIDER_GUIDANCE):
+        citation = next(iter(result.get("citations") or []), None)
+        if (result.get("status") != "matches"
+                or not await run_in_threadpool(verified_guidance, scope, document, citation)):
             raise HTTPException(409, "No verified policy guidance is available. Write the reply manually.")
-        grounded = ReplyFacts(category=facts.category, refund_verified=facts.refund_verified,
-                              policy_clause_id=citation["clause_id"])
+        use_policy = meets_policy_threshold(citation)
+        grounded = facts.model_copy(update={
+            "policy_clause_id": citation["clause_id"] if use_policy else None,
+            "policy_excluded": not use_policy,
+        })
         draft = await generation.generator.reply(grounded, monotonic() + 8)
         if (facts, scope) != await run_in_threadpool(draft_context, engine, token, ticket_id):
             raise HTTPException(409, "The ticket or applicable policy changed. Generate a new draft.")
@@ -94,9 +117,9 @@ async def generate_reply(ticket_id: str, request: Request):
     if not draft.note:
         raise HTTPException(503, "A model draft is unavailable. Try again or write your reply.")
     return {
-        "message": f"{draft.note}\n\n{RIDER_GUIDANCE[citation['clause_id']]}",
+        "message": draft.note,
         "generation_mode": draft.mode,
-        "policy_citation": {key: citation[key] for key in ("clause_id", "file", "page")},
+        "policy_citation": {key: citation[key] for key in ("clause_id", "file", "page")} if use_policy else None,
     }
 
 

@@ -1,0 +1,36 @@
+name: ridedesk-monitoring
+services:
+  snapshots:
+    image: busybox:1.37
+    command: ["httpd", "-f", "-p", "8080", "-h", "/metrics"]
+    user: "65534:65534"
+    read_only: true
+    volumes:
+      - ../.runtime/monitoring/public:/metrics:ro
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./rules.yml:/etc/prometheus/rules.yml:ro
+      - history:/prometheus
+    depends_on: [snapshots]
+  grafana:
+    image: grafana/grafana:12.3.1
+    ports: ["127.0.0.1:3300:3000"]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/admin_password
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/operations.json
+    secrets: [admin_password]
+    volumes:
+      - ./provisioning:/etc/grafana/provisioning:ro
+      - ./dashboards:/var/lib/grafana/dashboards:ro
+    depends_on: [prometheus]
+secrets:
+  admin_password:
+    file: ../.runtime/monitoring/admin_password
+volumes:
+  history:

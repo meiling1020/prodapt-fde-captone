@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="788" viewBox="0 0 900 788"
+     role="img" aria-labelledby="title description">
+  <title id="title">How Driver Compliance reviews a licence</title>
+  <desc id="description">After checking assignment and grants, the server uses local OCR on the ID and expiry bands and compares tokenised identifiers. A valid matching renewal can be approved. A mismatch, expired licence or unreadable evidence requires review. The human decision is checked against the current evidence version and audited. GET /compliance/{review_id} → document status, expiry and identifier check. expired = current_expiry &lt; review_date (Asia/Kolkata). identifier_changed = current_token ≠ prior_token, when both are readable. checks_passed enables approval. The write checks the current evidence version.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M0 0L10 5L0 10Z" fill="#526b7d"/>
+    </marker>
+  </defs>
+  <rect width="900" height="788" rx="20" fill="#f4f7fb"/>
+  <g font-family="Arial, sans-serif">
+    <text x="32" y="48" font-size="31" fill="#132b45" font-weight="700">How Driver Compliance reviews a licence</text>
+    <text x="32" y="78" font-size="17" fill="#40576b">Synthetic example · LC-55121 is the matching renewal</text>
+    <rect x="32" y="105" width="836" height="94" rx="12" fill="#132b45"/>
+    <text x="54" y="136" font-size="20" fill="#ffffff" font-weight="700">Open an assigned Compliance review</text>
+    <text x="54" y="161" font-size="16" fill="#ffffff">Check the reviewer grant and read the protected current and prior document references.</text>
+    <rect x="32" y="235" width="836" height="94" rx="12" fill="#e4efff"/>
+    <text x="54" y="266" font-size="20" fill="#18559b" font-weight="700">Read only the ID and expiry bands</text>
+    <text x="54" y="291" font-size="16" fill="#132b45">Local OCR extracts the fields. The Compliance tool supplies an opaque ID token and readable dates.</text>
+    <rect x="32" y="365" width="404" height="97" rx="12" fill="#e4efff"/>
+    <text x="54" y="396" font-size="20" fill="#18559b" font-weight="700">Checks pass</text>
+    <text x="54" y="421" font-size="16" fill="#132b45">The identifier matches and the current</text>
+    <text x="54" y="444" font-size="16" fill="#132b45">licence is valid. Approval is available.</text>
+    <rect x="464" y="365" width="404" height="97" rx="12" fill="#dff3ec"/>
+    <text x="486" y="396" font-size="20" fill="#1d6555" font-weight="700">Evidence requires review</text>
+    <text x="486" y="421" font-size="16" fill="#132b45">A changed identifier, expiry or missing</text>
+    <text x="486" y="444" font-size="16" fill="#132b45">readable evidence blocks approval.</text>
+    <rect x="32" y="498" width="836" height="94" rx="12" fill="#ffffff" stroke="#c4d3e1"/>
+    <text x="54" y="529" font-size="20" fill="#132b45" font-weight="700">Record the human decision</text>
+    <text x="54" y="554" font-size="16" fill="#132b45">Recheck the evidence version and audit the decision. Driver suspension uses a separate workflow.</text>
+  </g>
+  <g fill="none" stroke="#526b7d" stroke-width="2" marker-end="url(#arrow)">
+    <path d="M450 199V228"/>
+    <path d="M234 329V358"/>
+    <path d="M666 329V358"/>
+    <path d="M234 462V491"/>
+    <path d="M666 462V491"/>
+  </g>
+  <g>
+    <rect x="32" y="616" width="836" height="141" rx="12" fill="#edf2f8" stroke="#c4d3e1"/>
+    <text x="54" y="643" font-family="Arial, sans-serif" font-size="18" fill="#132b45" font-weight="700">Comparison and write controls</text>
+    <text x="54" y="669" font-family="Menlo, Consolas, monospace" font-size="15" fill="#243e55">GET /compliance/{review_id} → document status, expiry and identifier check</text>
+    <text x="54" y="691" font-family="Menlo, Consolas, monospace" font-size="15" fill="#243e55">expired = current_expiry &lt; review_date (Asia/Kolkata)</text>
+    <text x="54" y="713" font-family="Menlo, Consolas, monospace" font-size="15" fill="#243e55">identifier_changed = current_token ≠ prior_token, when both are readable</text>
+    <text x="54" y="735" font-family="Menlo, Consolas, monospace" font-size="15" fill="#243e55">checks_passed enables approval. The write checks the current evidence version.</text>
+  </g>
+</svg>

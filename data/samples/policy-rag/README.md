@@ -18,22 +18,21 @@ Public references cover fare variation and bank holds, in-app support, masked lo
 
 ## Load the corpus
 
-From the capstone root, run the indexer after installing the backend with the locked dependencies. The first command provisions local MiniLM if the model files are missing. It can download the model on first run.
+From `frontend/`, run the policy seed after installing the backend with the locked dependencies. It downloads the checksum-verified MiniLM model if the local files are missing, then indexes the bundled PDFs. Reruns reuse the model and unchanged embeddings.
 
 ```sh
-PYTHONPATH=backend backend/.venv/bin/python -m app.services.evidence.search
-PYTHONPATH=backend backend/.venv/bin/python -m app.services.evidence.policy_pdfs
+npm run seed:policies
 ```
 
-With the default database setting, SQLite stores policy vectors in `.runtime/copilot.vectors/vectors.sqlite3`. Fare evidence and related-case retrieval use a separate collection in that same cache. The indexer follows `COPILOT_DB_PATH` or accepts `--database` to match a custom API database. It verifies the manifest, PDF hashes, clause boundaries and page numbers before updating the index. To upgrade from a Chroma index, run the indexer against the existing application database to rebuild its vector cache from the PDFs.
+With the default database setting, SQLite stores policy vectors in `.runtime/copilot.vectors/vectors.sqlite3`. Fare evidence and incident analysis use their own collections in the same cache. The indexer follows `COPILOT_DB_PATH` or accepts `--database` to match a custom API database. It verifies the manifest, PDF hashes, clause boundaries and page numbers before updating the index. To upgrade from a Chroma index, run the indexer against the existing application database to rebuild its vector cache from the PDFs.
 
-For hosted search, set `PINECONE_API_KEY` privately and `RHC_PINECONE_INDEX` if the index name differs from `ridedesk-policy`. The index must accept 384-dimensional cosine vectors. Publish the bundled synthetic policy vectors explicitly:
+For hosted search, set `PINECONE_API_KEY` privately and `PINECONE_INDEX` if the index name differs from `ridedesk-policy`. The index must accept 384-dimensional cosine vectors. Publish the bundled synthetic policy vectors explicitly:
 
 ```sh
 PYTHONPATH=backend backend/.venv/bin/python -m app.services.evidence.policy_pdfs --publish-pinecone
 ```
 
-Hosted policy search sends protected query embeddings, synthetic clause IDs and embeddings. PDF text, ticket evidence and similar-case vectors remain local. If Pinecone is unavailable or returns incomplete or unexpected IDs, the app computes exact cosine similarity against SQLite. BM25 remains available when neither vector path can answer. The response identifies the vector backend used.
+Hosted policy search sends protected query embeddings, synthetic clause IDs and embeddings. PDF text and original tickets stay local. If Pinecone is unavailable or returns incomplete or unexpected IDs, the app computes exact cosine similarity against SQLite. BM25 remains available if vector retrieval is unavailable. The response identifies the vector backend used. The same key can enable [incident-window ticket scoring](../../../docs/evidence/tasks/RHC-015-hybrid-policy-retrieval-and-citations/operational-vectors.md) through the separate `PINECONE_TICKETS_INDEX`.
 
 Each vector has source and citation metadata (`source_type`, `doc_id`, `policy_id`, `version`, `clause_id`, `file`, `page`, `sha256`) and scope metadata (`city`, `category`, `access_label`, `event_basis`, `overrides_global`). It includes ISO UTC timestamps and numeric epoch seconds for the inclusive start and exclusive end. The API resolves eligibility from the verified catalogue before ranking. PDF passages and questions stay outside the vector store.
 
@@ -50,7 +49,7 @@ Send JSON to `POST /policies/search` on the HTTPS backend with `X-Copilot-Reques
 }
 ```
 
-Use a policy reference question and supply the event time applicable to the chosen topic. The endpoint checks the current account grant before ranking, then resolves the policy as of the event time. Bengaluru payment explicitly overrides the global version. The response includes `mode` plus `citations` containing the PDF filename, policy version, clause ID, page and passage. With no available ChromaDB vectors, `mode` is `bm25_only`. A missing or ambiguous policy returns `needs_review`.
+Use a policy reference question and supply the event time applicable to the chosen topic. The endpoint checks the current account grant before ranking, then resolves the policy as of the event time. Bengaluru payment explicitly overrides the global version. The response includes `mode` plus `citations` containing the PDF filename, policy version, clause ID, page and passage. When neither vector path can answer, `mode` is `bm25_only`. A missing or ambiguous policy returns `needs_review`.
 
 Search results provide policy excerpts for review. Ticket analysis and refunds continue to use the [reviewed fare rules](../../../docs/ADR.md#adr-07--synthetic-fare-policy-and-deterministic-refunds).
 
@@ -75,9 +74,11 @@ Use a permitted role and a timestamp in 2026 unless the query supplies one. The 
 
 ## Verification
 
+- **Passed.** Ran `npm run seed:policies` twice in an isolated setup with a custom `COPILOT_DB_PATH` and no initial MiniLM files. The first run downloaded MiniLM and indexed 55 clauses from 13 PDFs. The second reused the model and index. A hybrid query returned `RD-PAY-BLR-v1-02` as the top SQLite citation. The policy and search test suite passed all 28 checks.
+
 - **Passed.** Rendered and inspected the policy PDFs, including the new Demo fare policy, with `pdftoppm`. The indexer verified the PDF hashes, text extraction and clause boundaries.
 - **Passed.** Ran `PYTHONPATH=backend backend/.venv/bin/python -m app.services.evidence.policy_pdfs`. The local ChromaDB index reconciled 55 vectors across 13 PDFs. Local MiniLM and hybrid ranking returned the expected top citation for fare, route, payment, lost item and S1 Safety lookup.
 - **Passed.** Ran `npm run build` and `npm test` from `frontend/`. The Workbench browser test verified the displayed citation on all five ticket types and the empty state for a payment issue without a verified trip.
-- **Passed.** Ran `backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/test_policy_pdfs.py tests/test_search.py -q -W error --tb=short`. All 18 checks passed, covering digest failure, replay, scoped retrieval, grant revocation, private query marker removal and BM25 fallback.
+- **Passed.** Ran `backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/evidence/test_policy_pdfs.py tests/evidence/test_search.py -q -W error --tb=short`. All 18 checks passed, covering digest failure, replay, scoped retrieval, grant revocation, private query marker removal and BM25 fallback.
 - **Passed.** Ran `backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests -q -W error -rs`. The backend suite passed 310 checks. One licence OCR check was skipped because it requires LiteParse and the local OCRia-nano model.
 - **Untested.** Generated answers. The lookup returns policy citations and makes no OpenAI or local SLM calls.

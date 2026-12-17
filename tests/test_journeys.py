@@ -18,11 +18,11 @@ from app.services.actions.simulator import accepts_new_trips
 from app.services.operations.ingest import drain
 from app.settings import Settings
 from app.tools import licence_documents, mcp_server
-from scripts.operations_data import START
-from test_actions import APPROVER, SUSPENSION, action_access
-from test_compliance import offline_ocr, review_access
-from test_fraud import jump
-from test_payments import load, payment
+from scripts.datasets.operations_data import START
+from tests.reviews.test_actions import APPROVER, SUSPENSION, action_access
+from tests.reviews.test_compliance import offline_ocr, review_access
+from tests.evidence.test_fraud import jump
+from tests.operations.test_payments import load, payment
 
 pytestmark = pytest.mark.anyio
 FARE_PATH = "/tickets/TKT-101/analysis"

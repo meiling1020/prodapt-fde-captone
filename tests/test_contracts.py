@@ -74,6 +74,7 @@ def test_invalid_action(changes):
 
 
 def test_valid_approval_and_non_financial_actions():
+    assert Action(**(ACTION | dict(status="withdrawn"))).approved_by is None
     assert Action(**(ACTION | dict(status="verified", approved_by="ADM-02"))).amount == 100
     suspension = ACTION | dict(action_type="deactivate_driver", target="D-1", amount=None, currency=None)
     assert Action(**suspension).approved_by is None

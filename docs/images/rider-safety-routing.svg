@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="687" viewBox="0 0 900 687"
+     role="img" aria-labelledby="title description">
+  <title id="title">How Rider reports reach the Safety queue</title>
+  <desc id="description">Intake validates Rider ownership before linking a trip and applies deterministic triage. Immediate danger goes to the restricted human queue even without a trip. Other reports keep their recorded routing, and eligible reports can receive an advisory flag after commit. Support handles ordinary tickets. Safety handles restricted cases and acknowledges them separately from queue receipt. POST /reports  ·  Idempotency-Key scoped to the signed-in submitter. S1 deadline = validated_at + 60 s  ·  record queue_received_at. Commit ticket, restricted report, queue item and audit before receipt.. human_acknowledged_at is recorded by a separate reviewer action.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M0 0L10 5L0 10Z" fill="#526b7d"/>
+    </marker>
+  </defs>
+  <rect width="900" height="687" rx="20" fill="#f4f7fb"/>
+  <g font-family="Arial, sans-serif">
+    <text x="32" y="48" font-size="31" fill="#132b45" font-weight="700">How Rider reports reach the Safety queue</text>
+    <text x="32" y="78" font-size="17" fill="#40576b">Urgent routing runs during intake · Advisory screening runs after commit</text>
+    <rect x="32" y="105" width="836" height="97" rx="12" fill="#132b45"/>
+    <text x="54" y="136" font-size="20" fill="#ffffff" font-weight="700">Validate the report</text>
+    <text x="54" y="161" font-size="16" fill="#ffffff">Use the signed-in Rider identity and link the trip only if ownership is verified.</text>
+    <text x="54" y="184" font-size="16" fill="#ffffff">Apply deterministic triage before ordinary Support routing.</text>
+    <rect x="32" y="238" width="404" height="120" rx="12" fill="#e4efff"/>
+    <text x="54" y="269" font-size="20" fill="#18559b" font-weight="700">S1 · Immediate danger</text>
+    <text x="54" y="294" font-size="16" fill="#132b45">Commit to the restricted human queue.</text>
+    <text x="54" y="317" font-size="16" fill="#132b45">Record receipt against the 60-second</text>
+    <text x="54" y="340" font-size="16" fill="#132b45">routing deadline, even without a trip link.</text>
+    <rect x="464" y="238" width="404" height="120" rx="12" fill="#dff3ec"/>
+    <text x="486" y="269" font-size="20" fill="#1d6555" font-weight="700">Other reports</text>
+    <text x="486" y="294" font-size="16" fill="#132b45">Route using the recorded triage result.</text>
+    <text x="486" y="317" font-size="16" fill="#132b45">Eligible committed reports can get an</text>
+    <text x="486" y="340" font-size="16" fill="#132b45">advisory flag for human review.</text>
+    <rect x="32" y="394" width="836" height="97" rx="12" fill="#ffffff" stroke="#c4d3e1"/>
+    <text x="54" y="425" font-size="20" fill="#132b45" font-weight="700">Authorised human review</text>
+    <text x="54" y="450" font-size="16" fill="#132b45">Support handles ordinary tickets. The assigned Safety Admin handles restricted cases.</text>
+    <text x="54" y="473" font-size="16" fill="#132b45">Safety acknowledgement is separate from receipt. S1 routing works with models and tools offline.</text>
+  </g>
+  <g fill="none" stroke="#526b7d" stroke-width="2" marker-end="url(#arrow)">
+    <path d="M234 202V231"/>
+    <path d="M666 202V231"/>
+    <path d="M234 358V387"/>
+    <path d="M666 358V387"/>
+  </g>
+  <g>
+    <rect x="32" y="515" width="836" height="141" rx="12" fill="#edf2f8" stroke="#c4d3e1"/>
+    <text x="54" y="542" font-family="Arial, sans-serif" font-size="18" fill="#132b45" font-weight="700">Intake transaction and timestamps</text>
+    <text x="54" y="568" font-family="Menlo, Consolas, monospace" font-size="15" fill="#243e55">POST /reports  ·  Idempotency-Key scoped to the signed-in submitter</text>
+    <text x="54" y="590" font-family="Menlo, Consolas, monospace" font-size="15" fill="#243e55">S1 deadline = validated_at + 60 s  ·  record queue_received_at</text>
+    <text x="54" y="612" font-family="Menlo, Consolas, monospace" font-size="15" fill="#243e55">Commit ticket, restricted report, queue item and audit before receipt.</text>
+    <text x="54" y="634" font-family="Menlo, Consolas, monospace" font-size="15" fill="#243e55">human_acknowledged_at is recorded by a separate reviewer action.</text>
+  </g>
+</svg>

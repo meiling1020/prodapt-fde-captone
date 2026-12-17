@@ -9,15 +9,13 @@ import numpy as np
 from sqlalchemy import select
 
 from ...models import ReportOriginal, RiderAlias, Ticket
-from ...settings import CAPSTONE_DIR
+from ...settings import CAPSTONE_DIR, settings
 from ..evidence import search
 from .intake import SafetyIndicators, owned_report_trip, trip_completed_before
 
 ARTIFACT = CAPSTONE_DIR / ".runtime" / "safety-hybrid" / "forest.npz"
 VERSION = 1
 LEVELS = ("S1", "S2", "S3", "S4")
-SUGGESTION_MIN_SCORE = .60
-SUGGESTION_MIN_MARGIN = .15
 SCORING_SLOT = Lock()
 
 # Only fixed safety vocabulary goes to the local encoder. For example, a
@@ -96,7 +94,9 @@ def eligible(queue):
 
 def review_suggestion(scores):
     (level, strongest), (_, runner_up), *_ = sorted(scores.items(), key=lambda pair: -pair[1])
-    return level if strongest >= SUGGESTION_MIN_SCORE and strongest - runner_up >= SUGGESTION_MIN_MARGIN else None
+    if strongest >= settings.safety_threshold and strongest - runner_up >= settings.safety_margin:
+        return level
+    return None
 
 
 class SafetyForest:

@@ -1,0 +1,54 @@
+{
+  "build_id": "sha256:fd62b70cba20c0b8ccd5387deb82afd9b862c5e5254d85fb74683b5d055ddbca",
+  "check": "static-analysis",
+  "details": {
+    "findings": [
+      {
+        "disposition": "unreviewed",
+        "line": 279,
+        "path": "backend/app/seeds/demo.py",
+        "rule": "B311",
+        "severity": "LOW"
+      },
+      {
+        "disposition": "unreviewed",
+        "line": 49,
+        "path": "backend/app/services/evidence/minilm.py",
+        "rule": "B106",
+        "severity": "LOW"
+      },
+      {
+        "disposition": "Vector errors fall back to scoped lexical results. Raw errors stay out of logs.",
+        "line": 161,
+        "path": "backend/app/services/evidence/search.py",
+        "rule": "B110",
+        "severity": "LOW"
+      },
+      {
+        "disposition": "Local OCR worker uses a fixed executable and script.",
+        "line": 6,
+        "path": "backend/app/tools/licence_documents.py",
+        "rule": "B404",
+        "severity": "LOW"
+      },
+      {
+        "disposition": "OCR receives the cropped image on stdin. No shell or request-supplied arguments.",
+        "line": 119,
+        "path": "backend/app/tools/licence_documents.py",
+        "rule": "B603",
+        "severity": "LOW"
+      }
+    ],
+    "policy": "Any medium/high finding blocks. Review low findings in the evidence notes.",
+    "scan_errors": 0
+  },
+  "inputs": [
+    "backend/app",
+    "frontend/src"
+  ],
+  "status": "passed",
+  "tools": [
+    "bandit==1.9.4",
+    "frontend rendering sink review"
+  ]
+}

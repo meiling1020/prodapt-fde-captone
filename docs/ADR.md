@@ -8,10 +8,25 @@
 | [ADR 02](#adr-02--sqlite-with-sqlalchemy-locally-and-postgresql-in-production) | SQLite with SQLAlchemy locally and PostgreSQL in production |
 | [ADR 03](#adr-03--privacy-boundary) | Privacy boundary |
 | [ADR 04](#adr-04--access-and-approval) | Access and approval |
-| [ADR 05](#adr-05--chromadb-bm25-and-reciprocal-rank-fusion) | ChromaDB, BM25 and Reciprocal Rank Fusion |
+| [ADR 05](#adr-05--vector-search-bm25-and-reciprocal-rank-fusion) | Vector search, BM25 and Reciprocal Rank Fusion |
 | [ADR 06](#adr-06--model-use-and-safety) | Model use and safety |
 | [ADR 07](#adr-07--synthetic-fare-policy-and-deterministic-refunds) | Synthetic fare policy and deterministic refunds |
 | [ADR 08](#adr-08--four-scoped-langgraph-agents) | Four scoped LangGraph agents |
+
+### Implementation review · 16 December 2026
+
+The [candidate scope](scope.md) records delivery limits. These checks preserve the approved decisions.
+
+| ADR | Implementation checked | Boundary |
+| --- | --- | --- |
+| 01 | [FastAPI assembly](../backend/app/main.py) and [React](../frontend/package.json) | Single backend |
+| 02 | [Database](../backend/app/database.py) and [event publication](../backend/app/services/operations/ingest.py) | SQLite locally. PostgreSQL remains a production target |
+| 03 | [Protected projections](../backend/app/security/privacy.py) and [images](../backend/app/security/images.py) | File isolation depends on host controls |
+| 04 | [Access](../backend/app/security/access.py) and [approvals](../backend/app/services/actions/approvals.py) | External effects simulated |
+| 05 | [Retrieval](../backend/app/services/evidence/search.py) | See the current [ADR 05 implementation](#adr-05--vector-search-bm25-and-reciprocal-rank-fusion) |
+| 06 | [Intake](../backend/app/services/tickets/intake.py) and [generation](../backend/app/services/generation.py) | Direct routing independent of inference. Provider tests offline |
+| 07 | [Route checks](../backend/app/services/evidence/routes.py) and [fare rules](../backend/app/services/evidence/fares.py) | Synthetic policy decisions, no live settlement |
+| 08 | [Support](../backend/app/agents/support.py), [Fraud](../backend/app/agents/fraud.py), [Safety](../backend/app/agents/safety.py) and [Compliance](../backend/app/agents/compliance.py) | Local LangGraph workflows with one internal investigation |
 
 ## ADR 01 · Application stack
 
@@ -58,9 +73,13 @@
 - **Decision** Combine grants, resource ownership, live revocation and independent approval bound to evidence versions.
 - **Trade-off** More permission tests and database reads, with narrower access and auditable decisions.
 
-## ADR 05 · ChromaDB, BM25 and Reciprocal Rank Fusion
+## ADR 05 · Vector search, BM25 and Reciprocal Rank Fusion
 
-**Prototype update, 16 December 2026.** The prototype uses Pinecone for bundled synthetic policy PDF vectors, backed by exact cosine search in SQLite. Other evidence vectors stay in SQLite. BM25, RRF, scope checks and citation verification still apply. This replaces the embedded ChromaDB package and its transitive orjson dependency after the release audit reported unresolved advisories.
+**Current implementation · 17 December 2026.** Pinecone can score bundled PDF clauses and eligible incident-window tickets using separate indexes. The incident service scopes ticket vectors by city, service, window and zone and accepts hosted scores only for the complete authorised ID set. SQLite provides exact cosine scores for fallback and for prior incident symptoms and cause profiles. BM25 and RRF apply to the ranked evidence. General historical support-case search remains open under [FR-07](PRD.md#fr-07-implementation-status). See [verification and privacy boundaries](evidence/tasks/RHC-015-hybrid-policy-retrieval-and-citations/operational-vectors.md).
+
+**Earlier 17 December configuration.** A three-index setup separated policy, incident symptom and similar-case traffic for metrics. The recorded results apply to revision `c6502de0`.
+
+**Historical decision, 16 December 2026.** The prototype uses Pinecone for bundled synthetic policy PDF vectors, backed by exact cosine search in SQLite. Other evidence vectors stay in SQLite. BM25, RRF, scope checks and citation verification still apply. This replaces the embedded ChromaDB package and its transitive orjson dependency after the release audit reported unresolved advisories.
 
 [Architecture · Hybrid search contract](ARCHITECTURES.md#52-hybrid-search-contract)
 
@@ -70,9 +89,9 @@
 
 **Alternatives** BM25 alone misses semantic matches. PostgreSQL with pgvector and full-text search consolidates storage. A hosted index adds an external dependency.
 
-**Decision** Use persistent ChromaDB for semantic candidates and independent BM25 for lexical candidates. RRF merges rankings without calibrating unlike scores. Apply the [hybrid search contract](ARCHITECTURES.md#52-hybrid-search-contract) to every search and citation. This follows the training examples and keeps retrieval independent of the relational database choice.
+**Decision** Use scoped SQLite vectors with optional hosted scores for supported sources and independent BM25 for lexical candidates. RRF merges rankings without calibrating unlike scores. Apply the [hybrid search contract](ARCHITECTURES.md#52-hybrid-search-contract) to each implemented retrieval path.
 
-**Trade-off** Two indexes require consistent versioning, deletion and rebuild checks. Record separate branch latency, fallback status and citation quality. Validate candidate counts and the RRF constant on held-out questions.
+**Trade-off** Local and hosted vector copies require consistent versioning, deletion and rebuild checks. Record separate branch latency, fallback status and citation quality. Validate candidate counts and the RRF constant on held-out questions.
 
 ## ADR 06 · Model use and safety
 
@@ -119,7 +138,9 @@
 
 **Trade-off** LangGraph adds dependencies and makes specialist routing and verification steps explicit. The OpenAI Agents SDK also supports model-directed handoffs. Here the application chooses which specialist and tool permissions apply.
 
-**Boundary** Use the existing protected audit and compile the graphs without persistence. Disable LangSmith tracing for invocations. S1 routing stays in deterministic intake. Refunds and suspensions continue through the independent human approval service. OpenAI, local SLM and rules-only fallback retain their existing configuration. [LangGraph diagram](ARCHITECTURES.md#langgraph-agent-workflows) · [Replay verification](evidence/tasks/RHC-027/README.md#four-langgraph-agent-replay)
+**Boundary** Use the existing protected audit and compile the graphs without persistence. Disable automatic LangSmith tracing for invocations. Optional LangSmith summaries record workflow and node names, timing, completion status and random trace relationships. S1 routing stays in deterministic intake. Refunds and suspensions continue through the independent human approval service. OpenAI, local SLM and rules-only fallback retain their existing configuration. [LangGraph diagram](ARCHITECTURES.md#langgraph-agent-workflows) · [Replay verification](evidence/tasks/RHC-027-assignment-scenario-replay/README.md#four-langgraph-agent-replay)
+
+**17 December routing update.** The [RideDesk Support Agent](ARCHITECTURES.md#ridedesk-support-agent) owns conversational routing and delegates specialist work. Keeping routing in Support gives the four-agent design a single conversational entry point. The model suggests an allowed task for the selected record. The server resolves the specialist and checks access before routing and again before dispatch. An out-of-context request asks the reviewer to select the correct record. This keeps restricted evidence out of Support and reserves direct Fraud investigation for verified GPS jumps. A model outage leaves the existing scoped workflows available. A rejected routing response prompts clarification.
 
 **15 December implementation update.** Fraud uses one scoped GPS handoff for implausible jumps. Support checks the linked trip, the observed route, settlement and policy to reach a deterministic disposition. A separate authorised reviewer approves any refund. [Fare rules and approval](#adr-07--synthetic-fare-policy-and-deterministic-refunds)
 

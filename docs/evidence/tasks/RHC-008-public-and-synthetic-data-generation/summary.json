@@ -1,0 +1,444 @@
+{
+  "attribution": [
+    "NYC TLC High Volume FHV January 2026 and taxi zones",
+    "Adapted Bitext customer support v11 (CDLA-Sharing-1.0)"
+  ],
+  "counts": {
+    "development/alerts.jsonl": 600,
+    "development/driver_documents.jsonl": 160,
+    "development/drivers.jsonl": 1600,
+    "development/fares.jsonl": 10,
+    "development/payments.jsonl": 11,
+    "development/restricted/points.jsonl": 22228,
+    "development/restricted/privacy_cases.jsonl": 1,
+    "development/restricted/safety.jsonl": 240,
+    "development/restricted/trips.jsonl": 32000,
+    "development/riders.jsonl": 3200,
+    "development/tickets.jsonl": 16000,
+    "development/traces.jsonl": 1600,
+    "holdout/driver_documents.jsonl": 40,
+    "holdout/drivers.jsonl": 400,
+    "holdout/fares.jsonl": 50,
+    "holdout/payments.jsonl": 55,
+    "holdout/questions.jsonl": 70,
+    "holdout/restricted/points.jsonl": 7730,
+    "holdout/restricted/privacy_cases.jsonl": 1,
+    "holdout/restricted/safety.jsonl": 60,
+    "holdout/restricted/trips.jsonl": 8000,
+    "holdout/riders.jsonl": 800,
+    "holdout/tickets.jsonl": 4000,
+    "holdout/traces.jsonl": 400,
+    "reference/policies.jsonl": 20,
+    "reference/zones.jsonl": 265
+  },
+  "dataset_name": "Ride-Hailing Operations Dataset (public base plus synthetic enrichment)",
+  "holdout_pickup_from": "2026-01-26T17:30:15+00:00",
+  "investigation_interval_seconds": 4,
+  "manifest_sha256": "97cf41db6bb4af6f6e397b308a7ad41a75f61be8ff3cc6f5ff016daebcbcb70c",
+  "month": "2026-01",
+  "output_files": 454,
+  "routine_interval_seconds": 57,
+  "sampling": {
+    "candidates": 40000,
+    "cells": {
+      "high/off_peak/weekday/long/high": {
+        "population": 687524,
+        "selected": 1393
+      },
+      "high/off_peak/weekday/long/low": {
+        "population": 1397,
+        "selected": 3
+      },
+      "high/off_peak/weekday/long/mid": {
+        "population": 153223,
+        "selected": 310
+      },
+      "high/off_peak/weekday/medium/high": {
+        "population": 374382,
+        "selected": 758
+      },
+      "high/off_peak/weekday/medium/low": {
+        "population": 303613,
+        "selected": 615
+      },
+      "high/off_peak/weekday/medium/mid": {
+        "population": 1475211,
+        "selected": 2988
+      },
+      "high/off_peak/weekday/short/high": {
+        "population": 45765,
+        "selected": 93
+      },
+      "high/off_peak/weekday/short/low": {
+        "population": 1438889,
+        "selected": 2915
+      },
+      "high/off_peak/weekday/short/mid": {
+        "population": 445739,
+        "selected": 903
+      },
+      "high/off_peak/weekend/long/high": {
+        "population": 270013,
+        "selected": 547
+      },
+      "high/off_peak/weekend/long/low": {
+        "population": 535,
+        "selected": 1
+      },
+      "high/off_peak/weekend/long/mid": {
+        "population": 102077,
+        "selected": 207
+      },
+      "high/off_peak/weekend/medium/high": {
+        "population": 131429,
+        "selected": 266
+      },
+      "high/off_peak/weekend/medium/low": {
+        "population": 183876,
+        "selected": 372
+      },
+      "high/off_peak/weekend/medium/mid": {
+        "population": 873740,
+        "selected": 1770
+      },
+      "high/off_peak/weekend/short/high": {
+        "population": 13600,
+        "selected": 28
+      },
+      "high/off_peak/weekend/short/low": {
+        "population": 775950,
+        "selected": 1572
+      },
+      "high/off_peak/weekend/short/mid": {
+        "population": 209021,
+        "selected": 423
+      },
+      "high/peak/weekday/long/high": {
+        "population": 279396,
+        "selected": 566
+      },
+      "high/peak/weekday/long/low": {
+        "population": 162,
+        "selected": 1
+      },
+      "high/peak/weekday/long/mid": {
+        "population": 30622,
+        "selected": 62
+      },
+      "high/peak/weekday/medium/high": {
+        "population": 223016,
+        "selected": 452
+      },
+      "high/peak/weekday/medium/low": {
+        "population": 89442,
+        "selected": 181
+      },
+      "high/peak/weekday/medium/mid": {
+        "population": 650517,
+        "selected": 1318
+      },
+      "high/peak/weekday/short/high": {
+        "population": 35565,
+        "selected": 72
+      },
+      "high/peak/weekday/short/low": {
+        "population": 697142,
+        "selected": 1412
+      },
+      "high/peak/weekday/short/mid": {
+        "population": 310270,
+        "selected": 628
+      },
+      "high/peak/weekend/long/high": {
+        "population": 95991,
+        "selected": 194
+      },
+      "high/peak/weekend/long/low": {
+        "population": 137,
+        "selected": 1
+      },
+      "high/peak/weekend/long/mid": {
+        "population": 26900,
+        "selected": 54
+      },
+      "high/peak/weekend/medium/high": {
+        "population": 43561,
+        "selected": 88
+      },
+      "high/peak/weekend/medium/low": {
+        "population": 56379,
+        "selected": 114
+      },
+      "high/peak/weekend/medium/mid": {
+        "population": 267234,
+        "selected": 541
+      },
+      "high/peak/weekend/short/high": {
+        "population": 5325,
+        "selected": 11
+      },
+      "high/peak/weekend/short/low": {
+        "population": 262259,
+        "selected": 531
+      },
+      "high/peak/weekend/short/mid": {
+        "population": 72287,
+        "selected": 146
+      },
+      "lower/off_peak/weekday/long/high": {
+        "population": 400103,
+        "selected": 810
+      },
+      "lower/off_peak/weekday/long/low": {
+        "population": 2048,
+        "selected": 4
+      },
+      "lower/off_peak/weekday/long/mid": {
+        "population": 165670,
+        "selected": 336
+      },
+      "lower/off_peak/weekday/medium/high": {
+        "population": 179658,
+        "selected": 364
+      },
+      "lower/off_peak/weekday/medium/low": {
+        "population": 440902,
+        "selected": 893
+      },
+      "lower/off_peak/weekday/medium/mid": {
+        "population": 1316288,
+        "selected": 2666
+      },
+      "lower/off_peak/weekday/short/high": {
+        "population": 12592,
+        "selected": 25
+      },
+      "lower/off_peak/weekday/short/low": {
+        "population": 1408224,
+        "selected": 2852
+      },
+      "lower/off_peak/weekday/short/mid": {
+        "population": 220123,
+        "selected": 446
+      },
+      "lower/off_peak/weekend/long/high": {
+        "population": 164354,
+        "selected": 333
+      },
+      "lower/off_peak/weekend/long/low": {
+        "population": 754,
+        "selected": 2
+      },
+      "lower/off_peak/weekend/long/mid": {
+        "population": 96407,
+        "selected": 195
+      },
+      "lower/off_peak/weekend/medium/high": {
+        "population": 57276,
+        "selected": 116
+      },
+      "lower/off_peak/weekend/medium/low": {
+        "population": 225585,
+        "selected": 457
+      },
+      "lower/off_peak/weekend/medium/mid": {
+        "population": 620914,
+        "selected": 1258
+      },
+      "lower/off_peak/weekend/short/high": {
+        "population": 4293,
+        "selected": 9
+      },
+      "lower/off_peak/weekend/short/low": {
+        "population": 628510,
+        "selected": 1273
+      },
+      "lower/off_peak/weekend/short/mid": {
+        "population": 87001,
+        "selected": 176
+      },
+      "lower/peak/weekday/long/high": {
+        "population": 197925,
+        "selected": 401
+      },
+      "lower/peak/weekday/long/low": {
+        "population": 307,
+        "selected": 1
+      },
+      "lower/peak/weekday/long/mid": {
+        "population": 46095,
+        "selected": 93
+      },
+      "lower/peak/weekday/medium/high": {
+        "population": 151850,
+        "selected": 308
+      },
+      "lower/peak/weekday/medium/low": {
+        "population": 175925,
+        "selected": 356
+      },
+      "lower/peak/weekday/medium/mid": {
+        "population": 759216,
+        "selected": 1538
+      },
+      "lower/peak/weekday/short/high": {
+        "population": 14082,
+        "selected": 28
+      },
+      "lower/peak/weekday/short/low": {
+        "population": 808451,
+        "selected": 1638
+      },
+      "lower/peak/weekday/short/mid": {
+        "population": 215182,
+        "selected": 436
+      },
+      "lower/peak/weekend/long/high": {
+        "population": 63453,
+        "selected": 129
+      },
+      "lower/peak/weekend/long/low": {
+        "population": 276,
+        "selected": 1
+      },
+      "lower/peak/weekend/long/mid": {
+        "population": 32962,
+        "selected": 67
+      },
+      "lower/peak/weekend/medium/high": {
+        "population": 21866,
+        "selected": 44
+      },
+      "lower/peak/weekend/medium/low": {
+        "population": 85891,
+        "selected": 174
+      },
+      "lower/peak/weekend/medium/mid": {
+        "population": 230220,
+        "selected": 466
+      },
+      "lower/peak/weekend/short/high": {
+        "population": 1413,
+        "selected": 3
+      },
+      "lower/peak/weekend/short/low": {
+        "population": 247134,
+        "selected": 501
+      },
+      "lower/peak/weekend/short/mid": {
+        "population": 32284,
+        "selected": 65
+      }
+    },
+    "eligible": 19747423,
+    "excluded": 1192950,
+    "high_demand_zones": [
+      7,
+      14,
+      17,
+      25,
+      26,
+      35,
+      36,
+      37,
+      39,
+      41,
+      42,
+      48,
+      49,
+      61,
+      68,
+      69,
+      74,
+      75,
+      76,
+      79,
+      80,
+      82,
+      89,
+      90,
+      91,
+      92,
+      95,
+      97,
+      107,
+      112,
+      114,
+      129,
+      130,
+      132,
+      138,
+      140,
+      141,
+      142,
+      144,
+      145,
+      148,
+      161,
+      162,
+      163,
+      164,
+      168,
+      170,
+      181,
+      188,
+      198,
+      216,
+      223,
+      225,
+      226,
+      228,
+      230,
+      231,
+      234,
+      236,
+      237,
+      239,
+      244,
+      246,
+      249,
+      255,
+      256
+    ],
+    "rejected": {},
+    "source_rows": 20940373,
+    "unused_valid": 0
+  },
+  "seed": 20261212,
+  "sources": {
+    "bitext/Bitext_Sample_Customer_Support_Training_Dataset_27K_responses-v11.csv": "6f81102b0100b97b8468eb04368033a23206bf1fde9d53500d5806ec1001a434",
+    "nyc_tlc/fhvhv_tripdata_2026-01.parquet": "d7cdc852912fd7864166448a93cb40d7d6b09f136057b10ae31e9bb53d59c6f2",
+    "nyc_tlc/taxi_zone_lookup.csv": "1a99e105092230f8620f301edcca7f80d3080642ff404d28ed957d3fa222c8ed",
+    "nyc_tlc/taxi_zones/taxi_zones.dbf": "d57560e494d92ce01cbf4a7f36ab977cecdee11769b9ad2c4499b929def8bb08",
+    "nyc_tlc/taxi_zones/taxi_zones.prj": "d1c8390206ce5d557a5908a3a0ce7dd915fbcd12cf73a779b78280bf61cb330c",
+    "nyc_tlc/taxi_zones/taxi_zones.shp": "70a5ec90bf0b6a4609b0846638e5331fee861830633cf29c4f6ed846d5d4c2ea",
+    "nyc_tlc/taxi_zones/taxi_zones.shx": "830c7309d34c9a617757a3c821f9fc3868c9442a239ea855cd4e49f3b566597c"
+  },
+  "stratification": {
+    "allocation": "proportional by joint cell, minimum one per nonempty cell",
+    "base_fare_usd": [
+      15,
+      35
+    ],
+    "distance_miles": [
+      2,
+      8
+    ],
+    "high_demand": "top quarter of active pickup zones by eligible trips, ties by zone ID",
+    "peak_hours_local": [
+      7,
+      8,
+      9,
+      16,
+      17,
+      18
+    ],
+    "weekend": [
+      "Saturday",
+      "Sunday"
+    ]
+  },
+  "target_records": 100000,
+  "total": 99541,
+  "version": "operations-v1"
+}

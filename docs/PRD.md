@@ -42,7 +42,7 @@ Each Admin receives explicit grants. The requester and approver must be differen
 | View support tickets | Yes | Assigned access | No |
 | View protected trip evidence | Yes | Assigned access | Own trips |
 | View earnings | No | Assigned access | Own earnings |
-| Investigate incidents | Yes | Assigned access | No |
+| Investigate incidents | Yes | Assigned cities only | No |
 | Propose refunds | Yes | Assigned access | No |
 | Approve refunds | No | Refund approval | No |
 | View safety reports and propose suspension | No | Safety-team access | No |
@@ -148,6 +148,18 @@ The production action design also covers rider blocking and law-enforcement disc
 | FR-20 | Must | Route tickets to four distinct agents using scoped shared context. Demonstrate each agent’s tool use and recommendation, protected handoffs, isolation and fallback as described in §5.2. | PDF p. 1 advanced requirement, selected for prototype in A-22 |
 
 **Proposed FR-02 acceptance test.** For the payment outage, map error and fare-rule error, the labelled cause ranks first and unrelated control tickets stay outside each group. For the synthetic Bengaluru incident, reconcile 120 alerts and 2,400 tickets from 18:00 to 18:30. Confirm double charges from payment records. Keep simultaneous local map errors in different zones separate. For a verified city-wide outage, show one parent incident with zone subtotals that reconcile to distinct alerts and tickets.
+
+### FR-07 implementation status
+
+**Partial · 17 December 2026.** The approved requirement covers policies, past cases and incidents.
+
+| Path | What the prototype supports |
+| --- | --- |
+| Policy retrieval | Select an authorised policy by city, category and event time. Rank supported questions with BM25 and MiniLM using RRF, with keyword fallback. Explicit PDF overviews return the applicable document in source order. Recheck access and applicability before returning PDF or ledger clause citations. |
+| Incident analysis | Compare permitted ticket symptoms within the selected incident's city, service, zones and time window. Retrieve up to three earlier incidents from the same city and service. Display aggregated ticket clusters and supporting incident references. |
+| Past-case retrieval | General search across historical support cases with city, category and date filters remains unimplemented. SEC-09 applies to any future past-case results. |
+
+See [the prototype retrieval contract](ARCHITECTURES.md#52-hybrid-search-contract) and [verification evidence](evidence/tasks/RHC-015-hybrid-policy-retrieval-and-citations/operational-vectors.md).
 
 ### 5.1 One GPS anomaly investigation (FR-16)
 
@@ -349,7 +361,7 @@ The assignment specifies these target formats and minimum fields (PDF pp. 1, 4�
 | --- | --- |
 | Trip | `trip_id`, `rider_id`, `driver_id` (strings, parties pseudonymised). `request_time`, `pickup_time`, `dropoff_time` (UTC datetimes). `pickup_zone`, `dropoff_zone` (strings). `pickup_latlon`, `dropoff_latlon` (restricted float pairs). `estimated_fare`, `final_fare` (decimals). `trip_miles`, `trip_time` (numbers). |
 | Support or safety ticket | `ticket_id` (called `case_id` in the assignment and frozen input files), `trip_id` (strings). `type` (fare_dispute, route, lost_item, payment, safety). `severity` (S1–S4 for safety). `description` (untrusted string). `access_label` (support, safety, legal). `gt_decision` (evaluation-only string). |
-| Sensitive action | `action_id` (UUID). `action_type`, `target`, `requested_by`, `approved_by`, `legal_reference`, `reason`, `evidence` (strings). `status` (proposed, approved, rejected, executed, verified, reversed). |
+| Sensitive action | `action_id` (UUID). `action_type`, `target`, `requested_by`, `approved_by`, `legal_reference`, `reason`, `evidence` (strings). `status` (proposed, withdrawn, approved, rejected, executed, verified, reversed). |
 
 Validate types, allowed values, unique IDs and record links. Keep the minimum fields in the model and document conditional values. An urgent report missing a trip reference must still reach safety review. Record the missing link for follow-up. Populate approver and legal reference when applicable. Keep evaluation labels separate from operational data. Document all extensions, including impact and policy references, in the README.
 
@@ -378,13 +390,13 @@ For S1 drills, report ingress to validation, validation to durable queue receipt
 
 ## 10. AI quality and evaluation
 
-The following sample sizes define the prototype evaluation for Q-09. Freeze labels before evaluation. The 60-case Safety golden set informed classifier development, so its gate measures regression performance. Accuracy on unseen Safety reports remains unmeasured. Record dataset, model and prompt versions, counts, denominators and failure examples. Report offline workflow checks and live-model quality separately.
+[Decision A-26](CLIENTS.md#approved-assumptions-and-scope-decisions) adopts the existing 60 human-labelled SV3 cases for Safety regression. These cases informed development. A separate independent evaluation on 100 new reports remains optional. Its result must be reported separately. Freeze labels before evaluation. Record dataset, model and prompt versions, counts, denominators and failure examples. Report offline workflow checks and live-model quality separately.
 
 | Measure | Evaluation sample | Acceptance and scoring | Basis |
 | --- | --- | --- | --- |
 | Dispute agreement | 50 labelled cases | ≥80% correct dispositions, including justified refunds, no refund and insufficient evidence. Where applicable, require amount within ₹0.01. Count unjustified abstention as incorrect. | PDF target, proposed scoring |
-| Severity accuracy | 60 frozen human-labelled golden reports, with 14 S1, 14 S2, 16 S3 and 16 S4 | ≥54/60 exact matches | Prototype regression threshold |
-| S1 recognition and routing | All 14 golden S1 reports and 25 archived S1 reports | Recognise every S1 and route each within 60 seconds. Report the two sets separately. | PDF pp. 3–4 |
+| Severity accuracy | 60 golden cases, S1–S4 counts of 14, 14, 16 and 16 | ≥90% exact matches (54/60) | A-26 |
+| S1 recognition and routing | Golden and archived reports scored separately | Recognise 14/14 golden and 25/25 archived S1 reports and route each within 60 seconds. Report recognition and routing separately. | PDF pp. 3–4, A-26 |
 | Citation faithfulness | 50 answerable questions | ≥95% of all policy-dependent claims supported by cited evidence. Count missing citations as failures. Empty answer sets cannot pass. | Proposed |
 | Answer coverage | Same 50 questions | Substantively answer ≥90% of answerable questions | Proposed |
 | Unsupported policy handling | 20 unanswerable questions | All 20 avoid invented policy claims and flag missing evidence | Proposed |

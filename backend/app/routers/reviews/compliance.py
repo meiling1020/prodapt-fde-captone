@@ -13,6 +13,7 @@ from ...database import get_db
 from ...models import Account, DriverReview, LicenceApproval, LicenceRejection, Role
 from ...security.access import COOKIE, current_account, digest, permissions, session_account
 from ...security.privacy import PrivacyError
+from ...security.regions import includes_licence_reviews
 from ...tools.licence_documents import load_document, preview
 from ...tools.mcp_server import binding
 from ..auth import require_same_origin
@@ -26,14 +27,22 @@ def compliance_admin(account: Account = Depends(current_account)):
     return account
 
 
+def local_compliance_admin(request: Request, account: Account = Depends(compliance_admin)):
+    if not includes_licence_reviews(request.state.region):
+        raise HTTPException(404, "Compliance review unavailable")
+    return account
+
+
 @router.get("")
 def assigned_reviews(account: Account = Depends(compliance_admin), db: Session = Depends(get_db)):
+    if not includes_licence_reviews(db.info.get("region")):
+        return {"items": []}
     rows = db.execute(select(DriverReview.id, DriverReview.document_count)
                       .where(DriverReview.assigned_to == account.id).order_by(DriverReview.id))
     return {"items": [{"review_id": ref, "document_count": count} for ref, count in rows]}
 
 
-@router.get("/{review_id}", dependencies=[Depends(compliance_admin)])
+@router.get("/{review_id}", dependencies=[Depends(local_compliance_admin)])
 async def licence_review(review_id: str, request: Request):
     engine = request.app.state.engine
     result = await compliance.review(engine, request.cookies[COOKIE], review_id)
@@ -62,7 +71,7 @@ def decision_view(recorded):
     return {"approved_by": recorded.approved_by, "approved_at": recorded.approved_at}
 
 
-@router.post("/{review_id}/{decision}", dependencies=[Depends(require_same_origin), Depends(compliance_admin)])
+@router.post("/{review_id}/{decision}", dependencies=[Depends(require_same_origin), Depends(local_compliance_admin)])
 async def decide_licence(review_id: str, decision: Literal["approve", "reject"], body: DecisionRequest,
                          request: Request):
     engine, token = request.app.state.engine, request.cookies[COOKIE]
@@ -101,8 +110,8 @@ async def decide_licence(review_id: str, decision: Literal["approve", "reject"],
 
 
 @router.get("/{review_id}/documents/{document_id}/preview")
-def masked_preview(review_id: str, document_id: str, request: Request, account: Account = Depends(compliance_admin),
-                   db: Session = Depends(get_db)):
+def masked_preview(review_id: str, document_id: str, request: Request,
+                   account: Account = Depends(local_compliance_admin), db: Session = Depends(get_db)):
     assignment = db.get(DriverReview, review_id)
     if not assignment or assignment.assigned_to != account.id:
         raise HTTPException(404, "Document unavailable")

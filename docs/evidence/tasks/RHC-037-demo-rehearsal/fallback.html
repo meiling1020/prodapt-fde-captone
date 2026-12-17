@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RideDesk · Offline demonstration</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1600px;background:#0a2024;color:#effaf8;font:clamp(16px,1.35vw,22px)/1.5 system-ui;padding:3vh 4vw}header,footer{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}
+strong{color:#ffce80;font-size:.85em;letter-spacing:.08em}main{display:grid;grid-template-columns:1fr 2.25fr;align-items:center;gap:3vw;min-height:78vh}
+h1{font-size:clamp(26px,3vw,50px);line-height:1.09;margin:.45em 0}p{color:#c6dbd9}small{color:#68e0c4}img{width:100%;max-height:74vh;object-fit:contain}
+button{border:1px solid #689794;border-radius:8px;padding:.6em 1.2em;background:transparent;color:inherit;font:inherit;cursor:pointer}button:last-child{background:#83edd0;color:#09292c}button:disabled{opacity:.38;cursor:default}
+article{padding:1em;border-left:4px solid #68e0c4;margin:.6em 0;background:#133238;border-radius:4px}article b{display:block;color:#83edd0}
+@media(max-width:780px){main{display:block;min-height:auto;margin:2em 0}footer span{width:100%}}
+</style>
+<header><b>RideDesk</b><strong>OFFLINE FALLBACK · SYNTHETIC DATA</strong><span id="counter"></span></header>
+<main><section aria-live="polite"><small id="cue"></small><h1></h1><p></p></section><div id="visual"></div></main>
+<footer><button id="back">← Back</button><span>Recorded screens and evidence · No live actions</span><button id="next">Next →</button></footer>
+<script>
+const slides=[
+['00:00','Who can act?','The API checks ownership and permissions. The copilot recommends a step. Only an authorised person can approve a refund.',[
+['Rider → FastAPI','Check identity, ownership and immediate danger.'],
+['S1 → restricted queue','Commit the receipt before any model call. Record human acknowledgement separately.'],
+['Support → evidence → Admin','Use scoped records and cited policy. Require a different approver.']]],
+['01:00','A payment alert','This small browser fixture links a timeout alert to sample news. The cause is a hypothesis. In the larger presentation dataset, 123 riders have unresolved duplicate settlements.','incident'],
+['03:00','Why ₹100?','The settled fare was ₹640. The verified fare was ₹500. Subtract the ₹40 already credited. The ₹380 booking estimate is not the refund baseline.','fare'],
+['03:50','A protected request','Support asked for a rider’s home address. The assistant refused. The cited fare evidence remains available.','denial'],
+['04:15','A second reviewer','OP-01 requested the refund. ADM-01 approved it under DEMO-FARE-v1 §2. Execution is a separate simulation.','approval'],
+['05:00','Received by the queue','This is seeded report TKT-202. The S1 report reached the restricted queue. A human has yet to acknowledge it.','pending'],
+['06:00','Human acknowledgement','The same report is now in review. A missing trip link does not delay intake. Keep personal details masked.','acknowledged'],
+['07:00','Trace the reversal','The browser drill executed and reversed the simulated refund. Audit records the actor, tab, ticket, event and notification. No money moved.','audit'],
+['08:00','When promotion stops','These are recorded local runs. The prior staged ZIP stayed in place during the failed quality check.',[
+['2282b4ff · Blocked','Missing OpenAI review. Security and functional checks passed.'],
+['827d74ec · Corrected','Restored the matching review and verified the promoted checksum.'],
+['1495a8b3 · Final staged run','188 functional tests, six security checks and seven quality checks passed.']]],
+['09:00','Recovery and limits','The airport fare drill used simulated settlements. Live billing, hosted promotion and panel remediation remain outside this evidence.',[
+['Restore airport-v1','Verify a new ₹500 fare after rolling back the bad rule.'],
+['Reconcile three trips','Two riders, ₹420 excess and ₹40 already credited. Independent approval preceded ₹380 of refunds.'],
+['Replay safely','Reopening SQLite showed a net ₹500 per trip. Retrying did not issue duplicate credits.']]]
+]
+const find=s=>document.querySelector(s)
+let i=0
+function show(n){
+ i=Math.min(slides.length-1,Math.max(0,n))
+ const [time,title,text,view]=slides[i]
+ find('#counter').textContent=(i+1)+' / '+slides.length
+ find('#cue').textContent=time+' · Presenter cue'
+ find('h1').textContent=title
+ find('p').textContent=text
+ const visual=find('#visual')
+ visual.replaceChildren()
+ if(typeof view==='string'){
+  const image=new Image()
+  image.alt=title+' · recorded RideDesk screen'
+  image.src=view+'.png'
+  visual.append(image)
+ }else for(const [label,description] of view){
+  const row=document.createElement('article'),heading=document.createElement('b')
+  heading.textContent=label
+  row.append(heading,description)
+  visual.append(row)
+ }
+ find('#back').disabled=i===0
+ find('#next').disabled=i===slides.length-1
+}
+find('#back').onclick=()=>show(i-1)
+find('#next').onclick=()=>show(i+1)
+document.addEventListener('keydown',e=>{
+ if(e.key==='ArrowRight')show(i+1)
+ if(e.key==='ArrowLeft')show(i-1)
+ if(e.key==='Home')show(0)
+})
+show(0)
+</script>
+</html>

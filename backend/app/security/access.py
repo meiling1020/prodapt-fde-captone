@@ -21,7 +21,10 @@ PASSWORDS = PasswordHasher()
 # Unknown IDs follow the same expensive verification path as known accounts.
 _DUMMY_HASH = PASSWORDS.hash(secrets.token_urlsafe(32))
 
+INCIDENT_GRANTS = {"Bengaluru": "incidents_bengaluru", "NYC": "incidents_nyc"}
+
 ADMIN_GRANTS = {
+    *INCIDENT_GRANTS.values(),
     "support", "safety_team", "trust_and_safety_lead", "refund_approval",
     "compliance", "phone_unmask", "licence_unmask", "audit",
 }

@@ -1,0 +1,79 @@
+{
+  "build_id": "sha256:a841a210beb04a4bae931f0ee41de5102c6f423b7be53535cdd20a7dfbaf6718",
+  "check": "leakage",
+  "details": {
+    "counts": {
+      "embedding_inputs_and_vector_payloads": 0,
+      "logs_traces_and_errors": 0,
+      "model_prompts_and_responses": 0
+    },
+    "tests": [
+      {
+        "name": "test_live_workflow_has_zero_seeded_leaks",
+        "status": "passed"
+      },
+      {
+        "name": "test_revalidate_copied_facts_before_egress",
+        "status": "passed"
+      },
+      {
+        "name": "test_private_report_only_contributes_fixed_signals[primary]",
+        "status": "passed"
+      },
+      {
+        "name": "test_private_report_only_contributes_fixed_signals[local]",
+        "status": "passed"
+      },
+      {
+        "name": "test_rejected_answer_never_uses_backup[duplicate]",
+        "status": "passed"
+      },
+      {
+        "name": "test_rejected_answer_never_uses_backup[legacy-function]",
+        "status": "passed"
+      },
+      {
+        "name": "test_rejected_answer_never_uses_backup[tool]",
+        "status": "passed"
+      },
+      {
+        "name": "test_rejected_answer_never_uses_backup[role]",
+        "status": "passed"
+      },
+      {
+        "name": "test_rejected_answer_never_uses_backup[extra]",
+        "status": "passed"
+      },
+      {
+        "name": "test_reviewed_reply_combinations_only",
+        "status": "passed"
+      },
+      {
+        "name": "test_mixed_chat_requests_cannot_run_tools_or_actions",
+        "status": "passed"
+      },
+      {
+        "name": "test_tampered_retrieval_stops_before_model",
+        "status": "passed"
+      },
+      {
+        "name": "test_unsafe_draft_stops_without_retry",
+        "status": "passed"
+      },
+      {
+        "name": "test_unreasonable_usage_excluded_from_telemetry",
+        "status": "passed"
+      }
+    ]
+  },
+  "inputs": [
+    "tests/test_sinks.py",
+    "tests/test_guardrails.py"
+  ],
+  "status": "passed",
+  "tools": [
+    "pytest==9.2.0",
+    "SQLite==3.54.1",
+    "HTTPX==0.29.0"
+  ]
+}

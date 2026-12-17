@@ -10,24 +10,24 @@ export type RiderReportMetadata = {
   }
 }
 
-export function RiderReportFields({ report, ticketCategory, tripId }: {
+export function RiderReportFields({ report, safety = false, tripId }: {
   report: RiderReportMetadata
-  ticketCategory?: string
+  safety?: boolean
   tripId?: string | null
 }) {
   return <dl className="facts">
     <dt>Reported at</dt><dd><TicketTimestamp value={report.reported_at} /></dd>
-    {ticketCategory && <><dt>Ticket category</dt><dd>{ticketCategory}</dd></>}
+    {safety && <><dt>Ticket category</dt><dd>Safety report</dd></>}
     <dt>Submitted category</dt><dd>{reportCategories[report.submitted_type] ?? "Unavailable"}</dd>
     {tripId !== undefined && <><dt>Trip reference</dt><dd>{tripId ?? "No trip linked"}</dd></>}
-    {(Object.keys(safetyIndicatorLabels) as (keyof typeof safetyIndicatorLabels)[]).map(key => {
+    {safety && (Object.keys(safetyIndicatorLabels) as (keyof typeof safetyIndicatorLabels)[]).map(key => {
       const answer = report.indicators?.[key]
       if ((key === "safe_now" || key === "new_safety_concern") && typeof answer !== "boolean") return null
       return <Fragment key={key}>
         <dt>{safetyIndicatorLabels[key]}</dt><dd>{answer === true ? "Yes" : answer === false ? "No" : "Unknown"}</dd>
       </Fragment>
     })}
-    {report.indicators?.incident_kind && <><dt>Incident type</dt>
+    {safety && report.indicators?.incident_kind && <><dt>Incident type</dt>
       <dd>{safetyIncidentLabels[report.indicators.incident_kind]}</dd></>}
   </dl>
 }

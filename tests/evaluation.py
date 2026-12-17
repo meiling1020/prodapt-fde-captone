@@ -2,7 +2,7 @@
 
 import pytest
 
-from scripts.evaluate_quality import (
+from scripts.evaluation.evaluate_quality import (
     CohortCase, linked, reviewed_labels, score_disputes, score_licences, score_safety,
     score_safety_cohort, write_review_packet,
 )
@@ -66,3 +66,28 @@ def test_fresh_cohort_rejects_unconfirmed_or_changed_review_data(tmp_path):
     assert list(reviewed_labels(filled, [case])) == [{"case_id": case.case_id, "severity": "S2"}]
     with pytest.raises(ValueError, match="altered inputs"):
         list(reviewed_labels(filled, [case.model_copy(update={"description": "Altered review input."})]))
+
+
+def test_scoring_rechecks_content_and_citation_against_numbered_pdf():
+    from scripts.evaluation.evaluate_quality import numbered_clauses, score_policy
+
+    clauses = numbered_clauses("Title 1. Verify the\ncharge. 2. Seek approval.")
+    assert clauses == {"1": "Verify the charge.", "2": "Seek approval."}
+    with pytest.raises(ValueError):
+        numbered_clauses("1. First 1. Duplicate")
+    sources = {"a": clauses}
+    answer = dict(claims=clauses, citation="a", missing_evidence=False)
+    missing = dict(claims={}, citation=None, missing_evidence=True)
+    yes = dict(answerable=True, policy_id="a")
+    no = dict(answerable=False, policy_id=None)
+    cases = [(answer, yes)] * 50 + [(missing, no)] * 20
+    assert score_policy(cases, sources)["status"] == "passed"
+    assert score_policy(cases[:-1] + [(answer, no)], sources)["status"] == "failed"
+    assert score_policy([(missing, yes)] * 50 + cases[50:], sources)["faithfulness"] is None
+    for change in ({"citation": None}, {"citation": "old"}, {"claims": {"1": "Seek approval."}},
+                   {"claims": {"1": "Invented."}}):
+        result = score_policy([({**answer, **change}, yes)] * 50 + cases[50:], sources)
+        assert result["status"] == "failed" and result["supported"] == 0
+    partial = {**answer, "claims": {"1": "Verify the charge."}}
+    result = score_policy([(partial, yes)] * 50 + cases[50:], sources)
+    assert result["faithfulness"] == 1 and result["correct_answers"] == 0

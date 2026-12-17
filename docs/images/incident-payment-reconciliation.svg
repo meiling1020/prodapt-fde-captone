@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="687" viewBox="0 0 900 687"
+     role="img" aria-labelledby="title description">
+  <title id="title">How RideDesk checks duplicate charges</title>
+  <desc id="description">RideDesk groups published payment events by trip, obligation and currency in the incident scope. A distinct additional settlement inside the incident window can qualify as a duplicate. Later linked credits reduce the outstanding balance. The board shows affected riders, balances and cases needing review. GET /incidents/{incident_id}/payments. Group by trip_id, obligation, currency. Deduplicate settlements by payment_id.. An extra settlement qualifies only if start ≤ occurred_at &lt; end.. Return affected rows, distinct rider_count, unresolved_cents and needs_review.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M0 0L10 5L0 10Z" fill="#526b7d"/>
+    </marker>
+  </defs>
+  <rect width="900" height="687" rx="20" fill="#f4f7fb"/>
+  <g font-family="Arial, sans-serif">
+    <text x="32" y="48" font-size="31" fill="#132b45" font-weight="700">How RideDesk checks duplicate charges</text>
+    <text x="32" y="78" font-size="17" fill="#40576b">Synthetic example · Bengaluru payment incident</text>
+    <rect x="32" y="105" width="836" height="97" rx="12" fill="#132b45"/>
+    <text x="54" y="136" font-size="20" fill="#ffffff" font-weight="700">Scope the published payment ledger</text>
+    <text x="54" y="161" font-size="16" fill="#ffffff">Use trips in the approved incident city and pickup zones, including riders without tickets.</text>
+    <text x="54" y="184" font-size="16" fill="#ffffff">Group payment events by trip, payment obligation and currency.</text>
+    <rect x="32" y="238" width="404" height="120" rx="12" fill="#e4efff"/>
+    <text x="54" y="269" font-size="20" fill="#18559b" font-weight="700">Qualifying duplicate</text>
+    <text x="54" y="294" font-size="16" fill="#132b45">A distinct additional settlement falls</text>
+    <text x="54" y="317" font-size="16" fill="#132b45">inside the incident window. Apply</text>
+    <text x="54" y="340" font-size="16" fill="#132b45">later linked credits once.</text>
+    <rect x="464" y="238" width="404" height="120" rx="12" fill="#dff3ec"/>
+    <text x="486" y="269" font-size="20" fill="#1d6555" font-weight="700">Other or ambiguous evidence</text>
+    <text x="486" y="294" font-size="16" fill="#132b45">Exclude pending, failed and replayed</text>
+    <text x="486" y="317" font-size="16" fill="#132b45">payments. Send conflicting amounts</text>
+    <text x="486" y="340" font-size="16" fill="#132b45">or unlinked credits for review.</text>
+    <rect x="32" y="394" width="836" height="97" rx="12" fill="#ffffff" stroke="#c4d3e1"/>
+    <text x="54" y="425" font-size="20" fill="#132b45" font-weight="700">Report affected riders and balances</text>
+    <text x="54" y="450" font-size="16" fill="#132b45">Count each affected rider once, show outstanding amounts by currency and retain a review count.</text>
+    <text x="54" y="473" font-size="16" fill="#132b45">A refund still requires its own eligibility checks and independent approval.</text>
+  </g>
+  <g fill="none" stroke="#526b7d" stroke-width="2" marker-end="url(#arrow)">
+    <path d="M234 202V231"/>
+    <path d="M666 202V231"/>
+    <path d="M234 358V387"/>
+    <path d="M666 358V387"/>
+  </g>
+  <g>
+    <rect x="32" y="515" width="836" height="141" rx="12" fill="#edf2f8" stroke="#c4d3e1"/>
+    <text x="54" y="542" font-family="Arial, sans-serif" font-size="18" fill="#132b45" font-weight="700">Ledger grouping and output</text>
+    <text x="54" y="568" font-family="Menlo, Consolas, monospace" font-size="15" fill="#243e55">GET /incidents/{incident_id}/payments</text>
+    <text x="54" y="590" font-family="Menlo, Consolas, monospace" font-size="15" fill="#243e55">Group by trip_id, obligation, currency. Deduplicate settlements by payment_id.</text>
+    <text x="54" y="612" font-family="Menlo, Consolas, monospace" font-size="15" fill="#243e55">An extra settlement qualifies only if start ≤ occurred_at &lt; end.</text>
+    <text x="54" y="634" font-family="Menlo, Consolas, monospace" font-size="15" fill="#243e55">Return affected rows, distinct rider_count, unresolved_cents and needs_review.</text>
+  </g>
+</svg>

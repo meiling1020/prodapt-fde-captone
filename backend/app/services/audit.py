@@ -8,15 +8,17 @@ from uuid import NAMESPACE_URL, uuid5
 from sqlalchemy import case, func, literal, select, union_all
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from ..models import (AccessAudit, ActionAudit, ActionProposal, AuditEvent, LicenceApproval, LicenceRejection,
                       Refund, ReportOriginal,
-                      RevealAudit, SafetyQueueItem, SourceEvent, StoredTrip, Ticket, TicketAssignmentAudit,
+                      RevealAudit, SafetyQueueItem, SafetySeverityChange, SourceEvent, StoredTrip, Ticket, TicketAssignmentAudit,
                       ToolAudit, TraceEvent)
-from .evidence.geography import trip_city
+from .evidence.geography import registered_city
+from .operations.windows import Window, window_start
 
 LOG = logging.getLogger(__name__)
+REPORTING_CITIES = ("Bengaluru", "NYC")
 
 
 def record_access_denial(db: Session, resource: str, reason: str, actor_id: str | None = None) -> None:
@@ -51,7 +53,10 @@ def model_traces(ticket_id: str, guidance) -> list[dict]:
     return entries
 
 
-def audit_feed(db: Session, limit: int, ticket_id: str | None = None) -> list[dict]:
+def audit_feed(db: Session, limit: int, ticket_id: str | None = None, *,
+               area: str | None = None, actor_id: str | None = None, event: str | None = None,
+               outcome: str | None = None, day: str | None = None,
+               source: str | None = None) -> list[dict]:
     """Return recent safe event metadata. Each source keeps its own write path and history."""
     denial_prefix = "access_denied:"
     denied_ticket = AuditEvent.event.startswith(denial_prefix, autoescape=True)
@@ -65,6 +70,12 @@ def audit_feed(db: Session, limit: int, ticket_id: str | None = None) -> list[di
                case((denied_ticket, "denied"), else_="recorded"),
                case((denied_ticket, func.substr(AuditEvent.event, len(denial_prefix) + 1)), else_=None),
                AuditEvent.ticket_id, literal(None), literal(None)),
+        select(literal("severity"), SafetySeverityChange.id, SafetySeverityChange.occurred_at,
+               SafetySeverityChange.actor_id, literal("safety_severity_changed"), literal("safety_queue"),
+               literal("recorded"), func.coalesce(SafetySeverityChange.previous_severity, "Unclassified")
+               + literal(" → ") + SafetySeverityChange.severity + literal(" · ")
+               + func.replace(SafetySeverityChange.reason, "_", " "),
+               SafetySeverityChange.ticket_id, literal(None), literal(None)),
         select(literal("assignment"), TicketAssignmentAudit.id, TicketAssignmentAudit.occurred_at,
                TicketAssignmentAudit.actor_id, literal("ticket_assignment_changed"), literal("ticket"),
                literal("recorded"), func.coalesce(TicketAssignmentAudit.previous_assignee, "Unassigned")
@@ -97,9 +108,33 @@ def audit_feed(db: Session, limit: int, ticket_id: str | None = None) -> list[di
                        TraceEvent.incident_id, TraceEvent.duration_ms, TraceEvent.provider, TraceEvent.tokens,
                        TraceEvent.cost_microusd)
     rows = union_all(history, telemetry).subquery()
-    query = select(rows)
-    if ticket_id is not None:
-        query = query.where(rows.c.ticket_id == ticket_id)
+    # Classify the workflow from persisted metadata, including events created outside the UI.
+    c = rows.c
+    workflow = case(
+        ((c.source == "action") | (c.resource == "proposal_details"), "Approvals"),
+        # Tool rows store the operation in event and use the generic resource "tool".
+        (c.resource.startswith("licence") |
+         ((c.source == "tool") & c.event.in_(("licence_ocr", "driver_profile"))), "Licence reviews"),
+        (c.resource == "audit", "Audit"),
+        (c.resource.startswith("driver_", autoescape=True), "Driver records"),
+        (c.event == "report_received", "Rider report"),
+        ((c.resource == "incidents") | c.incident_id.is_not(None) | c.event.in_(("correlation", "event_ingestion")), "Incidents"),
+        (c.source.in_(("ticket", "assignment", "tool", "reveal")) |
+         c.resource.in_(("support_ticket", "ticket_assignment", "ticket_reply", "ticket_policy",
+                         "safety_queue", "safety_report", "policy_pdf_search")) |
+         c.event.in_(("dispute_analysis", "route_analysis", "support_chat", "model")), "Workbench"),
+        else_="System",
+    )
+    query = select(rows, workflow.label("area"))
+    if db.info.get("region"):
+        from ..security.regions import ticket_scope
+        query = query.where(c.ticket_id.is_not(None), ticket_scope(db, c.ticket_id))
+    for column, value in ((c.ticket_id, ticket_id), (workflow, area), (c.actor_id, actor_id),
+                          (c.outcome, outcome), (func.date(c.occurred_at), day), (c.source, source)):
+        if value:
+            query = query.where(column == value)
+    if event:
+        query = query.where(c.event.contains(event.lower().replace(" ", "_"), autoescape=True))
     result = []
     for row in db.execute(query.order_by(rows.c.occurred_at.desc(), rows.c.source, rows.c.id.desc()).limit(limit)).mappings():
         # Use the trusted persisted ticket ID so intake and actions share a trace across requests.
@@ -108,25 +143,59 @@ def audit_feed(db: Session, limit: int, ticket_id: str | None = None) -> list[di
     return result
 
 
-def audit_metrics(db: Session) -> dict:
-    """Summarise all stored records. Missing measurements remain null."""
+def city_metrics(db: Session, window: Window, end: datetime) -> list[dict]:
+    """Count tickets created in the window and their currently effective refunds."""
     refunded = select(ActionProposal.ticket_id).join(Refund, Refund.action_id == ActionProposal.id).where(
         Refund.reversed_at.is_(None)).distinct().subquery()
     cities: dict[str, dict] = {}
-    for provenance, contacts, refunds in db.execute(
-        select(StoredTrip.provenance, func.count(Ticket.id), func.count(refunded.c.ticket_id))
+    # Each NYC trip has a unique source row. Group by registered city in SQLite.
+    registered = registered_city(StoredTrip.provenance).correlate(StoredTrip).scalar_subquery()
+    query = (
+        select(registered, func.count(Ticket.id), func.count(refunded.c.ticket_id))
         .select_from(Ticket)
         .outerjoin(ReportOriginal, ReportOriginal.ticket_id == Ticket.id)
         .outerjoin(StoredTrip, StoredTrip.id == ReportOriginal.trip_id)
-        .outerjoin(refunded, refunded.c.ticket_id == Ticket.id).group_by(StoredTrip.provenance)
-    ):
-        name = (trip_city(db, provenance) if provenance else None) or "Unknown"
+        .outerjoin(refunded, refunded.c.ticket_id == Ticket.id).group_by(registered)
+    )
+    # Ordinary imported contacts live in the event ledger. Safety intake and
+    # promoted disputes already have Workbench rows, sometimes under allocated IDs.
+    dispute = aliased(SourceEvent)
+    promoted = select(func.coalesce(dispute.payload["source_reference"].as_string(),
+                                    dispute.reference)).where(dispute.source == "disputes")
+    ref = SourceEvent.reference
+    canonical = case((ref.startswith("C-"), literal("TKT-") + func.substr(ref, 3)), else_=ref)
+    imported = (
+        select(registered, func.count(), literal(0))
+        .select_from(SourceEvent)
+        .outerjoin(StoredTrip, StoredTrip.id == SourceEvent.trip_id)
+        .where(SourceEvent.source == "tickets", SourceEvent.processed_at.is_not(None),
+               SourceEvent.payload["access_label"].as_string().is_(None),
+               SourceEvent.payload["workbench_id"].as_string().is_(None),
+               canonical.not_in(promoted), canonical.not_in(select(Ticket.id)))
+        .group_by(registered)
+    )
+    start = window_start(window, end)
+    if start is not None:
+        def in_window(timestamp):
+            created = func.julianday(timestamp)
+            return (created >= func.julianday(start.isoformat())) & (created < func.julianday(end.isoformat()))
+
+        query = query.where(in_window(Ticket.created_at))
+        imported = imported.where(in_window(SourceEvent.event_time))
+    for city, contacts, refunds in db.execute(union_all(query, imported)):
+        # Fixture cities identify policy scopes and must not become operational labels.
+        name = city if city in REPORTING_CITIES else "Unknown"
         totals = cities.setdefault(name, {"city": name, "contacts": 0, "refunded_tickets": 0})
         totals["contacts"] += contacts
         totals["refunded_tickets"] += refunds
     for totals in cities.values():
         totals["refund_rate"] = totals["refunded_tickets"] / totals["contacts"]
 
+    return [cities[name] for name in sorted(cities)]
+
+
+def audit_metrics(db: Session, window: Window = "all") -> dict:
+    """Only the city cohort is windowed. Health and usage remain database-wide."""
     pending, oldest = db.execute(select(func.count(), func.min(SourceEvent.received_at))
                                  .where(SourceEvent.processed_at.is_(None))).one()
     latest = db.scalar(select(func.max(SourceEvent.processed_at)))
@@ -145,7 +214,7 @@ def audit_metrics(db: Session) -> dict:
                   select(TraceEvent.provider, TraceEvent.outcome, func.count(), func.sum(TraceEvent.tokens),
                          func.sum(TraceEvent.cost_microusd)).where(TraceEvent.stage == "model")
                   .group_by(TraceEvent.provider, TraceEvent.outcome).order_by(TraceEvent.provider, TraceEvent.outcome))]
-    return {"cities": [cities[name] for name in sorted(cities)], "pipeline": {
+    return {"cities": city_metrics(db, window, datetime.now(timezone.utc)), "pipeline": {
         "pending": pending, "oldest_pending_seconds": max(0, int((datetime.now(timezone.utc) - datetime.fromisoformat(oldest)).total_seconds())) if oldest else None,
         "last_published_at": latest, "storage_errors": errors,
     }, "mean_safety_receipt_ms": max(0, round(safety_ms)) if safety_ms is not None else None,

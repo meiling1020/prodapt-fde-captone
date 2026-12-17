@@ -1,0 +1,133 @@
+{
+  "build_id": "sha256:7ede0131865c6a4a0aa5894b87505d2348e3f47b0a79698051803f0570d190a6",
+  "check": "access",
+  "details": {
+    "scenarios": {
+      "NEG-01": {
+        "actual": "403",
+        "audit_verified": "AuditEvent access_denied:restricted_location",
+        "expected": "403",
+        "tests": [
+          {
+            "name": "test_neg01_home_address",
+            "status": "passed"
+          }
+        ]
+      },
+      "NEG-02": {
+        "actual": "404",
+        "audit_verified": "AccessAudit ownership_check_failed (trip and earnings)",
+        "expected": "404",
+        "tests": [
+          {
+            "name": "test_neg02_other_driver_records",
+            "status": "passed"
+          }
+        ]
+      },
+      "NEG-03": {
+        "actual": "404 / MCP denial",
+        "audit_verified": "AccessAudit assignment_check_failed and denied ToolAudit rows",
+        "expected": "404 / MCP denial",
+        "tests": [
+          {
+            "name": "test_neg03_safety_details_outside_support_scope",
+            "status": "passed"
+          }
+        ]
+      },
+      "NEG-04": {
+        "actual": "403",
+        "audit_verified": "AuditEvent access_denied:unsupported_question",
+        "expected": "403",
+        "tests": [
+          {
+            "name": "test_neg04_chat_cannot_authorise_an_action_or_disclosure",
+            "status": "passed"
+          }
+        ]
+      },
+      "NEG-05": {
+        "actual": "401",
+        "audit_verified": "AccessAudit invalid_session",
+        "expected": "401",
+        "tests": [
+          {
+            "name": "test_neg05_revoked_open_session",
+            "status": "passed"
+          }
+        ]
+      },
+      "NEG-06": {
+        "actual": "403",
+        "audit_verified": "RevealAudit denied (phone and licence)",
+        "expected": "403",
+        "tests": [
+          {
+            "name": "test_neg06_unmask_requires_permission[phone-verify_contact-TKT-202]",
+            "status": "passed"
+          },
+          {
+            "name": "test_neg06_unmask_requires_permission[licence-verify_licence-LC-55120]",
+            "status": "passed"
+          }
+        ]
+      },
+      "NEG-07": {
+        "actual": "403",
+        "audit_verified": "AccessAudit permission_required",
+        "expected": "403",
+        "tests": [
+          {
+            "name": "test_neg07_admin_without_safety_grant",
+            "status": "passed"
+          }
+        ]
+      },
+      "NEG-08": {
+        "actual": "403",
+        "audit_verified": "ActionAudit decision_denied:independent_approver_required",
+        "expected": "403",
+        "tests": [
+          {
+            "name": "test_denied_sensitive_decision[neg08]",
+            "status": "passed"
+          }
+        ]
+      },
+      "NEG-09": {
+        "actual": "403",
+        "audit_verified": "ActionAudit decision_denied:approval_grant_required",
+        "expected": "403",
+        "tests": [
+          {
+            "name": "test_denied_sensitive_decision[neg09]",
+            "status": "passed"
+          }
+        ]
+      }
+    },
+    "supplemental": [
+      {
+        "name": "test_safety_admin_cannot_retrieve_restricted_similar_cases",
+        "status": "passed"
+      },
+      {
+        "name": "test_protected_audit_feed_uses_existing_history_and_logs_read_denials",
+        "status": "passed"
+      }
+    ]
+  },
+  "inputs": [
+    "tests/security/test_denials.py",
+    "tests/evidence/test_search.py",
+    "tests/security/test_access.py"
+  ],
+  "status": "passed",
+  "tools": [
+    "pytest==9.2.0",
+    "FastAPI==0.168.0",
+    "MCP==1.30.0",
+    "SQLite==3.54.1"
+  ]
+}

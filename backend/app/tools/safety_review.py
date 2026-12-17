@@ -4,8 +4,10 @@ import hashlib
 import json
 from datetime import datetime
 
+from sqlalchemy import select
+
 from ..ticket_ids import legacy_ticket_id
-from ..models import Ticket, ReportOriginal, SafetyQueueItem
+from ..models import Ticket, ReportOriginal, SafetyQueueItem, SafetySeverityChange
 from ..services.tickets.intake import SafetyIndicators
 from ..services.tickets.triage import POLICY, REASON_SEVERITY, assess_signals, deadline_for, policy_steps
 
@@ -41,6 +43,9 @@ def projection(db, ticket_id, tool):
                 "next_15_minutes": policy_steps(item.severity, original.needs_trip_follow_up, bool(case.assigned_to),
                                                 prior_link_verified=bool(item.follow_up_ticket_id))}
     if tool == "get_safety_case_status":
-        return {"severity": item.severity, "queue_received_at": item.queue_received_at,
+        reviewed = db.scalar(select(SafetySeverityChange.id).where(
+            SafetySeverityChange.ticket_id == ticket_id).limit(1))
+        return {**({"human_classified": True} if reviewed else {}),
+                "severity": item.severity, "queue_received_at": item.queue_received_at,
                 "queue_deadline": item.queue_deadline, "human_acknowledged_at": item.human_acknowledged_at}
     raise PermissionError

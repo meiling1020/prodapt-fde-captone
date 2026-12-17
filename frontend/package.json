@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "seed": "cd ../backend && .venv/bin/python -m app.seeds.demo",
-    "api": "node scripts/local-tls.mjs && ../backend/.venv/bin/python -m uvicorn app.main:app --app-dir ../backend --host 127.0.0.1 --port 8765 --ssl-keyfile \"${COPILOT_TLS_DIR:-../.runtime}/local.key\" --ssl-certfile \"${COPILOT_TLS_DIR:-../.runtime}/local.crt\" --no-access-log",
+    "seed:policies": "cd ../backend && .venv/bin/python -m app.services.evidence.search && .venv/bin/python -m app.services.evidence.policy_pdfs",
+    "api": "node scripts/local-tls.mjs && RIDEDESK_START_SLM=1 ../backend/.venv/bin/python -m uvicorn app.main:app --app-dir ../backend --host 127.0.0.1 --port 8765 --ssl-keyfile \"${COPILOT_TLS_DIR:-../.runtime}/local.key\" --ssl-certfile \"${COPILOT_TLS_DIR:-../.runtime}/local.crt\" --no-access-log",
     "dev": "node scripts/local-tls.mjs && vite",
     "typecheck": "tsc --noEmit",
     "build": "npm run typecheck && vite build",

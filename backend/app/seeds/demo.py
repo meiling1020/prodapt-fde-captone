@@ -1,17 +1,22 @@
-"""Provision synthetic accounts explicitly, without printing or storing clear passwords."""
+"""Provision the synthetic demo accounts, reviewer logins and ticket fixtures."""
 
+import secrets
 import sys
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 from getpass import getpass
+from pathlib import Path
+from random import choice
+from tempfile import NamedTemporaryFile
 
+from sqlalchemy import func, select
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.orm import Session
 
 from ..database import open_database
 from ..models import (
     Account, AuditEvent, DriverEarning, ReportOriginal, RestrictedSampleContact, RiderAlias, Role,
-    SourceEvent, SuspensionReview, Ticket,
+    SafetyQueueItem, SourceEvent, SuspensionReview, Ticket,
 )
 from ..security.access import ADMIN_GRANTS, PASSWORDS, permissions
 from ..services.evidence.geography import seed_geography
@@ -28,6 +33,7 @@ from .licences import seed_licences
 MIN_DEMO_PASSWORD_LENGTH = 8
 DEMO_SETUP = load_sample("demo_setup.json")
 DEMO_ACCOUNTS = DEMO_SETUP["accounts"]
+DEMO_REVIEWERS = DEMO_SETUP["random_assignment_reviewers"]
 
 
 def seed_accounts(db: Session, *, interactive: bool = False) -> None:
@@ -96,6 +102,14 @@ def publish_demo_records(db: Session, anchors: dict, records: dict, *, replay: b
     loader = Importer(db.get_bind(), anchors)
     for source, rows in records.items():
         batch = [loader.validate(source, row) for row in rows]
+        if replay and source == "trips":
+            for row, _, _ in batch:
+                if row["payload"].get("provenance") != "fixture:local":
+                    continue
+                existing = db.get(SourceEvent, (source, row["reference"]))
+                if existing and existing.processed_at and existing.payload == row["payload"]:
+                    # An exact normalized match retains the original receipt fingerprint.
+                    row["fingerprint"] = existing.fingerprint
         counts = Counter()
         # The demo is ready immediately. Live batches still wait for replay.
         _, linked = loader.stage(db, source, batch, counts, publish=True)
@@ -114,7 +128,6 @@ def seed_base(db: Session, *, interactive: bool = False) -> None:
     original = db.get(ReportOriginal, ticket_id)
     evidence = db.get(SourceEvent, ("disputes", ticket_id))
     if case and (case.access_label != "support" or case.category != report.type
-                 or case.assigned_to not in (None, reviewer)
                  or not original or original.trip_id != report.trip_id):
         raise SystemExit("The existing fare case does not match the demo.")
 
@@ -127,7 +140,7 @@ def seed_base(db: Session, *, interactive: bool = False) -> None:
             raise ValueError("Unexpected restricted contact fixture")
         db.execute(insert(RestrictedSampleContact).values(ticket_id=sample_id, phone=phone).on_conflict_do_nothing())
     update_urgent_demo_category(db)
-    if case:
+    if case and not case.deleted_at and case.assigned_to is None:
         case.assigned_to = reviewer
     if not evidence:
         seed_evidence(db, sample, report)
@@ -176,7 +189,8 @@ def seed_suspension(db: Session) -> None:
     db.add(SuspensionReview(ticket_id=ticket_id, **sample["review"]))
 
 
-def seed_admin_trip(db: Session, ticket: Ticket, report: RiderReport, *, template: dict | None = None) -> None:
+def seed_admin_trip(db: Session, ticket: Ticket, report: RiderReport, *, template: dict | None = None,
+                    seed_pending_payment: bool = True) -> None:
     """Give a known synthetic report its own trip and applicable published evidence."""
     original = db.get(ReportOriginal, ticket.id)
     rider = db.get(RiderAlias, report.rider_id)
@@ -206,7 +220,7 @@ def seed_admin_trip(db: Session, ticket: Ticket, report: RiderReport, *, templat
         records["policies"] = [policy]
         records["fares"] = [dict(template["fare"], trip_id=ref, city=policy["city"],
                                 policy_id=policy["policy_id"], currency=trip["currency"])]
-    if report.type in ("fare_dispute", "payment"):
+    if report.type == "fare_dispute" or (report.type == "payment" and seed_pending_payment):
         events = template["payments"] if report.type == "fare_dispute" else [
             {"status": "pending", "amount": trip["final_fare"], "occurred_at": template["trip"]["dropoff_time"]},
         ]
@@ -229,7 +243,47 @@ def seed_admin_trip(db: Session, ticket: Ticket, report: RiderReport, *, templat
         db.add(AuditEvent(ticket_id=ticket.id, event="sample_trip_linked", occurred_at=datetime.now(timezone.utc).isoformat()))
 
 
-def seed_workbench(db: Session, *, examples: dict | None = None) -> None:
+def seed_team(db: Session) -> dict[str, str]:
+    """Provision additional synthetic reviewers with unique generated passwords."""
+    credentials = {}
+    for label, role, grants in (("support", Role.SUPPORT, []), ("safety", Role.ADMIN, ["safety_team"])):
+        for account_id in DEMO_REVIEWERS[label]:
+            account = db.get(Account, account_id)
+            if account is not None:
+                if account.role != role:
+                    raise ValueError(f"Unexpected demo reviewer role for {account_id}")
+                continue
+            password = secrets.token_urlsafe(24)
+            db.add(Account(id=account_id, role=role, grants=grants.copy(), password_hash=PASSWORDS.hash(password)))
+            credentials[account_id] = password
+    db.flush()
+    return credentials
+
+
+def assign_seeded_ticket(db: Session, ticket: Ticket) -> None:
+    """Distribute newly seeded cases among the least-loaded eligible demo reviewers."""
+    safety = ticket.access_label == "safety"
+    queued = db.get(SafetyQueueItem, ticket.id) if safety else None
+    if queued and queued.follow_up_ticket_id:
+        return  # Intake keeps a linked follow-up with its original reviewer when eligible.
+    grant = "safety_team" if safety else "support"
+    reviewers = [account_id for account_id in DEMO_REVIEWERS[ticket.access_label]
+                 if grant in permissions(db.get(Account, account_id))]
+    if not reviewers:
+        return
+    counts = dict(db.execute(select(Ticket.assigned_to, func.count()).where(
+        Ticket.id != ticket.id, Ticket.access_label == ticket.access_label, Ticket.deleted_at.is_(None),
+        Ticket.status.in_(("open", "in_review")), Ticket.assigned_to.in_(reviewers),
+    ).group_by(Ticket.assigned_to)).all())
+    minimum = min(counts.get(account_id, 0) for account_id in reviewers)
+    assignee = choice([account_id for account_id in reviewers if counts.get(account_id, 0) == minimum])
+    if ticket.assigned_to != assignee:
+        db.add(AuditEvent(ticket_id=ticket.id, event="demo_ticket_assigned_randomly",
+                          occurred_at=datetime.now(timezone.utc).isoformat()))
+        ticket.assigned_to = assignee
+
+
+def seed_workbench(db: Session, *, examples: dict | None = None, randomize: bool = False) -> None:
     # Use regular intake so the same triage and assignment rules apply to the examples.
     if examples is None:
         examples = load_sample("workbench.json")
@@ -250,7 +304,10 @@ def seed_workbench(db: Session, *, examples: dict | None = None) -> None:
             if reviewer_id:
                 if ticket.access_label != "support":
                     raise ValueError("Admin report example must be a Support ticket")
-                ticket.assigned_to = reviewer_id
+                if not randomize:
+                    ticket.assigned_to = reviewer_id
+            if randomize:
+                assign_seeded_ticket(db, ticket)
         if reviewer_id:
             seed_admin_trip(db, ticket, report)
 
@@ -274,24 +331,47 @@ def seed_driver_records(db: Session) -> None:
             raise ValueError("Conflicting demo driver earnings")
 
 
-def seed(db: Session, *, interactive: bool = False) -> None:
+def seed(db: Session, *, interactive: bool = False, full_team: bool = False) -> dict[str, str]:
     """Stage the full local demo in one transaction."""
     seed_base(db, interactive=interactive)
     seed_licences(db)
     seed_suspension(db)
-    seed_workbench(db)
+    credentials = seed_team(db) if full_team else {}
+    seed_workbench(db, randomize=full_team)
     seed_driver_records(db)
     # Keep history attached to retired identities and revoke their sign-in sessions.
     for key in DEMO_SETUP["retired_accounts"]:
         account = db.get(Account, key)
         if account is not None and account.active:
             account.active = False
+    return credentials
+
+
+def main() -> None:
+    engine = open_database()
+    login_path = None
+    try:
+        with Session(engine) as session, session.begin():
+            session.connection().exec_driver_sql("BEGIN IMMEDIATE")
+            credentials = seed(session, interactive=sys.stdin.isatty(), full_team=True)
+            if credentials:
+                database = Path(engine.url.database)
+                with NamedTemporaryFile(mode="w", encoding="utf-8", dir=database.parent,
+                                         prefix=f"{database.stem}.demo-team-logins-", suffix=".tsv",
+                                         delete=False) as logins:
+                    login_path = Path(logins.name)
+                    logins.write("account_id\tpassword\n")
+                    for account_id, password in sorted(credentials.items()):
+                        logins.write(f"{account_id}\t{password}\n")
+    except BaseException:
+        if login_path:
+            login_path.unlink(missing_ok=True)
+        raise
+    finally:
+        engine.dispose()
+    if login_path:
+        print(f"Additional demo reviewer logins saved to {login_path}")
 
 
 if __name__ == "__main__":
-    engine = open_database()
-    try:
-        with Session(engine) as session, session.begin():
-            seed(session, interactive=sys.stdin.isatty())
-    finally:
-        engine.dispose()
+    main()

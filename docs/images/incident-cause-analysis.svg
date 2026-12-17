@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="726" viewBox="0 0 900 726"
+     role="img" aria-labelledby="title description">
+  <title id="title">How RideDesk analyses a verified incident</title>
+  <desc id="description">The Bengaluru payments example starts with a verified incident. The backend
+    checks access and scopes evidence, then uses rules to rank possible causes and hybrid search to find
+    similar symptom phrases and earlier incidents. BM25 remains available if vectors are unavailable.
+    A configured model can highlight a supported hypothesis or abstain. The board retains the rule
+    ranking and displays evidence and uncertainty.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M0 0L10 5L0 10Z" fill="#526b7d"/>
+    </marker>
+  </defs>
+  <rect width="900" height="726" rx="20" fill="#f4f7fb"/>
+  <g font-family="Arial, sans-serif" fill="#132b45">
+    <text x="32" y="48" font-size="31" font-weight="700">How RideDesk analyses a verified incident</text>
+    <text x="32" y="78" font-size="17" fill="#40576b">Synthetic example · Bengaluru payments · 18:00–18:30</text>
+
+    <rect x="32" y="105" width="836" height="82" rx="12" fill="#132b45"/>
+    <g fill="#fff">
+      <text x="54" y="138" font-size="20" font-weight="700">Select Analyse incident</text>
+      <text x="54" y="164" font-size="16">The backend checks access and scopes ticket evidence to the city, service, affected zones and window.</text>
+    </g>
+
+    <rect x="32" y="222" width="404" height="161" rx="12" fill="#dff3ec"/>
+    <rect x="464" y="222" width="404" height="161" rx="12" fill="#e4efff"/>
+    <g font-size="20" font-weight="700">
+      <text x="54" y="255" fill="#1d6555">Rules rank possible causes</text>
+      <text x="486" y="255" fill="#18559b">Search finds similar evidence</text>
+    </g>
+    <g font-size="16">
+      <text x="54" y="285">Payment outage gains support from the</text>
+      <text x="54" y="309">timeout alert, payments service, matched</text>
+      <text x="54" y="333">ticket and matching public news.</text>
+      <text x="486" y="285">BM25 keywords and MiniLM vectors rank</text>
+      <text x="486" y="309">recognised symptoms for related tickets</text>
+      <text x="486" y="333">and earlier incidents. BM25 still works</text>
+      <text x="486" y="357">when vectors are unavailable.</text>
+    </g>
+
+    <rect x="32" y="440" width="404" height="126" rx="12" fill="#e4efff"/>
+    <rect x="464" y="440" width="404" height="126" rx="12" fill="#dff3ec"/>
+    <g font-size="20" font-weight="700">
+      <text x="54" y="473" fill="#18559b">Optional model reviews evidence</text>
+      <text x="486" y="473" fill="#1d6555">Rules and search still work</text>
+    </g>
+    <g font-size="16">
+      <text x="54" y="503">OpenAI or the local SLM receives cause</text>
+      <text x="54" y="527">codes, evidence codes and counts. It can</text>
+      <text x="54" y="551">highlight a supported hypothesis or abstain.</text>
+      <text x="486" y="503">If model generation is unavailable, the</text>
+      <text x="486" y="527">board still has the rule ranking and any</text>
+      <text x="486" y="551">search matches.</text>
+    </g>
+
+    <rect x="32" y="615" width="836" height="80" rx="12" fill="#fff" stroke="#c4d3e1"/>
+    <text x="54" y="647" font-size="20" font-weight="700">Review the assessment on the Incident board</text>
+    <text x="54" y="674" font-size="16">See ranked causes, supporting evidence and uncertainty. Payment outage remains a hypothesis.</text>
+  </g>
+  <g fill="none" stroke="#526b7d" stroke-width="2">
+    <path d="M234 187V215" marker-end="url(#arrow)"/>
+    <path d="M666 187V215" marker-end="url(#arrow)"/>
+    <path d="M234 383V408H666V383"/>
+    <path d="M234 408V433" marker-end="url(#arrow)"/>
+    <path d="M666 408V433" marker-end="url(#arrow)"/>
+    <path d="M234 566V608" marker-end="url(#arrow)"/>
+    <path d="M666 566V608" marker-end="url(#arrow)"/>
+  </g>
+</svg>

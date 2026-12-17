@@ -63,7 +63,7 @@
 <rect x="30" y="930" width="425" height="151" rx="14" fill="white"/>
 <text x="49" y="964" font-size="24" fill="#08695f" font-weight="700">Evidence and policy search</text>
 <text x="49" y="996" font-size="21" fill="#34485f" font-weight="400">Filter permitted records first.</text>
-<text x="49" y="1023" font-size="21" fill="#34485f" font-weight="400">ChromaDB + BM25 → RRF</text>
+<text x="49" y="1023" font-size="21" fill="#34485f" font-weight="400">Vectors + BM25 → RRF</text>
 <text x="49" y="1050" font-size="21" fill="#34485f" font-weight="400">Vector outage → BM25 alone</text>
 <path d="M465 1005h36m-10 -9 10 9-10 9" stroke="#546980" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
 <rect x="512" y="930" width="415" height="151" rx="14" fill="white"/>

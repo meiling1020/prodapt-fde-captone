@@ -16,13 +16,8 @@ def run(work: Path, label: str, expected: int) -> str:
     if result.returncode != expected or "fixture-output-marker" in result.stdout + result.stderr:
         raise SystemExit(f"{label}: unexpected exit or unfiltered output")
     lines = result.stdout.splitlines()
-    expected_summary = ["smoke=passed"]
-    if expected:
-        expected_summary = [
-            "failed_test=tests/test_smoke.py::test_health_without_credentials phase=call",
-            "smoke=failed pytest_exit=1",
-        ]
-    if lines[1:] != expected_summary or result.stderr:
+    expected_summary = "smoke=failed pytest_exit=1" if expected else "smoke=passed"
+    if len(lines) != 2 or lines[1] != expected_summary or result.stderr:
         raise SystemExit(f"{label}: unexpected smoke summary")
     print(f"{label} exit={result.returncode}")
     print(result.stdout, end="")

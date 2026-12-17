@@ -5,7 +5,7 @@ from collections import defaultdict
 from sqlalchemy import select
 from sqlalchemy.orm import Session, aliased
 
-from ...models import SourceEvent
+from ...models import ReportOriginal, SourceEvent, StoredTrip
 from ...security.privacy import rider_alias, token
 from ..evidence.geography import trip_city
 from .incidents import Incident
@@ -93,5 +93,18 @@ def reconcile(db: Session, key: bytes, incident: Incident | None = None) -> dict
             })
 
     # This identifies evidence for review. It never issues or proposes a refund.
-    return {"affected": affected, "rider_count": len({row["rider"] for row in affected}),
-            "needs_review": review}
+    result = {"affected": affected, "rider_count": len({row["rider"] for row in affected}),
+              "needs_review": review}
+    if incident:
+        # Include confirmed riders even when they never opened a ticket.
+        potential = {riders[row["trip_id"]] for row in affected}
+        reports = [ref for zone in incident.zones for ref in (*zone.tickets, *zone.reports)]
+        if reports:
+            potential.update(db.scalars(select(StoredTrip.rider_id).join(
+                ReportOriginal, ReportOriginal.trip_id == StoredTrip.id
+            ).where(ReportOriginal.ticket_id.in_(reports))))
+        exposure = defaultdict(int)
+        for row in affected:
+            exposure[row["currency"]] += row["unresolved_cents"]
+        result.update(potential_rider_count=len(potential), exposure_cents=dict(exposure))
+    return result

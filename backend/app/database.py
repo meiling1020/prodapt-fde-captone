@@ -44,5 +44,5 @@ def open_database(path: Path | None = None):
 
 def get_db(request: Request):
     """Give one request a database session and close it when the request ends."""
-    with Session(request.app.state.engine) as session:
+    with Session(request.app.state.engine, info={"region": getattr(request.state, "region", None)}) as session:
         yield session

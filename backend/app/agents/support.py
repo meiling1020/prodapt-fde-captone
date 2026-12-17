@@ -1,27 +1,29 @@
-"""Support can recommend a refund only from authorised, consistent reads."""
+"""RideDesk Support coordinates conversations and investigates ordinary tickets."""
 
 import asyncio
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from decimal import Decimal
 from time import monotonic
-from typing import Literal
+from typing import Literal, get_args
 
 from fastapi import HTTPException
 from fastapi.concurrency import run_in_threadpool
 from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
-from langsmith import tracing_context
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from typing_extensions import NotRequired, TypedDict
 
-from . import fraud
+from . import compliance, fraud, safety
+from .monitoring import monitor, monitored_node
 from ..models import GPSReview, StoredTrip
 from ..security.access import digest, session_account
-from ..services import generation
-from ..services.audit import model_traces, store_traces
+from ..services import chat_intent, generation, support_routing
+from ..services.operations import incident_chat
+from ..services.audit import model_traces, store_traces, trace_event
 from ..services.evidence.fares import FareEvidence, calculate
 from ..services.evidence.geography import coarse_zone, trip_city
 from ..services.evidence.routes import Route
@@ -29,7 +31,7 @@ from ..services.evidence.search import fare_source
 from ..tools.mcp_server import binding, connect
 
 
-FareFollowUp = Literal["higher_fare", "refund", "refund_reason", "policy"]
+FareFollowUp = Literal["higher_fare", "refund", "refund_reason", "policy", "next_step", "payment", "route", "trip"]
 CURRENCY_SYMBOLS = {"INR": "₹", "USD": "US$"}
 PAYMENT_REVIEW_REASONS = {
     "multiple_settlements": "Multiple settlements were recorded. Review the duplicate-charge evidence before proposing a fare refund.",
@@ -42,6 +44,7 @@ PAYMENT_REVIEW_REASONS = {
 class EvidenceState(TypedDict):
     ticket_id: str
     route_only: NotRequired[bool]
+    focus: NotRequired[str | None]
     trip_id: NotRequired[str]
     evidence_version: NotRequired[str]
     records: NotRequired[dict[str, dict] | None]
@@ -57,6 +60,7 @@ class EvidenceContext:
     routes: dict[tuple[str, str, str, str], Route] = field(default_factory=dict, repr=False)
 
 
+@monitored_node
 async def read_support_evidence(state: EvidenceState, runtime: Runtime[EvidenceContext]) -> dict:
     context = runtime.context
     ticket_id = state["ticket_id"]
@@ -65,6 +69,10 @@ async def read_support_evidence(state: EvidenceState, runtime: Runtime[EvidenceC
     names = ("route_summary",) if route_only else (
         "route_summary", "payment_status", "trip_summary", "fare_breakdown", "policy_search",
     )
+    # A focused question uses only its own read. Refund decisions still require the full chain.
+    focus = {"route": "route_summary", "trip": "trip_summary", "payment": "payment_status"}.get(state.get("focus"))
+    if focus and not route_only:
+        names = (focus,)
     async with connect(context.engine, context.token, agent="support", task=task,
                        ticket_id=ticket_id, routes=context.routes) as (client, args):
         records = {}
@@ -89,6 +97,7 @@ def route_after_support(state: EvidenceState) -> str:
     return "investigate_gps" if "handoff" in state else END
 
 
+@monitored_node
 async def investigate_gps(state: EvidenceState, runtime: Runtime[EvidenceContext]) -> dict:
     context = runtime.context
     request = state["handoff"]
@@ -112,10 +121,10 @@ builder.add_edge("investigate_gps", END)
 workflow = builder.compile()
 
 
-async def collect_evidence(engine: Engine, token: str, ticket_id: str, *, route_only=False) -> EvidenceState:
+async def collect_evidence(engine: Engine, token: str, ticket_id: str, *, route_only=False, focus=None) -> EvidenceState:
     # RideDesk records scoped audit events locally.
-    with tracing_context(enabled=False):
-        return await workflow.ainvoke({"ticket_id": ticket_id, "route_only": route_only},
+    with monitor("support"):
+        return await workflow.ainvoke({"ticket_id": ticket_id, "route_only": route_only, "focus": focus},
                                       context=EvidenceContext(engine, token))
 
 
@@ -150,6 +159,20 @@ async def answer_ticket_overview(engine, token, ticket_id, topic):
     return {"ticket_id": ticket_id, "chat_answer": answer, "evidence": [ticket_id]}
 
 
+def next_step_answer(result: dict) -> str:
+    """Explain the verified disposition without submitting a proposal."""
+    if result["recommendation"] == "needs_review":
+        return f"Request manual review. {result['explanation']} Check the evidence before proceeding."
+    if result["recommendation"] == "refund":
+        currency = result["currency"]
+        symbol = CURRENCY_SYMBOLS.get(currency, currency + " ")
+        return (f"Review the fare breakdown and propose a {symbol}{result['amount']} refund "
+                "for independent approval. No refund has been issued by this chat.")
+    if result["recommendation"] == "no_refund":
+        return "No further refund is due. Explain the verified fare and prior corrections to the rider."
+    return result["next_step"] + " " + result["explanation"]
+
+
 def answer_route_question(result: dict) -> dict:
     answer = result["explanation"]
     if route := result.get("route"):
@@ -162,12 +185,35 @@ async def investigate(engine, token, ticket_id, *, follow_up: FareFollowUp | Non
     """Each MCP call rechecks the same assignment and evidence version."""
     deadline = monotonic() + 30
     try:
-        evidence = await collect_evidence(engine, token, ticket_id, route_only=route_only)
+        evidence = await collect_evidence(engine, token, ticket_id, route_only=route_only, focus=follow_up)
         if handoff := evidence.get("handoff"):
             return record_gps_review(engine, token, handoff, evidence.get("finding"), route_only=route_only)
         if not (records := evidence.get("records")):
             return needs_review(ticket_id, "Evidence unavailable. Check access and retry.")
         trip_id, evidence_version = evidence["trip_id"], evidence["evidence_version"]
+        if follow_up in {"trip", "payment", "route"} and not route_only:
+            if follow_up == "trip":
+                answer = f"The recorded trip duration was {records['trip_summary']['trip_time']:g} seconds."
+                tool = "trip_summary"
+            elif follow_up == "payment":
+                payment = records["payment_status"]
+                tool = "payment_status"
+                if "settled" not in payment:
+                    return needs_review(ticket_id, PAYMENT_REVIEW_REASONS.get(
+                        payment.get("review_reason"), "The settlement could not be verified."))
+                answer = (f"Settled amount: {payment['settled']}. "
+                          f"Prior corrections: {payment['previous_corrections']}.")
+            else:
+                tool = "route_summary"
+                if records[tool].get("status") == "needs_review":
+                    return needs_review(ticket_id, "There is no verified GPS trace for this trip.")
+                route = Route.from_summary(records[tool])
+                if route.issue:
+                    return needs_review(ticket_id, route.issue)
+                answer = (f"Measured distance: {route.actual_km:g} km. Verified baseline: "
+                          f"{route.expected_km:g} km. GPS coverage: {route.gps_coverage_pct}%.")
+            return dict(ticket_id=ticket_id, _evidence_version=evidence_version, evidence=[trip_id, tool],
+                        recommendation="informational", chat_answer=answer, explanation=answer)
         summary = records["route_summary"]
         if summary.get("status") == "needs_review":
             return needs_review(ticket_id, "There is no verified GPS trace for this trip.")
@@ -225,7 +271,7 @@ async def investigate(engine, token, ticket_id, *, follow_up: FareFollowUp | Non
         if use_model:
             await run_in_threadpool(store_traces, engine, model_traces(ticket_id, guidance))
         result.update(guidance.fields())
-        if follow_up:
+        if follow_up and follow_up != "next_step":
             # Answer from the same verified amounts and citations shown in the workbench.
             result["chat_answer"] = answer_fare_question(follow_up, fare, result)
     else:
@@ -261,6 +307,8 @@ def record_gps_review(engine, token, request: fraud.GPSRequest, finding: fraud.G
                 # Even on a jump, only the broad endpoints are useful to the operator.
                 route_zones = trip_map(db, current.trip_id)
             outcome = dict(reliability="uncertain", uncertainty=reason, evidence=evidence)
+            if reason == "unexplained_jump" and finding.pattern:
+                outcome["pattern"] = finding.pattern
             db.add(GPSReview(ticket_id=request.ticket_id, actor_id=actor.id,
                              occurred_at=datetime.now(timezone.utc).isoformat(),
                              request=request.model_dump(), finding=outcome, disposition="needs_review"))
@@ -269,6 +317,12 @@ def record_gps_review(engine, token, request: fraud.GPSRequest, finding: fraud.G
 
     message = ("A GPS jump makes the measured distance unreliable." if reason == "unexplained_jump"
                else "The GPS jump could not be verified against current evidence.")
+    if outcome.get("pattern") == "isolated_spike":
+        message += " One sample conflicts with both neighbours, which are consistent with each other."
+    elif outcome.get("pattern") == "separate_jumps":
+        message += " Plausible movement separates multiple GPS jumps."
+    if "pattern" in outcome:
+        message += " The cause is unknown."
     if not route_only:
         message += " A distance-based refund requires manual review."
     result = needs_review(request.ticket_id, message)
@@ -366,3 +420,60 @@ def answer_fare_question(follow_up: FareFollowUp, fare: FareEvidence, result: di
             f"higher than the {symbol}{fare.estimated:.2f} estimate.{route_note} The verified route and policy "
             f"give a fare of {symbol}{fare.correct_fare:.2f}, leaving {symbol}{excess:.2f} "
             "in excess before prior corrections.")
+
+
+OPEN_RECORD = {"support": "an ordinary Workbench ticket", "safety": "an assigned Safety report",
+        "compliance": "an assigned Licence review", "incident": "a grouped incident"}
+
+
+Answer = Callable[[str | None, str | None], Awaitable[dict]]
+
+
+async def converse(engine: Engine, cookie: str, ref: str, question: str, previous_topic: str | None, *,
+                   workspace: str, choices: set[str], recheck: Callable[[], Awaitable[None]],
+                   ticket_answer: Answer, incident_answer: Answer) -> dict:
+    """Coordinate one scoped turn. Never put specialist results in the fare graph or routing prompt."""
+    phrase = chat_intent.normalize(question)
+    advice = workspace == "support" and chat_intent.REFUND_ADVICE.fullmatch(phrase)
+    words = support_routing.protected_words(phrase)
+    previous = previous_topic if previous_topic in choices else None
+    guidance = generation.Guidance()
+    if words and not advice:
+        facts = support_routing.RouteFacts(
+            workspace=workspace, choices=tuple(sorted(choices)), words=words, previous=previous,
+        )
+        guidance = await generation.generator.route(facts, monotonic() + 4)
+        await run_in_threadpool(store_traces, engine, [
+            trace_event("model", a.outcome, provider=a.provider, duration_ms=a.duration_ms,
+                        tokens=a.tokens, cost_microusd=a.cost_microusd) for a in guidance.attempts])
+    await recheck()
+    selected = guidance.note or None
+    meta = {"coordinator": "support", "specialist": workspace, "routing_mode": guidance.mode}
+    if any(a.outcome == "rejected" for a in guidance.attempts):
+        return {"answer": "I couldn’t verify the requested task. Could you clarify it?", "clarify": True}
+    if selected and selected.startswith("open_") and selected[5:] in OPEN_RECORD:
+        return {"answer": f"Open {OPEN_RECORD[selected[5:]]} so I can check its evidence.", "clarify": True}
+    if selected and selected not in choices:
+        return {"answer": f"Could you clarify what you want to check about this {workspace} record?", "clarify": True}
+    if workspace == "support":
+        prior = previous if previous not in chat_intent.OVERVIEW else None
+        with fraud.track_chat_invocation(ref) as invocation:
+            result = await ticket_answer(selected, prior)
+        if invocation.started:
+            meta["handoff"] = "fraud"
+        return {**meta, "answer": result.get("chat_answer") or result.get("explanation"),
+                "evidence": result.get("evidence", []), "topic": result.get("chat_topic"),
+                "clarify": result.get("clarify", False)}
+    if workspace == "safety":
+        result = await safety.answer_question(engine, cookie, ref, question, previous, True, selected=selected)
+        return {**meta, **result, "topic": result.get("chat_topic")}
+    if workspace == "compliance":
+        answer = await compliance.answer_question(engine, cookie, ref)
+        return {**meta, "answer": answer, "topic": "licence"}
+    if workspace != "incident":
+        raise HTTPException(403, "Access denied")
+    prior = previous_topic if previous_topic in get_args(incident_chat.Topic) else None
+    result = await incident_answer(selected, prior)
+    if result.get("preview") and "preview" not in choices:
+        raise HTTPException(403, "Access denied")
+    return {**meta, **result}

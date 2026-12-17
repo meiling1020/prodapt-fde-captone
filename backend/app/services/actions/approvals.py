@@ -25,6 +25,7 @@ from ..evidence.routes import Route
 from ..evidence.search import fare_source
 
 ActionType = Literal["refund", "deactivate_driver"]
+REQUEST_SCOPE = {"refund": ("support", "support"), "deactivate_driver": ("safety", "safety_team")}
 APPROVAL_GRANTS = {"refund": "refund_approval", "deactivate_driver": "trust_and_safety_lead"}
 
 SUSPENSION_POLICY = "DEMO-SUSPENSION-v1 §3"
@@ -102,7 +103,8 @@ def refund_draft(db, actor, ticket_id):
     source = fare_source(db, scope)
     if route.issue or not source:
         raise ValueError
-    fare = calculate(scope.trip_id, project(db, scope, "trip_summary", routes), route,
+    summary = project(db, scope, "trip_summary", routes)
+    fare = calculate(scope.trip_id, summary, route,
                      project(db, scope, "fare_breakdown", routes),
                      project(db, scope, "payment_status", routes))
     result = analyse_dispute(ticket_id, fare, trip_id=scope.trip_id, policy=source[0])
@@ -112,12 +114,27 @@ def refund_draft(db, actor, ticket_id):
     policy = db.get(SourceEvent, ("policies", meter["policy_id"])).payload
     # The public payment reference is scoped to the trip's reconciled settlement.
     target = "PAY-" + scope.trip_id.removeprefix("T-")
-    return Proposal(ticket_id=ticket_id, action_type="refund", target=target,
-                    reason="verified_route_overcharge", evidence=(scope.trip_id, target),
-                    evidence_version=scope.evidence_version,
-                    impact=f"Return {result['amount']} {result['currency']} to the rider",
-                    policy=result["evidence"][1], policy_version=str(policy["version"]),
-                    amount=result["amount"], currency=result["currency"])
+    proposal = Proposal(ticket_id=ticket_id, action_type="refund", target=target,
+                        reason="verified_route_overcharge", evidence=(scope.trip_id, target),
+                        evidence_version=scope.evidence_version,
+                        impact=f"Return {result['amount']} {result['currency']} to the rider",
+                        policy=result["evidence"][1], policy_version=str(policy["version"]),
+                        amount=result["amount"], currency=result["currency"])
+    # Only scoped zones, reviewed clauses and numerical evidence may leave this review.
+    trip = db.get(SourceEvent, ("trips", scope.trip_id)).payload
+    report = db.get(ReportOriginal, ticket_id)
+    return proposal, {
+        "reported_at": report.reported_at, "submitted_type": report.submitted_type,
+        "pickup_zone": summary["pickup_zone"], "dropoff_zone": summary["dropoff_zone"],
+        "pickup_time": trip["pickup_time"], "dropoff_time": trip["dropoff_time"],
+        "excess_km": result["excess_km"], "excess_pct": result["excess_pct"],
+        "max_gap_seconds": route.max_gap_seconds, "samples": route.samples,
+        "planned_seconds": route.planned_seconds, "actual_seconds": route.actual_seconds,
+        "components": result["components"], "policy_clauses": source[1],
+        "fare": result["fare_comparison"], "explanation": result["explanation"],
+        "expected_km": str(route.expected_km),
+        "actual_km": str(route.actual_km), "coverage_pct": route.gps_coverage_pct,
+    }
 
 
 def suspension_draft(db, actor, ticket_id):
@@ -134,13 +151,22 @@ def suspension_draft(db, actor, ticket_id):
         raise ValueError
     version = digest(json.dumps([review.reference, review.driver_id, review.reviewed_by,
                                  review.reviewed_at, evidence_version(queued, original)]))
-    return Proposal(ticket_id=ticket_id, action_type="deactivate_driver", target=review.driver_id,
-                    reason="safety_investigation_pending", evidence=(review.reference,),
-                    evidence_version=version, impact=SUSPENSION_IMPACT,
-                    policy=SUSPENSION_POLICY, policy_version="1")
+    proposal = Proposal(ticket_id=ticket_id, action_type="deactivate_driver", target=review.driver_id,
+                        reason="safety_investigation_pending", evidence=(review.reference,),
+                        evidence_version=version, impact=SUSPENSION_IMPACT,
+                        policy=SUSPENSION_POLICY, policy_version="1")
+    return proposal, {"reviewed_at": review.reviewed_at, "reviewed_by": review.reviewed_by,
+                      "policy_clauses": ["A documented Safety investigation must link the driver to the report. "
+                                         "A separate Trust and Safety Lead must approve the temporary block. "
+                                         "The block stops new trips and preserves trip history."]}
 
 
 def draft(db, actor, ticket_id, action_type):
+    proposal, _ = prepare_review(db, actor, ticket_id, action_type)
+    return proposal
+
+
+def prepare_review(db, actor, ticket_id, action_type):
     try:
         prepare = refund_draft if action_type == "refund" else suspension_draft
         return prepare(db, actor, ticket_id)
@@ -193,8 +219,49 @@ def view(record):
             "created_at": record.created_at, "decided_at": record.decided_at}
 
 
+def review_details(db, record):
+    """Return only confirmed evidence and the successful steps for this proposal."""
+    events = db.execute(select(ActionAudit.event, ActionAudit.actor_id, ActionAudit.occurred_at)
+                        .where(ActionAudit.action_id == record.id, ActionAudit.event.in_((
+                            "proposed", "approved", "rejected", "withdrawn", "executed",
+                            "verified", "notification_simulated", "reversed")))
+                        .order_by(ActionAudit.id)).mappings().all()
+    result = {"version": record.version, "status": record.status, "history": events, "evidence": None}
+    requester = db.get(Account, record.requested_by)
+    if not requester or not requester.active:
+        return result
+    try:
+        current, evidence = prepare_review(db, requester, record.ticket_id, record.action_type)
+    except HTTPException:
+        return result
+    # Never substitute today's fare or investigation for the submitted version.
+    if record.version == snapshot_version(current) and ticket_snapshot(record) == current.model_dump(mode="json"):
+        result["evidence"] = evidence
+    return result
+
+
 def may_decide(actor, action_type):
     return actor.role == Role.ADMIN and APPROVAL_GRANTS[action_type] in permissions(actor)
+
+
+def withdraw(db, actor, record, version):
+    """Cancel a pending request without granting the requester a reviewer decision."""
+    if record is None or record.requested_by != actor.id or record.action_type not in REQUEST_SCOPE:
+        raise HTTPException(404, "record_unavailable")
+    ticket = db.get(Ticket, record.ticket_id)
+    label, grant = REQUEST_SCOPE[record.action_type]
+    if (grant not in permissions(actor) or not ticket or ticket.deleted_at
+            or ticket.assigned_to != actor.id or ticket.access_label != label):
+        raise HTTPException(403, "request_grant_required")
+    if version != record.version:
+        raise HTTPException(409, "stale_proposal")
+    if record.status == "withdrawn":
+        return view(record)
+    if record.status != "proposed":
+        raise HTTPException(409, "already_decided")
+    record.status = "withdrawn"
+    audit(db, "withdrawn", "requester_withdrew", actor=actor, action=record)
+    return view(record)
 
 
 def decide(db, actor, record, decision):

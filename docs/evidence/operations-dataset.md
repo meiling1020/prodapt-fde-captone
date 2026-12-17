@@ -14,8 +14,8 @@
 The backend run returned **309 passed, 1 skipped**.
 
 ```sh
-PYTHONPATH=backend backend/.venv/bin/python -m scripts.build_operations_dataset
-PYTHONPATH=backend backend/.venv/bin/python -m scripts.build_operations_dataset --output /tmp/ride-hailing-operations-repeat
+PYTHONPATH=backend backend/.venv/bin/python -m scripts.datasets.build_operations_dataset
+PYTHONPATH=backend backend/.venv/bin/python -m scripts.datasets.build_operations_dataset --output /tmp/ride-hailing-operations-repeat
 cmp data/generated/ride-hailing-operations/manifest.json /tmp/ride-hailing-operations-repeat/manifest.json
 backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests tests/verify_operations_dataset.py -q -W error --tb=short
 ```
@@ -29,7 +29,7 @@ Removed 30 files belonging to the local v4 generated exports after checking thei
 Local LiteParse with OCRia-nano matched the expected identifier and expiry for the historical, valid, expired and changed-ID examples. It returned unreadable for the intentionally obscured example. The dataset verifier confirmed that all 200 previews use the same masked image.
 
 ```sh
-COPILOT_VERIFY_LITEPARSE_OCR=1 backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/verify_operations_dataset.py tests/test_compliance.py tests/test_privacy.py -q -W error --tb=short
+COPILOT_VERIFY_LITEPARSE_OCR=1 backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/verify_operations_dataset.py tests/reviews/test_compliance.py tests/security/test_privacy.py -q -W error --tb=short
 ```
 
 The focused run returned **36 passed**.
@@ -53,7 +53,7 @@ The backend and operations pipeline run returned **305 passed, 1 skipped**. The 
 ```sh
 PYTHONPATH=backend backend/.venv/bin/python -W error -m scripts.fit_operations_classifier fit
 PYTHONPATH=backend backend/.venv/bin/python -W error -m scripts.fit_operations_classifier evaluate
-backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/verify_operations_classifier.py tests/verify_operations_dataset.py tests/test_fraud.py tests/test_tools.py tests/test_data.py tests/test_sinks.py -q -W error --tb=short
+backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/verify_operations_classifier.py tests/verify_operations_dataset.py tests/evidence/test_fraud.py tests/evidence/test_tools.py tests/operations/test_data.py tests/security/test_sinks.py -q -W error --tb=short
 ```
 
 The initial focused suite returned **48 passed**. After raising the cutoff, the classifier and dataset verification suites returned **11 passed**. The model SHA-256 for the 80% run is `d3a2e1a085e91d97941d32f7f75412c9697e9f49d75c0e62f7993054926de9ff`. The holdout report SHA-256 is `4549af6fdf9e1acdfd5c1b89a272321969afb966400918d19e03f7d974f99c1f`.
@@ -86,3 +86,13 @@ COPILOT_VERIFY_LITEPARSE_OCR=1 backend/.venv/bin/python -m pytest -c backend/pyp
 (cd frontend && npm run build && npm test)
 (cd backend && uv lock --check --offline)
 ```
+
+## Combined regional demo · 16 December 2026
+
+FR-01, FR-02, FR-03, FR-09 and FR-19 regional checks cover ingestion, grouping, dispute evidence, UI selection and dashboard counts. This is a local fixture run.
+
+- **Passed** development import and replay on a private copy, then on the backed-up demo database. Preserved 36 tickets, four accounts and two existing proposals. Replay accepted zero new events. SQLite integrity check passed. The holdout stayed offline. Advisory checks ran locally without paid model calls.
+- **Passed** [combined API test](../../tests/verify_operations_dataset.py) and [scope checks](../../tests/operations/test_regions.py). The two sets of five incidents were disjoint. An NYC dispute returned USD and NYC policy evidence. Selecting Bengaluru blocked that analysis. The first regression run exposed a local trip incorrectly labelled as Bengaluru in a trace fixture and outdated route chat expectations. The fixture now registers its city. The chat test checks clarification without evidence and denial of a private address request.
+- **Passed** frontend `npm run build` and `npm test` in Chrome. The sandbox blocked the temporary HTTPS server on one run. The rerun with local server access passed. The browser fixture checks that switching clears previous details. The combined import was exercised through the API.
+- **Passed** six regional dashboard expressions per selection against local Prometheus, all time. NYC had 16,228 contacts (16,000 ordinary and 228 linked safety reports), Bengaluru had 2,880 and Unknown had 48 (36 local and 12 unlinked). Each city had five published incidents. **Untested** visual rendering of the Grafana selector and live model quality in this run.
+- **Passed** 506 tests with `LANGSMITH_MONITORING=false COPILOT_VERIFY_LITEPARSE_OCR=1 backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests tests/verify_operations_dataset.py -q -W error --tb=short`.

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import { api, RequestError } from "./api"
 import { TicketTimestamp } from "./TicketTable"
-import type { Reply } from "./TicketReply"
+import type { Reply } from "./workbench/TicketReply"
 
 type Receipt = { ticket_id: string; message: string }
 type SubmittedReceipt = Receipt & { submittedCategory: string }

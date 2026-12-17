@@ -5,7 +5,7 @@ import re
 import httpx
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import datetime
 from functools import lru_cache
 from hashlib import sha256
 from math import fsum, hypot
@@ -14,15 +14,12 @@ from time import monotonic
 
 from rank_bm25 import BM25Plus
 from sqlalchemy import select
-from sqlalchemy.orm import Session, aliased
 
-from ...models import Account, Ticket, Role, SourceEvent
-from ...security.access import permissions
+from ...models import SourceEvent
 from ...settings import settings
 from . import minilm, pinecone
 from .fares import tariff
 from .vector_store import VectorStore
-from ..operations.incidents import correlate
 
 LOG = logging.getLogger(__name__)
 MODEL = Path(__file__).resolve().parents[4] / ".runtime" / "minilm"
@@ -43,7 +40,7 @@ def fuse(*rankings):
     for branch in rankings:
         for rank, key in enumerate(dict.fromkeys(branch), 1):
             scores[key] += 1 / (settings.rrf_k + rank)
-    return sorted(scores, key=lambda key: (-scores[key], key))[:settings.search_top_k]
+    return sorted(scores, key=lambda key: (-scores[key], key))[:settings.top_k]
 
 
 def terms(text):
@@ -109,22 +106,29 @@ def vectors(path, partition, chunks, query):
     return sorted(scores, key=lambda key: (-scores[key], key))[:settings.search_candidates]
 
 
+def hosted_scores(started, operation, *args):
+    """Reserve time for local cosine search if the provider cannot answer."""
+    remaining = settings.vector_timeout_seconds - (monotonic() - started)
+    if remaining <= 0.25 or not pinecone.configured():
+        return None
+    request = HOSTED_WORKER.submit(operation, *args)
+    try:
+        return request.result(timeout=min(4.0, remaining - 0.25))
+    except (httpx.HTTPError, KeyError, TypeError, ValueError, TimeoutError):
+        # Provider diagnostics can include request details.
+        return None
+    finally:
+        request.cancel()
+
+
 def indexed_vectors(path, partition, chunks, query, *, hosted=False):
     """Try hosted policy search, then score the authorised SQLite vectors exactly."""
     started = monotonic()
     embedding = model()([query])[0]
-    remaining = settings.vector_timeout_seconds - (monotonic() - started)
-    if hosted and remaining > 0.25 and pinecone.configured():
-        request = HOSTED_WORKER.submit(pinecone.rank, partition, chunks.keys(), embedding)
-        try:
-            scores = request.result(timeout=min(4.0, remaining - 0.25))
-            if scores:
-                return scores, "pinecone"
-        except (httpx.HTTPError, KeyError, TypeError, ValueError, TimeoutError):
-            # Network and provider diagnostics can include request details.
-            pass
-        finally:
-            request.cancel()
+    if hosted:
+        scores = hosted_scores(started, pinecone.rank, partition, chunks.keys(), embedding)
+        if scores:
+            return scores, "pinecone"
     if not (path / "vectors.sqlite3").is_file():
         return {}, None
     store = collection(path, POLICY_PDF_COLLECTION)
@@ -135,7 +139,7 @@ def rank(path, partition, chunks, query, *, preindexed=False, hosted=False):
     """A missing model or a slow vector index must never widen permissions."""
     started = monotonic()
     lexical = keywords(chunks, query) if chunks else []
-    mode, ids = "bm25_only", lexical[:settings.search_top_k]
+    mode, ids = "bm25_only", lexical[:settings.top_k]
     relevance = {}
     backend = None
     try:
@@ -220,74 +224,11 @@ def policy_search(db, scope, route=None):
     elif route and route.deviation:
         query = "detour excess planned distance overcharge corrections"
     result = rank(path, partition, chunks, query)
-    chosen = result.pop("ids")[:settings.policy_top_k]
+    chosen = result.pop("ids")
     if not chosen or not set(chosen) <= chunks.keys():
         return {"status": "needs_review"}
     result["citations"] = [chunks[k] for k in chosen]
     return dict(result, policy=citation)
-
-
-def related_sources(db, actor_id, city, category, start, end):
-    """Build assigned case summaries and incident counts without report text."""
-    actor = db.get(Account, actor_id)
-    if (not actor or "support" not in permissions(actor) or city not in ("NYC", "Bengaluru")
-            or category not in ("fare", "payment") or start >= end):
-        return {}
-    sources = {}
-    if category == "fare":
-        fare = aliased(SourceEvent)
-        trace = aliased(SourceEvent)
-        change = trace.payload["verified_change"]["source"].as_string()
-        rows = db.execute(select(Ticket.id, SourceEvent.fingerprint, change).join_from(
-            Ticket, SourceEvent, Ticket.id == SourceEvent.reference
-        ).join(fare, fare.trip_id == SourceEvent.trip_id).outerjoin(trace,
-            (trace.trip_id == SourceEvent.trip_id) & (trace.source == "traces")
-            & trace.processed_at.is_not(None)
-        ).where(
-            Ticket.deleted_at.is_(None), Ticket.access_label == "support", Ticket.category == "fare_dispute",
-            Ticket.assigned_to == actor_id, SourceEvent.source == "disputes",
-            SourceEvent.payload["access_label"].as_string() == "support",
-            SourceEvent.processed_at.is_not(None), fare.source == "fares",
-            fare.processed_at.is_not(None), fare.payload["city"].as_string() == city,
-            SourceEvent.event_time >= start.isoformat(), SourceEvent.event_time < end.isoformat()))
-        for ref, version, change in rows:
-            if re.fullmatch(r"TKT-[a-zA-Z0-9_-]{1,48}", ref):
-                # Use approved facts only. Never embed a rider's report.
-                summary = {"rider": "fare dispute rider change", "dispatch": "fare dispute dispatch alternative"}
-                text = summary.get(change, "fare dispute trip route review")
-                sources[sha256((version + text).encode()).hexdigest()] = (ref, text)
-    # Incident access currently belongs to Support operators only.
-    if actor.role == Role.SUPPORT:
-        for item in correlate(db, record=False):
-            if (item.city == city and start <= item.start < end
-                    and item.service == {"payment": "payments", "fare": "fares"}[category]):
-                summary = category + " incident " + str(item.alert_count) + " alerts"
-                version = sha256((item.incident_id + summary).encode()).hexdigest()
-                sources[version] = (item.incident_id, summary)
-    return sources
-
-
-def similar(engine, actor_id, city, category, start, end):
-    """Internal search for a trusted caller. Never pass chat text or IDs to the encoder."""
-    if start.tzinfo is None or end.tzinfo is None:
-        return []
-    args = actor_id, city, category, start.astimezone(timezone.utc), end.astimezone(timezone.utc)
-    with Session(engine) as db:
-        # SQLite's data_version changes when another connection commits. Only rebuild
-        # the authorised set after a concurrent change, using the same connection.
-        connection = db.connection()
-        version = connection.exec_driver_sql("PRAGMA data_version").scalar()
-        sources = related_sources(db, *args)
-        if not sources:
-            return []
-        chunks = {key: text for key, (_, text) in sources.items()}
-        partition = sha256(str(args).encode()).hexdigest()
-        result = rank(index_path(engine.url.database), partition, chunks, category)
-        if connection.exec_driver_sql("PRAGMA data_version").scalar() != version:
-            db.expire_all()
-            current = related_sources(db, *args)
-            sources = {k: v for k, v in sources.items() if current.get(k) == v}
-        return [sources[k][0] for k in result["ids"] if k in sources]
 
 
 if __name__ == "__main__":

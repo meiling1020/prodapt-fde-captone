@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="797" viewBox="0 0 900 797"
+     role="img" aria-labelledby="title description">
+  <title id="title">How refunds and suspensions are approved</title>
+  <desc id="description">A versioned proposal can be withdrawn by the requester or rejected by an authorised reviewer. A different Admin with the relevant grant can approve it. Execution is a separate simulated action that rechecks permissions and fresh evidence. The effect can be reversed through a separate audited request. Pending → approved → verified → reversed. Decision grants: refund_approval or trust_and_safety_lead. POST /actions/{action_id}/execute or /reverse with the proposal version. Effect writes reject stale versions (409). Identical retries reuse results.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M0 0L10 5L0 10Z" fill="#526b7d"/>
+    </marker>
+  </defs>
+  <rect width="900" height="797" rx="20" fill="#f4f7fb"/>
+  <g font-family="Arial, sans-serif">
+    <text x="32" y="48" font-size="31" fill="#132b45" font-weight="700">How refunds and suspensions are approved</text>
+    <text x="32" y="78" font-size="17" fill="#40576b">Proposal, independent decision and simulated execution</text>
+    <rect x="32" y="105" width="836" height="97" rx="12" fill="#132b45"/>
+    <text x="54" y="136" font-size="20" fill="#ffffff" font-weight="700">Create a pending proposal</text>
+    <text x="54" y="161" font-size="16" fill="#ffffff">The assigned requester supplies verified evidence, expected impact and the applicable policy.</text>
+    <text x="54" y="184" font-size="16" fill="#ffffff">The backend binds the proposal to its evidence version.</text>
+    <rect x="32" y="238" width="404" height="97" rx="12" fill="#e4efff"/>
+    <text x="54" y="269" font-size="20" fill="#18559b" font-weight="700">Withdrawn or rejected</text>
+    <text x="54" y="294" font-size="16" fill="#132b45">The requester withdraws or the reviewer rejects.</text>
+    <text x="54" y="317" font-size="16" fill="#132b45">Audit records the outcome without an effect.</text>
+    <rect x="464" y="238" width="404" height="97" rx="12" fill="#dff3ec"/>
+    <text x="486" y="269" font-size="20" fill="#1d6555" font-weight="700">Independent Admin approves</text>
+    <text x="486" y="294" font-size="16" fill="#132b45">Require refund authority or Trust and</text>
+    <text x="486" y="317" font-size="16" fill="#132b45">Safety Lead authority for suspension.</text>
+    <rect x="464" y="371" width="404" height="97" rx="12" fill="#dff3ec"/>
+    <text x="486" y="402" font-size="20" fill="#1d6555" font-weight="700">Execute in a separate request</text>
+    <text x="486" y="427" font-size="16" fill="#132b45">Recheck grants and proposal freshness.</text>
+    <text x="486" y="450" font-size="16" fill="#132b45">Verify the simulated effect and audit it.</text>
+    <rect x="464" y="504" width="404" height="97" rx="12" fill="#ffffff" stroke="#c4d3e1"/>
+    <text x="486" y="535" font-size="20" fill="#132b45" font-weight="700">Reverse if needed</text>
+    <text x="486" y="560" font-size="16" fill="#132b45">A separate audited request reverses the</text>
+    <text x="486" y="583" font-size="16" fill="#132b45">effect. Retries reuse the recorded result.</text>
+  </g>
+  <g fill="none" stroke="#526b7d" stroke-width="2" marker-end="url(#arrow)">
+    <path d="M234 202V231"/>
+    <path d="M666 202V231"/>
+    <path d="M666 335V364"/>
+    <path d="M666 468V497"/>
+  </g>
+  <g>
+    <rect x="32" y="625" width="836" height="141" rx="12" fill="#edf2f8" stroke="#c4d3e1"/>
+    <text x="54" y="652" font-family="Arial, sans-serif" font-size="18" fill="#132b45" font-weight="700">Versioned, simulated effect</text>
+    <text x="54" y="678" font-family="Menlo, Consolas, monospace" font-size="15" fill="#243e55">Pending → approved → verified → reversed</text>
+    <text x="54" y="700" font-family="Menlo, Consolas, monospace" font-size="15" fill="#243e55">Decision grants: refund_approval or trust_and_safety_lead</text>
+    <text x="54" y="722" font-family="Menlo, Consolas, monospace" font-size="15" fill="#243e55">POST /actions/{action_id}/execute or /reverse with the proposal version</text>
+    <text x="54" y="744" font-family="Menlo, Consolas, monospace" font-size="15" fill="#243e55">Effect writes reject stale versions (409). Identical retries reuse results.</text>
+  </g>
+</svg>

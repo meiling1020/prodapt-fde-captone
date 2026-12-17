@@ -4,7 +4,7 @@
 | --- | --- | --- |
 | [README](../../README.md) | Reduced from 177 to 80 lines. Kept setup, both demo roles, expandable diagrams and a compact project map. Used the developer guide for detailed walkthroughs. | Local paths and anchors resolved. Setup script names matched the frontend manifest. |
 | [Developer guide](../DEVELOPER_GUIDE.md) | Reduced from 127 to 106 lines. Linked to the README for first setup and kept HTTPS recovery, account seeding, Support and Safety walkthroughs, and test commands here. | Local paths and anchors resolved. Script names and referenced command files checked. |
-| [Developer reference](../DEVELOPER_REFERENCE.md) | Streamlined authentication, intake, Safety, fare, OCR and model guidance. Kept endpoints, examples and expected outcomes. | All 43 local links resolved. Headings and fenced examples match the baseline. |
+| [Developer reference](../DEVELOPER_GUIDE.md) | Streamlined authentication, intake, Safety, fare, OCR and model guidance. Kept endpoints, examples and expected outcomes. | All 43 local links resolved. Headings and fenced examples match the baseline. |
 | [Data guide](../DATA_GUIDE.md) | Added a version and workflow table. Shortened dataset assumptions, import, replay and streaming guidance. | All 30 local links resolved. Headings and fenced commands match the baseline. Checked the generator version choices and the event batch limit in source. |
 | [User journeys and data](../USER_JOURNEYS_AND_DATA.md) | Reduced from 718 to 641 lines. Replaced five overlapping flowcharts with steps and shortened the introduction. Kept the combined role image and the three diagrams for fare decisions, Safety routing and approvals. | All 38 local links resolved. Confirmed all 23 use cases, headings, images and fenced JSON examples against the baseline. |
 | [UI design reference](../UI_DESIGN_REFERENCE.md) | Corrected live Workbench navigation and seeded Admin access. Shortened the notes around planned screens. | All 68 local links and image paths resolved. Confirmed all 23 indexed use cases and existing images. Cross-checked current navigation and default demo grants in source. |
@@ -91,3 +91,42 @@
 - **Passed** · `npm run build` and `npm test` from `frontend/`. The browser test used a temporary backend and database for sign-in, durable Rider intake and protected Workbenches.
 - **Passed** · Renamed the [Rider intake router](../../backend/app/routers/tickets/intake_reports.py) to `intake_reports.py`. All 21 intake tests passed, and the old module references were removed.
 - **Passed** · Before committing, reran all 271 backend tests with local OCR enabled after the rename. Verified the README and evidence links and confirmed the dated docs-to-code review is indexed once under [assignment alignment](assignment-alignment.md).
+
+## Developer reference implementation review · 16 December 2026
+
+| Feature page | Verified against the implementation |
+| --- | --- |
+| [API setup and regional views](../reference/API_AND_REGIONS.md) | Health response, HTTPS and session handling, request headers and regional route scope. Clarified where the headers apply. |
+| [Rider reports and Safety](../reference/RIDER_REPORTS_AND_SAFETY.md) | Report schema, idempotency, deterministic routing, current reviewer selection, queue visibility, advisory suggestions and versioned severity decisions. Updated the assignment walkthrough to use the assigned reviewer. |
+| [Fare disputes and GPS](../reference/FARE_AND_GPS.md) | TKT-101 evidence and refund amount, imported fare reconstruction, route quality and Fraud handoff. Corrected the description of clarification and denial in Support chat. |
+| [Incidents and payment impact](../reference/INCIDENTS.md) | Event-time grouping, cross-zone roll-up, cause assessment, city permissions and duplicate settlement reconciliation. Clarified the `timeout_retry` roll-up and payment-key check. |
+| [Driver records and licence review](../reference/DRIVER_AND_LICENCES.md) | Ownership and published-trip checks, masked preview, timed reveal, local OCR and evidence-versioned decisions. |
+| [Refund and suspension approvals](../reference/APPROVALS.md) | Proposal, decision, withdrawal, simulated execution and reversal. Documented the distinct approval grants for refunds and suspensions. |
+| [Backend settings and model assistance](../reference/BACKEND_AND_MODELS.md) | Setting names, defaults, provider order, separate chat budget, rejection and rules-only paths. Model-provider checks used local test fixtures. |
+| [Policy search](../reference/POLICY_SEARCH.md) | BM25 and MiniLM retrieval, ledger policy versus PDF indexing, citations and filtering after concurrent evidence updates. |
+| [Access, privacy and audit](../reference/ACCESS_AND_AUDIT.md) | Contract validation, scoped read-only tools, privacy projections and audit filters. Clarified regional metrics and the two timestamp fields used for city counts. |
+
+- **Passed** · `LANGSMITH_MONITORING=false COPILOT_VERIFY_LITEPARSE_OCR=1 backend/.venv/bin/python -m pytest -c backend/pyproject.toml -q -W error --tb=short tests tests/verify_pipeline.py` ran 531 tests, including real local OCR and the development replay. An earlier run used the retired monitoring setting and emitted export warnings. The reported run used the current setting with export disabled.
+- **Passed** · `npm run build` and `npm test` from `frontend/`. The browser suite used a temporary HTTPS API and SQLite database.
+- **Passed** · `uv sync --project backend --locked --offline --check --extra ocr` found no environment changes. Checked the OCR download command with local CLI help and used the installed weights for the end-to-end test.
+- **Passed** · The incident CLI returned five synthetic incidents in a temporary database. Bengaluru Payments showed 120 alerts, 2,400 tickets and payment outage as the top hypothesis. The local search command reported 384 dimensions, and PDF indexing reconciled 55 SQLite vectors from 13 PDFs using a temporary index.
+- **Passed** · `PYTHONPATH=backend backend/.venv/bin/python -m scripts.evaluation.evaluate_quality retrieval` ranked the expected clause first for 16 of 16 answerable queries and withheld a match for four of four unsupported queries in both BM25 and hybrid modes.
+- **Passed** · Verified 104 local links, 33 documented method and path references against FastAPI OpenAPI, three fenced JSON examples and `git diff --check`.
+- **Untested** · Live OpenAI, Ollama and Pinecone requests, fresh model downloads and production services. This review used local code, synthetic fixtures and installed MiniLM and OCRia-nano weights.
+
+## Combined developer documentation · 16 December 2026
+
+- The [developer guide](../DEVELOPER_GUIDE.md) is the shared index for 11 feature pages. Each page contains the relevant walkthrough and technical details. The former standalone reference page was removed after its links were migrated.
+- **Passed** · Verified 238 local link and fragment occurrences during the reorganisation and checked for remaining references after removing the old page. Confirmed that all 28 fenced commands and examples match the previous pages, both incident diagrams resolve on the [Incidents page](../reference/INCIDENTS.md), and the Developer Guide section anchors remain available. `git diff --check` passed.
+- **Untested** · Application workflows were outside this documentation-only reorganisation. The commands and examples were moved without execution changes.
+
+## Evidence task folder names · 16 December 2026
+
+- **Passed** · Renamed all 40 task directories using their IDs and names from the [evidence index](index.md). Verified 284 local links and fragments, retained all 113 evidence files and confirmed that the 72 non-Markdown artifacts are byte-identical.
+- **Passed** · The updated Random Forest evaluator path loaded all 100 draft Safety labels with the existing loader and matched every cohort case ID. Model training and application workflows were outside the scope of this path change.
+
+## Feature workflow diagrams · 17 December 2026
+
+- Added eight SVG walkthroughs for fare disputes, GPS handoffs, Rider intake and Safety routing, outcome replies, licence review, action approvals, policy retrieval and incident payment checks. The respective feature pages include the diagrams alongside the matching API walkthroughs.
+- **Passed** · Checked the endpoints, decision conditions, state fields and calculation examples against the backend. All eight embedded images resolved and passed XML validation. Chrome confirmed that labels fit after adjusting card spacing and shortening one policy label. `git diff --check` passed.
+- **Untested** · Application tests were outside this documentation-only change.

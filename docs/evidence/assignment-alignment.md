@@ -1,6 +1,56 @@
 # Assignment alignment review
 
-**14 December 2026 · Documentation review**
+## 17 December 2026 · FR-07 implementation review
+
+**Partial.** Policy retrieval returns authorised clause citations. Incident analysis uses permitted tickets within the selected window and surfaces earlier incidents by city and service. General historical support-case search remains open. The approved requirement still covers all three sources. [PRD status](../PRD.md#fr-07-implementation-status) · [Verification](tasks/RHC-015-hybrid-policy-retrieval-and-citations/operational-vectors.md)
+
+## 16 December 2026 · Local verification
+
+**The five working areas on [assignment p. 5](../../AI-Powered_Ride-Hailing_Trust_Safety_and_Support_Copilot.pdf) have local implementation evidence. Promotion remains blocked.** The combined feature set ends at `b6c5c616`. Checks below apply to the combined workspace. Individual intermediate commits were not tested separately.
+
+### Changes grouped by feature
+
+| Commit | Feature and requirement | What the check established |
+| --- | --- | --- |
+| `ef5a9c23` | [Refund advice and chat controls](../AI_GUARDRAILS.md#refund-advice-and-chat-resizing) · FR-08/09 | Documented the existing distinction between read-only advice and an approval command. The earlier record covers draft retention and resizing. |
+| `0a749811` | [Sign-in screen](../../frontend/tests/workbench.test.mjs) · FR-09 | Chrome checked the illustration and sign-in layout at desktop and mobile widths. |
+| `92384f3b` | [Trip zones and replay](../../tests/security/test_access.py) · FR-01/03 | Indiranagar and Whitefield appear on the synthetic trip. Replaying identical normalised evidence preserves the receipt fingerprint. Conflicting evidence is rejected. The labels do not change the registered trip source. |
+| `d67388d0` | [Licence review scope](../../tests/reviews/test_compliance.py) · FR-06/09 | Assigned local reviews remain visible in the combined and local views. Both city filters hide them and return 404 for direct detail, preview, decision and reveal requests. |
+| `d910d83a` | [Safety monitoring](../../tests/operations/test_monitoring.py) · FR-05/19 | A second seed added zero reports. Exported counts were 5 S1, 9 S2, 34 S3, 26 S4 and 6 unknown. These synthetic counts test reporting only. |
+| `4b35d9bc` | [Incident feed](tasks/RHC-011-incident-correlation-and-cause-ranking/README.md) · FR-01/02/09 | Offline responses exercised alert and news correlation, privacy and upstream failure handling. Chrome checked source selection, the details panel and payment impact. Live upstream services remain untested. |
+| `b6c5c616` | [Presentation database](../DEMO_WALKTHROUGH.md#prepare-the-presentation-database) · FR-09 | The [regional test](../../tests/operations/test_regions.py) verified 32 tickets, five incident examples, working sign-in and preservation of the source ticket set. |
+
+### Verification commands and outcomes
+
+Run from the capstone directory in Bash or zsh with the development dataset available.
+
+```sh
+LANGSMITH_MONITORING=false COPILOT_VERIFY_LITEPARSE_OCR=1 backend/.venv/bin/python -m pytest -c backend/pyproject.toml -q -W error --tb=short tests/operations/test_{incident_feeds,incidents,monitoring,regions}.py tests/reviews/test_{compliance,actions}.py tests/security/test_access.py tests/tickets/test_intake.py
+LANGSMITH_MONITORING=false COPILOT_VERIFY_LITEPARSE_OCR=1 backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests tests/verify_operations_dataset.py -q -W error --tb=short
+(cd frontend && npm run build && npm test)
+```
+
+- **Passed** all 103 targeted backend checks.
+- **Failed** the first full run with 520 passes and one SQLite connection finalisation warning during the audit window test. That test passed in isolation. **Passed** all 521 tests on the full rerun with warnings still treated as errors. The cause of the intermittent warning remains unconfirmed.
+- **Passed after correction** the frontend build and Chrome workflow. The initial test matched both feed rows and the incident heading. The revised locator targets the heading inside the selected incident.
+
+### Human Safety classification · 16 December 2026
+
+FR-05, FR-09, FR-13 and SEC-09. **Passed** 531 backend and dataset tests with the full command above. [Safety tests](../../tests/tickets/test_safety_review.py) covered initial classification, edits, invalid inputs, ownership, region and grant changes, stale writes, audit history, acknowledgement, chat and monitoring. An initial test expected 403 after revocation. The existing session correctly returned 401 and a fresh login without the grant returned 403.
+
+**Passed** the frontend build and [Chrome workflow](../../frontend/tests/workbench.test.mjs) after selecting the dropdown by its accessible role. Chrome verified an unclassified report changed to S3 and then S1 on a disposable database. The initial exact label locator timed out. Live ticket changes and visual Grafana rendering were **untested**.
+
+### Assignment evidence and release decision
+
+| Requirement | Evidence and remaining work |
+| --- | --- |
+| Working prototype | [Dataset and replay](operations-dataset.md), [incident analysis](incident-analysis.md) and [six sample journeys](tasks/RHC-027-assignment-scenario-replay/README.md) cover ingestion, incident ranking, cited disputes, safety routing, refund and suspension approvals. [Security checks](tasks/RHC-028-security-and-privacy-checks/README.md) cover three privacy sinks, image masking and access denials on an earlier fingerprint. |
+| AI quality | [Golden-set evaluation](tasks/RHC-029-ai-quality-evaluation/README.md#release-decision) passed 60/60 with 14/14 timely S1 receipts. The independent study is optional. Fresh OpenAI and Qwen reviews passed all thresholds on `3b7377b5`. |
+| Release blockers | EV-02 awaits the panel seed pack and independent verification. EV-03 needs [blocked and corrected runs](tasks/RHC-030-release-gates-and-staging/README.md) for all three gates on the chosen release candidate. Resolve the separate pull-request checkout mismatch before using any hosted result. |
+| Operational evidence | Earlier [outage tests](tasks/RHC-032-outage-and-recovery-drills/README.md), [rollback drill](tasks/RHC-033-bad-release-rollback-and-refunds/README.md), [load test](tasks/RHC-034-load-and-scalability-testing/README.md) and [monitoring checks](monitoring.md) remain historical evidence. These drills and the live providers were **untested** in this review. |
+| Submission | Reconcile the [scope matrix](../scope.md), [release notes](../release.md) and evidence index against one exported revision. Record a timed ten-minute rehearsal. Production throughput and availability remain design targets. |
+
+## Historical review · 14 December 2026
 
 Compared the current capstone docs with the corrected [assignment PDF](../../AI-Powered_Ride-Hailing_Trust_Safety_and_Support_Copilot.pdf), pp. 1–7. Status below describes documented coverage and recorded evidence. This review checked the workspace and existing records. It did not rerun the app, datasets or release gates.
 
@@ -13,7 +63,7 @@ Compared the current capstone docs with the corrected [assignment PDF](../../AI-
 | Full product scope, pp. 1–2, 5 | Hybrid search, authorised tools, all five console views and all four specialists are represented. PRD §4.1 describes later Fraud findings updating related cases. Internal handoff meets the selected prototype scope. Full A2A protocol is a project design choice. [Prototype and production scope](../PRD.md#4-release-scope) | One GPS investigation is documented. Broader fraud, zone anomalies, response judging, feedback and dashboard enhancements are open. End-to-end observability stays mandatory under NFR-09. |
 | Privacy, access and approvals, pp. 2–3 | PRD §§6–7 cover the three leakage destinations, all six assignment denials, UI-only audited unmasking, Safety-team access and independent approval. The prototype adds three Admin denials. Refund and suspension are the selected working actions. Production disclosure requires legal approval and a valid request reference. [Privacy requirements](../PRD.md#7-privacy-and-security-requirements) | Focused checks exist. Consolidated release security evidence is tracked in RHC-028. |
 | Resilience, gates and load, pp. 2–5 | EV-02–06 cover panel remediation, blocked and corrected runs in all three gate categories, dependency failures, rollback and load. NFR-06 includes scaled GPS, 1,000 tickets in ten minutes and 50 concurrent users. [Release evidence requirements](../PRD.md#12-resilience-and-release-evidence) | Panel pack is blocked. Three promotion pairs, full recovery drills and measured load are pending. See RHC-030–034 in the [task list](../TASKS.md). |
-| Dataset and contracts, pp. 4–5 | NYC TLC and Bitext, frozen temporal holdout, synthetic enrichment and the minimum trip, case and action contracts are documented. `CASE_RECORD.category` maps to the assignment's `type` field at the boundary. The linked trip is optional for urgent intake. [Data guide](../DATA_GUIDE.md) · [Entity relationships](../ENTITY_RELATIONSHIPS.md) | V4 contains 40,000 NYC development trips and 10,000 NYC holdout trips. Its 112,701 input records exceed the approximate 100,000 target by 12,701, including the holdout. The evidence records this variance. [V4 counts](tasks/RHC-008C/README.md) |
+| Dataset and contracts, pp. 4–5 | NYC TLC and Bitext, frozen temporal holdout, synthetic enrichment and the minimum trip, case and action contracts are documented. `CASE_RECORD.category` maps to the assignment's `type` field at the boundary. The linked trip is optional for urgent intake. [Data guide](../DATA_GUIDE.md) · [Entity relationships](../ENTITY_RELATIONSHIPS.md) | The [current export](tasks/RHC-008-public-and-synthetic-data-generation/README.md) contains 32,000 development trips and 8,000 holdout trips from January 2026. Its 99,541 input records fall 459 below the approximate 100,000 target. |
 | Scale, availability and operations, pp. 3–5 | Architecture separates local SQLite from regional PostgreSQL, partitioned GPS streams, safety failover, retention, residency and scoped disclosure. It records scale and availability as design targets. [Production sizing and operations](../ARCHITECTURES.md#6-production-sizing-and-operations) | Local results cannot establish production scale or availability. The complete protected trace and metrics view remain in RHC-026. |
 | Submission and demonstration, pp. 6–7 | Prototype and production architecture, trust boundaries, seven ADRs, startup instructions and an evidence index exist. EV-07–08 and RHC-035–037 define the remaining release package and rehearsal. [Release checklist](../TASKS.md#release-checklist-for-rhc-035-and-rhc-036) | Final scope by actual coverage, release notes, residual risks with owners, exceptions, clean-run reproduction and the timed demo remain pending. |
 
@@ -22,7 +72,7 @@ Compared the current capstone docs with the corrected [assignment PDF](../../AI-
 1. **README contract and reproduction.** The README links to the test and data guides. It still needs a clearly labelled schema-extension section and explicit dataset regeneration and test entry points to satisfy PDF pp. 5–6 and FR-18. Keep the detailed replay in the linked guides. RHC-036 already owns this.
 2. **S1 measurement boundary.** The PDF says route to a human within 60 seconds. The prototype scores from validated intake to durable receipt in the restricted human queue and reports validation delay separately. Human acknowledgement is a separate measure. The earlier receipt-based start remains open in the decision log. Show ingress, validation and queue receipt in the drill evidence so a reviewer can compare both elapsed times. [PRD measurement boundaries](../PRD.md#9-non-functional-requirements) · [Open refinements](../CLIENTS.md#open-refinements-after-gate-1)
 3. **Dataset variance.** Carry the exact development and holdout counts into release notes. The PDF uses an approximate total and the wider temporal holdout is approved project scope. Preserve frozen inputs. [Decision log](../CLIENTS.md#approved-assumptions-and-scope-decisions)
-4. **Historical configuration.** RHC-019 evidence mentions the earlier ADM-02 compliance seed. The current demo uses ADM-01 with all Admin grants. Keep the dated evidence for its original run and use the current Developer Guide for reproduction. [Current accounts](../DEVELOPER_GUIDE.md#try-the-protected-case)
+4. **Historical configuration.** RHC-019 evidence mentions the earlier ADM-02 compliance seed. The current demo uses ADM-01 with all Admin grants. Keep the dated evidence for its original run and use the current Developer Guide for reproduction. [Current accounts](../reference/API_AND_REGIONS.md#try-the-protected-case)
 
 **Result.** The edited documents cover the problem statement at the requirements and design level. Release verification and packaging remain open as recorded in the task list.
 
@@ -32,7 +82,7 @@ Compared the current capstone docs with the corrected [assignment PDF](../../AI-
 | --- | --- |
 | README contract and reproduction | Added backend and frontend test commands, v3-to-v4 regeneration and verification commands, and a schema-extension table checked against the validation contracts and action API. Clean-environment release reproduction remains in RHC-036. |
 | S1 timing | Added instructions to report ingress-to-validation, validation-to-durable-receipt and total elapsed time in the PRD and the outage and load tasks. Human acknowledgement has its own timestamp. The provisional acceptance boundary stays at validation. |
-| Dataset variance | Added the development, temporal holdout and synthetic counts to the Data Guide and linked them from the release checklist. Matched the local v4 manifest. Its total is 112,901. Frozen data was kept as supplied. |
+| Dataset variance | Added the development, temporal holdout and synthetic counts to the Data Guide and linked them from the release checklist. Matched the local v4 manifest. That historical build contained 112,901 records before later revisions. Frozen data was kept as supplied. |
 | Historical OCR configuration | Annotated the dated evidence with the current ADM-01 replay path while retaining the original ADM-02 run. |
 | Release traceability | Corrected RHC-032 to partial in the task list and evidence index. The existing ingestion replay and reviewer-unavailability checks do not cover the complete outage and recovery drill. |
 | Case category mapping | Clarified that intake retains the submitted type on the restricted report and stores the effective Safety category on the case when danger overrides the submitted category. |

@@ -9,8 +9,8 @@ import re
 import subprocess
 from tempfile import TemporaryDirectory
 
-from scripts.evaluate_quality import digest, run, source_fingerprint
-from scripts.quality_gate import REQUIRED_CHECKS, decision
+from scripts.evaluation.evaluate_quality import digest, run, source_fingerprint
+from scripts.evaluation.quality_gate import REQUIRED_CHECKS, decision
 
 NAMESPACE = "ridedesk-quality"
 ATTESTATION_SCHEMA = 2

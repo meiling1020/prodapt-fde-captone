@@ -2,11 +2,11 @@
   "case_id": "C-101",
   "assigned_to": "OP-01",
   "anchors": {
-    "DEMO-A": [
+    "Indiranagar": [
       0.0,
       0.0
     ],
-    "DEMO-B": [
+    "Whitefield": [
       0.0,
       0.117
     ]
@@ -16,8 +16,8 @@
     "request_time": "2026-12-12T09:51:20+00:00",
     "pickup_time": "2026-12-12T09:53:20+00:00",
     "dropoff_time": "2026-12-12T10:00:00+00:00",
-    "pickup_zone": "DEMO-A",
-    "dropoff_zone": "DEMO-B",
+    "pickup_zone": "Indiranagar",
+    "dropoff_zone": "Whitefield",
     "estimated_fare": "380.00",
     "final_fare": "640.00",
     "currency": "INR",

@@ -8,8 +8,8 @@ import sys
 import pytest
 
 from ci import quality
-from scripts.evaluate_quality import score_policy
-from scripts.quality_gate import REQUIRED_CHECKS
+from scripts.evaluation.evaluate_quality import score_policy
+from scripts.evaluation.quality_gate import REQUIRED_CHECKS
 
 
 def test_quality_blocks_a_missing_or_changed_manifest(tmp_path, monkeypatch):

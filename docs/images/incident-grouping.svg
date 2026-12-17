@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="696" viewBox="0 0 900 696"
+     role="img" aria-labelledby="title description">
+  <title id="title">How RideDesk groups incidents</title>
+  <desc id="description">In this synthetic Bengaluru payments example, the backend builds candidates
+    from scoped alerts and news, with ticket counts from rule-based correlation. OpenAI or the local
+    small language model selects candidate IDs to show. Separately, backend rules determine verified
+    incident membership. The board looks up verified matches for a suggestion, and verified links
+    are available directly from the feed even when both models are offline.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M0 0L10 5L0 10Z" fill="#526b7d"/>
+    </marker>
+  </defs>
+  <rect width="900" height="696" rx="20" fill="#f4f7fb"/>
+  <g font-family="Arial, sans-serif" fill="#132b45">
+    <text x="32" y="48" font-size="31" font-weight="700">How RideDesk groups incidents</text>
+    <text x="32" y="78" font-size="17" fill="#40576b">Synthetic example · Bengaluru payments · 18:00–18:30</text>
+
+    <rect x="32" y="105" width="836" height="77" rx="12" fill="#132b45"/>
+    <g fill="#fff">
+      <text x="54" y="136" font-size="20" font-weight="700">Published incident evidence</text>
+      <text x="54" y="161" font-size="16">Zone A payment timeout alert at 18:12, support ticket at 18:20 and city news at 18:22</text>
+    </g>
+
+    <rect x="32" y="218" width="404" height="146" rx="12" fill="#e4efff"/>
+    <rect x="464" y="218" width="404" height="146" rx="12" fill="#dff3ec"/>
+    <g font-size="20" font-weight="700">
+      <text x="54" y="251" fill="#18559b">Backend builds candidates</text>
+      <text x="486" y="251" fill="#1d6555">Backend verifies membership</text>
+    </g>
+    <g font-size="16">
+      <text x="54" y="279">Apply region, service, time and zone filters.</text>
+      <text x="54" y="303">Batch alerts and news by city, service,</text>
+      <text x="54" y="327">symptom and fixed 30-minute window.</text>
+      <text x="54" y="351">Attach counts from matched tickets.</text>
+      <text x="486" y="279">An alert starts a local group.</text>
+      <text x="486" y="303">The ticket matches its city, zone, service,</text>
+      <text x="486" y="327">error family and 30-minute window.</text>
+      <text x="486" y="351">Matching city news supports the incident.</text>
+    </g>
+
+    <rect x="32" y="403" width="404" height="116" rx="12" fill="#e4efff"/>
+    <rect x="464" y="403" width="404" height="116" rx="12" fill="#dff3ec"/>
+    <g font-size="20" font-weight="700">
+      <text x="54" y="436" fill="#18559b">Model selects suggestions</text>
+      <text x="486" y="436" fill="#1d6555">Verified incident links</text>
+    </g>
+    <g font-size="16">
+      <text x="54" y="465">OpenAI or the local SLM sees labels, counts</text>
+      <text x="54" y="488">and relative timing. It returns candidate IDs.</text>
+      <text x="486" y="465">Zone A has one alert and one matched ticket.</text>
+      <text x="486" y="488">The feed links to it even with models offline.</text>
+    </g>
+
+    <rect x="32" y="570" width="836" height="95" rx="12" fill="#fff" stroke="#c4d3e1"/>
+    <text x="54" y="604" font-size="20" font-weight="700">Review on the Incident board</text>
+    <text x="54" y="632" font-size="16">Select a suggestion to find matching verified incidents, or open a verified link from the feed.</text>
+  </g>
+  <g fill="none" stroke="#526b7d" stroke-width="2">
+    <path d="M234 182V211" marker-end="url(#arrow)"/>
+    <path d="M666 182V211" marker-end="url(#arrow)"/>
+    <path d="M234 364V396" marker-end="url(#arrow)"/>
+    <path d="M666 364V396" marker-end="url(#arrow)"/>
+    <path d="M234 519V563" marker-end="url(#arrow)"/>
+    <path d="M666 519V563" marker-end="url(#arrow)"/>
+  </g>
+</svg>

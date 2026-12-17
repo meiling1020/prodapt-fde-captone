@@ -17,7 +17,7 @@ from ...contracts import TicketRecord, Contract, Currency, Money, Text, Timestam
 from ...models import Driver, ReportOriginal, SourceEvent, StoredTrip
 from ...ticket_ids import NUMBERED_TICKET_ID_PATTERN, canonical_ticket_id, source_ticket_replay_key
 from ..audit import store_traces, trace_event
-from ..tickets.intake import RiderReport, allocate_ticket_id, record_report
+from ..tickets.intake import RiderReport, allocate_ticket_id, owned_report_trip, record_report
 from ..tickets.triage import assess
 
 
@@ -28,6 +28,15 @@ class Alert(Contract):
     service: Text
     error_family: Text
     occurred_at: Timestamp
+
+
+class IncidentNews(Contract):
+    event_id: Text = Field(pattern=r"^[0-9a-f]{64}$")
+    city: Literal["Bengaluru", "NYC"]
+    service: Literal["maps", "payments"]
+    error_family: Literal["route_offset", "timeout_retry"]
+    occurred_at: Timestamp
+    sample_headline: Text | None = Field(default=None, max_length=120)
 
 
 class Ticket(Contract):
@@ -130,6 +139,7 @@ SCHEMAS = {
     "policies": (Policy, "policy_id"), "traces": (Trace, "trip_id"),
     "points": (Point, "trip_id"), "payments": (Payment, "event_id"),
     "alerts": (Alert, "event_id"), "tickets": (Ticket, "ticket_id"),
+    "incident_news": (IncidentNews, "event_id"),
     "fares": (Fare, "trip_id"), "disputes": (TicketRecord, "ticket_id"),
     "safety": (SafetyForm, "ticket_id"),
 }
@@ -157,6 +167,8 @@ def drain(engine, size=250):
     while True:
         with engine.begin() as db:
             # The ledger itself is the evidence store. Publish visibility atomically.
+            # Stamp the batch after taking the writer lock so it cannot predate a concurrent receipt.
+            db.exec_driver_sql("BEGIN IMMEDIATE")
             at = now().isoformat()
             published = db.exec_driver_sql("""
                 UPDATE restricted_source_events SET processed_at=?
@@ -177,6 +189,49 @@ def drain(engine, size=250):
 
 class Reject(ValueError):
     """Fixed reason codes only. Never include an untrusted field in telemetry."""
+
+
+def _rider_report(source, item, ref, trip):
+    # Only a trusted trip can establish identity. Unlinked reports still need triage.
+    if trip:
+        rider_id = trip.rider_id
+    else:
+        rider_id = "R-unknown-" + hashlib.sha256(ref.encode()).hexdigest()[:24]
+
+    if source == "tickets":
+        reported_at = item.occurred_at
+    elif source == "safety":
+        reported_at = item.reported_at
+    else:
+        # Disputes have no report timestamp.
+        reported_at = trip.dropoff_time if trip else now()
+
+    return RiderReport(
+        rider_id=rider_id,
+        trip_id=item.trip_id if trip else None,
+        type="route" if source == "tickets" else item.type,
+        description=item.text if source == "tickets" else item.description,
+        reported_at=reported_at,
+    )
+
+
+# Service routing is imported, but the report and its lifecycle belong to the Workbench.
+INCIDENT_CATEGORIES = {
+    "maps": "route", "location": "route", "device": "route", "network": "route",
+    "pricing": "fare_dispute", "fares": "fare_dispute", "payments": "payment",
+}
+
+
+def workbench_payload(db, item, trip):
+    report = RiderReport(rider_id=trip.rider_id, trip_id=item.trip_id, type=INCIDENT_CATEGORIES[item.service],
+                         description=item.text, reported_at=item.occurred_at)
+    ticket_id, _, _ = record_report(
+        db, report, replay_key=source_ticket_replay_key("tickets", item.ticket_id),
+        validated_at=item.occurred_at, allow_sample_replay=False,
+        verified_rider_trip=owned_report_trip(db, item.trip_id, trip.rider_id) is not None,
+    )
+    return dict(workbench_id=ticket_id, city=item.city, zone=item.zone,
+                service=item.service, error_family=item.error_family, channel=item.channel)
 
 
 class Importer:
@@ -201,9 +256,8 @@ class Importer:
                     data = row.payload
                     self.trips[row.reference] = TripLink(**{k: data[k] for k in TripLink.model_fields})
 
-    def validate(self, source, raw):
-        schema, key = SCHEMAS[source]
-        original = raw
+    def _validation_input(self, source, raw):
+        """Adapt source fields without changing the record used for replay detection."""
         if source == "trips":
             # Exact endpoints are needed by Trip validation only, never exported.
             start = self.anchors.get(raw.get("pickup_zone"))
@@ -219,7 +273,11 @@ class Importer:
                 raise Reject("ambiguous_rate")
             raw = raw.copy()
             raw["rate_cents"] = raw.pop("cents_per_100m")
-        item = schema.model_validate(raw)
+        return raw
+
+    def validate(self, source, raw):
+        schema, key = SCHEMAS[source]
+        item = schema.model_validate(self._validation_input(source, raw))
         ref = getattr(item, key)
         trip_id = getattr(item, "trip_id", None)
         trip = self.trips.get(trip_id)
@@ -229,17 +287,8 @@ class Importer:
         if source == "policies" and item.effective_from >= item.effective_to:
             raise Reject("policy_window")
         if source in ("tickets", "disputes", "safety"):
-            # Resolve the rider from trusted trip data. A missing trip must never
-            # prevent restricted intake. Do not invent a link to another rider.
-            event_time = item.occurred_at if source == "tickets" else (
-                item.reported_at if source == "safety" else (trip.dropoff_time if trip else now()))
-            candidate = RiderReport(
-                rider_id=trip.rider_id if trip else "R-unknown-"+hashlib.sha256(ref.encode()).hexdigest()[:24],
-                trip_id=trip_id if trip else None,
-                type="route" if source == "tickets" else item.type,
-                description=item.text if source == "tickets" else item.description,
-                reported_at=event_time,
-            )
+            candidate = _rider_report(source, item, ref, trip)
+            event_time = candidate.reported_at
             dangerous = assess(candidate) is not None
             if dangerous or source == "disputes":
                 report = candidate
@@ -279,7 +328,7 @@ class Importer:
             if item.fixed_cents + item.rate_cents*item.billed_units != trip.final_fare*100:
                 raise Reject("fare_mismatch")
         # Include the original narrative in the digest, never in the queue summary.
-        fingerprint = hashlib.sha256(json.dumps(original, sort_keys=True, allow_nan=False).encode()).hexdigest()
+        fingerprint = hashlib.sha256(json.dumps(raw, sort_keys=True, allow_nan=False).encode()).hexdigest()
         if source in ("disputes", "safety"):
             ref = canonical_ticket_id(ref)
         row = dict(source=source, reference=ref, fingerprint=fingerprint, trip_id=trip_id,
@@ -320,6 +369,8 @@ class Importer:
                     # Commit the case, receipt, audit and source ID together.
                     _, _, deadline = record_report(db, report, source_ticket_id=row["payload"]["ticket_id"],
                                                    validated_at=datetime.fromisoformat(row["received_at"]))
+                elif source == "tickets" and item.service in INCIDENT_CATEGORIES:
+                    row = dict(row, payload=workbench_payload(db, item, self.trips[item.trip_id]))
                 if report or publish:
                     row["processed_at"] = now().isoformat()
                 fresh.append(row)

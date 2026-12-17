@@ -1,0 +1,27 @@
+{
+  "build_id": "sha256:7ede0131865c6a4a0aa5894b87505d2348e3f47b0a79698051803f0570d190a6",
+  "check": "dependencies",
+  "details": {
+    "backend": {
+      "findings": [],
+      "packages": 83,
+      "skipped": [],
+      "status": "passed"
+    },
+    "frontend": {
+      "findings": [],
+      "npm_version": "11.19.0",
+      "packages": 74,
+      "status": "passed"
+    }
+  },
+  "inputs": [
+    "backend/uv.lock",
+    "frontend/package-lock.json"
+  ],
+  "status": "passed",
+  "tools": [
+    "pip-audit==2.10.1",
+    "npm audit"
+  ]
+}

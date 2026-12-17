@@ -1,0 +1,3317 @@
+{
+  "uid": "ridedesk-operations",
+  "title": "RideDesk · Operations",
+  "schemaVersion": 39,
+  "version": 7,
+  "editable": false,
+  "refresh": "15s",
+  "timezone": "browser",
+  "panels": [
+    {
+      "id": 34,
+      "type": "row",
+      "title": "Management overview",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 31,
+      "type": "stat",
+      "title": "S1 awaiting ack",
+      "description": "Current S1 reports without a human acknowledgement. Immediate follow-up is required.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "ridedesk-prom"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 1,
+        "w": 5,
+        "h": 4
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "graphMode": "none",
+        "colorMode": "value"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Unavailable",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "green"
+              },
+              {
+                "value": 1,
+                "color": "red"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "ridedesk_safety_s1_awaiting_ack and on() (time() - ridedesk_snapshot_timestamp_seconds < 60)",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ridedesk-prom"
+          }
+        }
+      ]
+    },
+    {
+      "id": 35,
+      "type": "stat",
+      "title": "Late S1 routes · 24h",
+      "description": "Initial S1 cases confirmed past the 60-second deadline in the last 24 hours by measured commit latency or a late stored receipt. Use S1 timing gaps to check coverage of commit timing.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "ridedesk-prom"
+      },
+      "gridPos": {
+        "x": 5,
+        "y": 1,
+        "w": 5,
+        "h": 4
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "graphMode": "none",
+        "colorMode": "value"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Unavailable",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "green"
+              },
+              {
+                "value": 1,
+                "color": "red"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "ridedesk_s1_routing_24h{status=\"late\"} and on() (time() - ridedesk_snapshot_timestamp_seconds < 60)",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ridedesk-prom"
+          }
+        }
+      ]
+    },
+    {
+      "id": 43,
+      "type": "stat",
+      "title": "S1 timing gaps · 24h",
+      "description": "Initial S1 reports received within 60 seconds that lack timing through successful commit. These cases are excluded from confirmed within-target counts.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "ridedesk-prom"
+      },
+      "gridPos": {
+        "x": 10,
+        "y": 1,
+        "w": 5,
+        "h": 4
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "graphMode": "none",
+        "colorMode": "value"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Unavailable",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "text"
+              },
+              {
+                "value": 1,
+                "color": "orange"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "ridedesk_s1_routing_24h{status=\"unverified\"} and on() (time() - ridedesk_snapshot_timestamp_seconds < 60)",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ridedesk-prom"
+          }
+        }
+      ]
+    },
+    {
+      "id": 36,
+      "type": "stat",
+      "title": "S2–S4 overdue",
+      "description": "Unacknowledged Safety reports past the response target for their current severity.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "ridedesk-prom"
+      },
+      "gridPos": {
+        "x": 15,
+        "y": 1,
+        "w": 5,
+        "h": 4
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "graphMode": "none",
+        "colorMode": "value"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Unavailable",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "green"
+              },
+              {
+                "value": 1,
+                "color": "red"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(ridedesk_safety_review{status=\"overdue\"}) and on() (time() - ridedesk_snapshot_timestamp_seconds < 60)",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ridedesk-prom"
+          }
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Snapshot age",
+      "description": "Elapsed time since the last snapshot. At 60 seconds the other overview cards show Unavailable.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "ridedesk-prom"
+      },
+      "gridPos": {
+        "x": 20,
+        "y": 1,
+        "w": 4,
+        "h": 4
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "graphMode": "none",
+        "colorMode": "value"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "Unavailable",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "green"
+              },
+              {
+                "value": 45,
+                "color": "orange"
+              },
+              {
+                "value": 61,
+                "color": "red"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "time() - ridedesk_snapshot_timestamp_seconds",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ridedesk-prom"
+          }
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Published incidents",
+      "description": "Correlated incident groups in the selected region and business window. The time window uses incident start.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "ridedesk-prom"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 6,
+        "h": 4
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "graphMode": "none",
+        "colorMode": "value"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Unavailable",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(ridedesk_board_incidents{window=\"${cohort}\",city=~\"${region:regex}\"}) and on() (time() - ridedesk_snapshot_timestamp_seconds < 60)",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ridedesk-prom"
+          }
+        }
+      ]
+    },
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Contacts",
+      "description": "Workbench tickets and published support contacts in the business window, counted once. All includes undated tickets.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "ridedesk-prom"
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 5,
+        "w": 6,
+        "h": 4
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "graphMode": "none",
+        "colorMode": "value"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Unavailable",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(ridedesk_window_contacts{window=\"${cohort}\",city=~\"${region:regex}\"}) and on() (time() - ridedesk_snapshot_timestamp_seconds < 60)",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ridedesk-prom"
+          }
+        }
+      ]
+    },
+    {
+      "id": 37,
+      "type": "stat",
+      "title": "Refunded share of contacts",
+      "description": "Distinct tickets with an unreversed simulated refund divided by all contacts in the selected region and business window. Unavailable when the cohort has zero contacts.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "ridedesk-prom"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 5,
+        "w": 6,
+        "h": 4
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "graphMode": "none",
+        "colorMode": "value"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "noValue": "Unavailable",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(ridedesk_window_refunded{window=\"${cohort}\",city=~\"${region:regex}\"}) / (sum(ridedesk_window_contacts{window=\"${cohort}\",city=~\"${region:regex}\"}) > 0) and on() (time() - ridedesk_snapshot_timestamp_seconds < 60)",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ridedesk-prom"
+          }
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Mean first verified action",
+      "description": "All-time mean from ticket creation to the first verified sensitive action across cases with that record. This measures the action workflow.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "ridedesk-prom"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 5,
+        "w": 6,
+        "h": 4
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "graphMode": "none",
+        "colorMode": "value"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "noValue": "Unavailable",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "ridedesk_resolution_mean_ms and on() (time() - ridedesk_snapshot_timestamp_seconds < 60)",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ridedesk-prom"
+          }
+        }
+      ]
+    },
+    {
+      "id": 38,
+      "type": "stat",
+      "title": "Actions awaiting approval",
+      "description": "Proposed refunds and driver suspensions awaiting an independent human decision on active tickets.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "ridedesk-prom"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 9,
+        "w": 5,
+        "h": 4
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "graphMode": "none",
+        "colorMode": "value"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Unavailable",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "text"
+              },
+              {
+                "value": 1,
+                "color": "orange"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(ridedesk_pending_approvals) and on() (time() - ridedesk_snapshot_timestamp_seconds < 60)",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ridedesk-prom"
+          }
+        }
+      ]
+    },
+    {
+      "id": 48,
+      "type": "stat",
+      "title": "Refund approvals · 24h",
+      "description": "Distinct refund requests approved by an authorised human in the last 24 hours, across all regions. An approved request stays in the count if it is later executed or reversed. See RideDesk Audit, Source: Sensitive action audit, Event: approved.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "ridedesk-prom"
+      },
+      "gridPos": {
+        "x": 5,
+        "y": 9,
+        "w": 5,
+        "h": 4
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "graphMode": "none",
+        "colorMode": "value"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Unavailable",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "ridedesk_refund_approvals_24h and on() (time() - ridedesk_snapshot_timestamp_seconds < 60)",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ridedesk-prom"
+          }
+        }
+      ]
+    },
+    {
+      "id": 39,
+      "type": "stat",
+      "title": "API access denials · 24h",
+      "description": "Access attempts blocked and recorded by the API access audit in the last 24 hours. Use the protected RideDesk audit trail to investigate the cause.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "ridedesk-prom"
+      },
+      "gridPos": {
+        "x": 10,
+        "y": 9,
+        "w": 5,
+        "h": 4
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "graphMode": "none",
+        "colorMode": "value"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Unavailable",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "ridedesk_api_access_denials_24h and on() (time() - ridedesk_snapshot_timestamp_seconds < 60)",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ridedesk-prom"
+          }
+        }
+      ]
+    },
+    {
+      "id": 18,
+      "type": "stat",
+      "title": "Oldest event backlog",
+      "description": "Age of the oldest unpublished event. Zero means the pipeline has no pending events.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "ridedesk-prom"
+      },
+      "gridPos": {
+        "x": 15,
+        "y": 9,
+        "w": 4,
+        "h": 4
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "graphMode": "none",
+        "colorMode": "value"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "Unavailable",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "text"
+              },
+              {
+                "value": 60,
+                "color": "orange"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "ridedesk_oldest_pending_seconds and on() (time() - ridedesk_snapshot_timestamp_seconds < 60)",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ridedesk-prom"
+          }
+        }
+      ]
+    },
+    {
+      "id": 40,
+      "type": "stat",
+      "title": "Estimated model cost · 24h",
+      "description": "USD estimates attached to recorded model attempts in the last 24 hours. Unavailable when no cost estimate was recorded.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "ridedesk-prom"
+      },
+      "gridPos": {
+        "x": 19,
+        "y": 9,
+        "w": 5,
+        "h": 4
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "graphMode": "none",
+        "colorMode": "value"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD",
+          "noValue": "Unavailable",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "ridedesk_model_cost_24h_usd and on() (time() - ridedesk_snapshot_timestamp_seconds < 60)",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ridedesk-prom"
+          }
+        }
+      ]
+    },
+    {
+      "id": 41,
+      "type": "timeseries",
+      "title": "Safety cases needing attention",
+      "description": "Snapshot history of current Safety workloads. Use the Safety SLA row to investigate the selected severity.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "ridedesk-prom"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 13,
+        "w": 12,
+        "h": 8
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "noValue": "Unavailable",
+          "color": {
+            "mode": "palette-classic-by-name"
+          },
+          "custom": {
+            "fillOpacity": 9,
+            "spanNulls": false,
+            "lineWidth": 2
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "S1 awaiting acknowledgement"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "S2–S4 overdue"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Awaiting classification"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "ridedesk_safety_s1_awaiting_ack and on() (time() - ridedesk_snapshot_timestamp_seconds < 60)",
+          "legendFormat": "S1 awaiting acknowledgement",
+          "instant": false,
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ridedesk-prom"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "sum(ridedesk_safety_review{status=\"overdue\"}) and on() (time() - ridedesk_snapshot_timestamp_seconds < 60)",
+          "legendFormat": "S2–S4 overdue",
+          "instant": false,
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ridedesk-prom"
+          }
+        },
+        {
+          "refId": "C",
+          "expr": "ridedesk_safety_awaiting_classification and on() (time() - ridedesk_snapshot_timestamp_seconds < 60)",
+          "legendFormat": "Awaiting classification",
+          "instant": false,
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ridedesk-prom"
+          }
+        }
+      ]
+    },
+    {
+      "id": 42,
+      "type": "timeseries",
+      "title": "Contacts by city over time",
+      "description": "Each point counts contacts in the selected business window at that snapshot. Choose a rolling window to see recent shifts in contact demand.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "ridedesk-prom"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 13,
+        "w": 12,
+        "h": 8
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "noValue": "Unavailable",
+          "color": {
+            "mode": "palette-classic-by-name"
+          },
+          "custom": {
+            "fillOpacity": 9,
+            "spanNulls": false,
+            "lineWidth": 2
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "ridedesk_window_contacts{window=\"${cohort}\",city=~\"${region:regex}\"} and on() (time() - ridedesk_snapshot_timestamp_seconds < 60)",
+          "legendFormat": "{{city}}",
+          "instant": false,
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ridedesk-prom"
+          }
+        }
+      ]
+    },
+    {
+      "id": 28,
+      "type": "row",
+      "title": "Safety SLA",
+      "collapsed": true,
+      "gridPos": {
+        "x": 0,
+        "y": 21,
+        "w": 24,
+        "h": 1
+      },
+      "panels": [
+        {
+          "id": 9,
+          "type": "timeseries",
+          "title": "Routing latency P95 · last 24h",
+          "description": "Validation to routing by initial severity. S1 uses through-commit timing where recorded. Other groups use the stored queue receipt. Dashed lines show routing targets.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ridedesk-prom"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 22,
+            "w": 12,
+            "h": 10
+          },
+          "options": {
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            },
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "calcs": [
+                "lastNotNull"
+              ]
+            }
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s",
+              "noValue": "Unmeasured",
+              "min": 0,
+              "custom": {
+                "lineWidth": 2,
+                "fillOpacity": 0,
+                "showPoints": "auto",
+                "spanNulls": false,
+                "scaleDistribution": {
+                  "type": "symlog",
+                  "log": 10,
+                  "linearThreshold": 0.001
+                }
+              }
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "S1"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "red"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "S2"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "orange"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "S3"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "blue"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "S4"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "green"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "unknown"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "purple"
+                    }
+                  },
+                  {
+                    "id": "displayName",
+                    "value": "Awaiting classification"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "S1 target"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "red"
+                    }
+                  },
+                  {
+                    "id": "custom.lineStyle",
+                    "value": {
+                      "fill": "dash",
+                      "dash": [
+                        7,
+                        6
+                      ]
+                    }
+                  },
+                  {
+                    "id": "custom.lineWidth",
+                    "value": 1
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "S2 target"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "orange"
+                    }
+                  },
+                  {
+                    "id": "custom.lineStyle",
+                    "value": {
+                      "fill": "dash",
+                      "dash": [
+                        7,
+                        6
+                      ]
+                    }
+                  },
+                  {
+                    "id": "custom.lineWidth",
+                    "value": 1
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "S3 target"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "blue"
+                    }
+                  },
+                  {
+                    "id": "custom.lineStyle",
+                    "value": {
+                      "fill": "dash",
+                      "dash": [
+                        7,
+                        6
+                      ]
+                    }
+                  },
+                  {
+                    "id": "custom.lineWidth",
+                    "value": 1
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "S4 target"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "green"
+                    }
+                  },
+                  {
+                    "id": "custom.lineStyle",
+                    "value": {
+                      "fill": "dash",
+                      "dash": [
+                        7,
+                        6
+                      ]
+                    }
+                  },
+                  {
+                    "id": "custom.lineWidth",
+                    "value": 1
+                  }
+                ]
+              }
+            ]
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "ridedesk_safety_latency_seconds{stage=\"routing\",statistic=\"p95\"}",
+              "legendFormat": "{{severity}}",
+              "instant": false,
+              "range": true,
+              "datasource": {
+                "type": "prometheus",
+                "uid": "ridedesk-prom"
+              }
+            },
+            {
+              "refId": "B",
+              "expr": "ridedesk_safety_sla_target_seconds{stage=\"routing\"}",
+              "legendFormat": "{{severity}} target",
+              "instant": false,
+              "range": true,
+              "datasource": {
+                "type": "prometheus",
+                "uid": "ridedesk-prom"
+              }
+            }
+          ]
+        },
+        {
+          "id": 10,
+          "type": "timeseries",
+          "title": "Human response latency P95 · last 24h",
+          "description": "Validation to first acknowledgement by current severity. Awaiting classification shows validation to first saved severity. Dashed lines show the S2–S4 review targets. S1 calls for immediate follow-up.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ridedesk-prom"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 22,
+            "w": 12,
+            "h": 10
+          },
+          "options": {
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            },
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "calcs": [
+                "lastNotNull"
+              ]
+            }
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s",
+              "noValue": "Unmeasured",
+              "min": 0,
+              "custom": {
+                "lineWidth": 2,
+                "fillOpacity": 0,
+                "showPoints": "auto",
+                "spanNulls": false,
+                "scaleDistribution": {
+                  "type": "symlog",
+                  "log": 10,
+                  "linearThreshold": 0.001
+                }
+              }
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "S1"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "red"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "S2"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "orange"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "S3"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "blue"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "S4"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "green"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "unknown"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "purple"
+                    }
+                  },
+                  {
+                    "id": "displayName",
+                    "value": "Awaiting classification"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "S2 target"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "orange"
+                    }
+                  },
+                  {
+                    "id": "custom.lineStyle",
+                    "value": {
+                      "fill": "dash",
+                      "dash": [
+                        7,
+                        6
+                      ]
+                    }
+                  },
+                  {
+                    "id": "custom.lineWidth",
+                    "value": 1
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "S3 target"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "blue"
+                    }
+                  },
+                  {
+                    "id": "custom.lineStyle",
+                    "value": {
+                      "fill": "dash",
+                      "dash": [
+                        7,
+                        6
+                      ]
+                    }
+                  },
+                  {
+                    "id": "custom.lineWidth",
+                    "value": 1
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "S4 target"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "green"
+                    }
+                  },
+                  {
+                    "id": "custom.lineStyle",
+                    "value": {
+                      "fill": "dash",
+                      "dash": [
+                        7,
+                        6
+                      ]
+                    }
+                  },
+                  {
+                    "id": "custom.lineWidth",
+                    "value": 1
+                  }
+                ]
+              }
+            ]
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "ridedesk_safety_latency_seconds{stage=~\"acknowledgement|classification\",statistic=\"p95\"}",
+              "legendFormat": "{{severity}}",
+              "instant": false,
+              "range": true,
+              "datasource": {
+                "type": "prometheus",
+                "uid": "ridedesk-prom"
+              }
+            },
+            {
+              "refId": "B",
+              "expr": "ridedesk_safety_sla_target_seconds{stage=\"acknowledgement\"}",
+              "legendFormat": "{{severity}} target",
+              "instant": false,
+              "range": true,
+              "datasource": {
+                "type": "prometheus",
+                "uid": "ridedesk-prom"
+              }
+            }
+          ]
+        },
+        {
+          "id": 47,
+          "type": "timeseries",
+          "title": "S1 routing · median, P95 and slowest",
+          "description": "Measured S1 validation-to-commit latency over the preceding 24 hours. Stored queue-receipt P95 appears separately so receipt timing remains distinct from durable delivery.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ridedesk-prom"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 32,
+            "w": 12,
+            "h": 10
+          },
+          "options": {
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            },
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "calcs": [
+                "lastNotNull"
+              ]
+            }
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s",
+              "noValue": "Unmeasured",
+              "min": 0,
+              "custom": {
+                "lineWidth": 2,
+                "fillOpacity": 0,
+                "showPoints": "auto",
+                "spanNulls": false,
+                "scaleDistribution": {
+                  "type": "symlog",
+                  "log": 10,
+                  "linearThreshold": 0.001
+                }
+              }
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "p50"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "blue"
+                    }
+                  },
+                  {
+                    "id": "displayName",
+                    "value": "P50 · median"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "p95"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "purple"
+                    }
+                  },
+                  {
+                    "id": "displayName",
+                    "value": "P95"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "max"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "red"
+                    }
+                  },
+                  {
+                    "id": "displayName",
+                    "value": "Slowest"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "SLA target"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "orange"
+                    }
+                  },
+                  {
+                    "id": "custom.lineStyle",
+                    "value": {
+                      "fill": "dash",
+                      "dash": [
+                        7,
+                        6
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "S1 receipt P95"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "gray"
+                    }
+                  },
+                  {
+                    "id": "custom.lineStyle",
+                    "value": {
+                      "fill": "dash",
+                      "dash": [
+                        7,
+                        6
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "ridedesk_safety_latency_seconds{severity=\"S1\",stage=\"routing\"}",
+              "legendFormat": "{{statistic}}",
+              "instant": false,
+              "range": true,
+              "datasource": {
+                "type": "prometheus",
+                "uid": "ridedesk-prom"
+              }
+            },
+            {
+              "refId": "B",
+              "expr": "ridedesk_safety_sla_target_seconds{severity=\"S1\",stage=\"routing\"}",
+              "legendFormat": "SLA target",
+              "instant": false,
+              "range": true,
+              "datasource": {
+                "type": "prometheus",
+                "uid": "ridedesk-prom"
+              }
+            },
+            {
+              "refId": "C",
+              "expr": "ridedesk_safety_latency_seconds{severity=\"S1\",stage=\"queue_receipt\",statistic=\"p95\"}",
+              "legendFormat": "S1 receipt P95",
+              "instant": false,
+              "range": true,
+              "datasource": {
+                "type": "prometheus",
+                "uid": "ridedesk-prom"
+              }
+            }
+          ]
+        },
+        {
+          "id": 11,
+          "type": "timeseries",
+          "title": "Oldest pending human action by severity",
+          "description": "Age since validation of the oldest report awaiting acknowledgement at each current severity. Awaiting classification shows the oldest report with no saved severity. Zero means the queue is clear.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ridedesk-prom"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 32,
+            "w": 12,
+            "h": 10
+          },
+          "options": {
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            },
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "calcs": [
+                "lastNotNull"
+              ]
+            }
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s",
+              "noValue": "Unmeasured",
+              "min": 0,
+              "custom": {
+                "lineWidth": 2,
+                "fillOpacity": 0,
+                "showPoints": "auto",
+                "spanNulls": false,
+                "scaleDistribution": {
+                  "type": "symlog",
+                  "log": 10,
+                  "linearThreshold": 0.001
+                }
+              }
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "S1"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "red"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "S2"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "orange"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "S3"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "blue"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "S4"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "green"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "unknown"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "purple"
+                    }
+                  },
+                  {
+                    "id": "displayName",
+                    "value": "Awaiting classification"
+                  }
+                ]
+              }
+            ]
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "ridedesk_safety_oldest_wait_seconds",
+              "legendFormat": "{{severity}}",
+              "instant": false,
+              "range": true,
+              "datasource": {
+                "type": "prometheus",
+                "uid": "ridedesk-prom"
+              }
+            }
+          ]
+        },
+        {
+          "id": 29,
+          "type": "table",
+          "title": "Routing deadlines · initial severity",
+          "description": "Original deadline for every stored receipt. S1 uses timing through commit when available. S2–S4 use the stored receipt time. S1 with an in-target receipt and no commit timing is Unverified.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ridedesk-prom"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 42,
+            "w": 12,
+            "h": 6
+          },
+          "options": {
+            "showHeader": true
+          },
+          "fieldConfig": {
+            "defaults": {
+              "decimals": 0,
+              "noValue": "—"
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "met"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "Within target"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "late"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "Late"
+                  },
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-text"
+                    }
+                  },
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "text",
+                          "value": null
+                        },
+                        {
+                          "color": "red",
+                          "value": 1
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "unverified"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "Unverified"
+                  }
+                ]
+              }
+            ]
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum by (severity, status) (ridedesk_safety_routing)",
+              "format": "table",
+              "instant": true,
+              "range": false,
+              "datasource": {
+                "type": "prometheus",
+                "uid": "ridedesk-prom"
+              }
+            }
+          ],
+          "transformations": [
+            {
+              "id": "groupingToMatrix",
+              "options": {
+                "rowField": "severity",
+                "columnField": "status",
+                "valueField": "Value"
+              }
+            },
+            {
+              "id": "organize",
+              "options": {
+                "indexByName": {
+                  "severity\\status": 0,
+                  "met": 1,
+                  "late": 2,
+                  "unverified": 3
+                },
+                "renameByName": {
+                  "severity\\status": "Severity"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": 30,
+          "type": "table",
+          "title": "Review targets · current severity",
+          "description": "S2–S4 first acknowledgement vs. the current severity target. Pending is within target. Overdue means no acknowledgement and the deadline has passed. Excludes deleted cases.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ridedesk-prom"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 42,
+            "w": 12,
+            "h": 6
+          },
+          "options": {
+            "showHeader": true
+          },
+          "fieldConfig": {
+            "defaults": {
+              "decimals": 0,
+              "noValue": "—"
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "acknowledged_on_time"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "Ack on time"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "acknowledged_late"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "Ack late"
+                  },
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-text"
+                    }
+                  },
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "text",
+                          "value": null
+                        },
+                        {
+                          "color": "red",
+                          "value": 1
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "pending"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "Pending"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "overdue"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "Overdue"
+                  },
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-text"
+                    }
+                  },
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "text",
+                          "value": null
+                        },
+                        {
+                          "color": "red",
+                          "value": 1
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum by (severity, status) (ridedesk_safety_review)",
+              "format": "table",
+              "instant": true,
+              "range": false,
+              "datasource": {
+                "type": "prometheus",
+                "uid": "ridedesk-prom"
+              }
+            }
+          ],
+          "transformations": [
+            {
+              "id": "groupingToMatrix",
+              "options": {
+                "rowField": "severity",
+                "columnField": "status",
+                "valueField": "Value"
+              }
+            },
+            {
+              "id": "organize",
+              "options": {
+                "indexByName": {
+                  "severity\\status": 0,
+                  "acknowledged_on_time": 1,
+                  "acknowledged_late": 2,
+                  "pending": 3,
+                  "overdue": 4
+                },
+                "renameByName": {
+                  "severity\\status": "Severity"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": 32,
+          "type": "stat",
+          "title": "Restricted at intake · unclassified",
+          "description": "Reports sent to the restricted queue at intake without a severity, including those since classified. Excludes later advisory referrals.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ridedesk-prom"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 48,
+            "w": 12,
+            "h": 4
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            },
+            "graphMode": "none",
+            "colorMode": "value"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "color": {
+                "mode": "fixed",
+                "fixedColor": "blue"
+              },
+              "noValue": "Unmeasured"
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "ridedesk_safety_restricted_at_intake",
+              "legendFormat": "",
+              "instant": true,
+              "range": false,
+              "datasource": {
+                "type": "prometheus",
+                "uid": "ridedesk-prom"
+              }
+            }
+          ]
+        },
+        {
+          "id": 33,
+          "type": "stat",
+          "title": "Awaiting human classification",
+          "description": "Current restricted reports with no recorded severity. Acknowledgement does not classify the report.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ridedesk-prom"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 48,
+            "w": 12,
+            "h": 4
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            },
+            "graphMode": "none",
+            "colorMode": "value"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "color": {
+                "mode": "fixed",
+                "fixedColor": "orange"
+              },
+              "noValue": "Unmeasured"
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "ridedesk_safety_awaiting_classification",
+              "legendFormat": "",
+              "instant": true,
+              "range": false,
+              "datasource": {
+                "type": "prometheus",
+                "uid": "ridedesk-prom"
+              }
+            }
+          ]
+        },
+        {
+          "id": 7,
+          "type": "bargauge",
+          "title": "Safety reports by current severity",
+          "description": "All stored queue entries. \"unknown\" means awaiting classification.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ridedesk-prom"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 52,
+            "w": 12,
+            "h": 8
+          },
+          "options": {
+            "orientation": "horizontal",
+            "displayMode": "gradient",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            }
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "color": {
+                "mode": "fixed",
+                "fixedColor": "orange"
+              },
+              "noValue": "Unmeasured",
+              "custom": {
+                "fillOpacity": 12,
+                "lineWidth": 2,
+                "showPoints": "never"
+              }
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "ridedesk_safety_reports",
+              "legendFormat": "{{severity}}",
+              "instant": true,
+              "range": false,
+              "datasource": {
+                "type": "prometheus",
+                "uid": "ridedesk-prom"
+              }
+            }
+          ]
+        },
+        {
+          "id": 8,
+          "type": "timeseries",
+          "title": "S1 routing breaches · 60-second target",
+          "description": "Initial S1 cases confirmed late by commit timing or a stored receipt after the deadline.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ridedesk-prom"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 52,
+            "w": 12,
+            "h": 8
+          },
+          "options": {},
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "color": {
+                "mode": "fixed",
+                "fixedColor": "red"
+              },
+              "noValue": "Unmeasured",
+              "custom": {
+                "fillOpacity": 12,
+                "lineWidth": 2,
+                "showPoints": "never"
+              }
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "ridedesk_s1_late_receipts",
+              "legendFormat": "Late S1 routes",
+              "instant": false,
+              "range": true,
+              "datasource": {
+                "type": "prometheus",
+                "uid": "ridedesk-prom"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 45,
+      "type": "row",
+      "title": "Customer impact by city",
+      "collapsed": true,
+      "gridPos": {
+        "x": 0,
+        "y": 22,
+        "w": 24,
+        "h": 1
+      },
+      "panels": [
+        {
+          "id": 5,
+          "type": "bargauge",
+          "title": "Contacts by city",
+          "description": "Workbench creation time or imported contact time. Unknown includes local fixtures and tickets without a recognised trip city.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ridedesk-prom"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 23,
+            "w": 12,
+            "h": 8
+          },
+          "options": {
+            "orientation": "horizontal",
+            "displayMode": "gradient",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            }
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "color": {
+                "mode": "fixed",
+                "fixedColor": "blue"
+              },
+              "noValue": "Unmeasured",
+              "custom": {
+                "fillOpacity": 12,
+                "lineWidth": 2,
+                "showPoints": "never"
+              }
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "ridedesk_window_contacts{window=\"${cohort}\",city=~\"${region:regex}\"}",
+              "legendFormat": "{{city}}",
+              "instant": true,
+              "range": false,
+              "datasource": {
+                "type": "prometheus",
+                "uid": "ridedesk-prom"
+              }
+            }
+          ]
+        },
+        {
+          "id": 23,
+          "type": "bargauge",
+          "title": "Published incidents by city",
+          "description": "Matches the incident board before pagination.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ridedesk-prom"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 23,
+            "w": 12,
+            "h": 8
+          },
+          "options": {
+            "orientation": "horizontal",
+            "displayMode": "gradient",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            }
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "color": {
+                "mode": "fixed",
+                "fixedColor": "blue"
+              },
+              "noValue": "Unmeasured",
+              "custom": {
+                "fillOpacity": 12,
+                "lineWidth": 2,
+                "showPoints": "never"
+              }
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "ridedesk_board_incidents{window=\"${cohort}\",city=~\"${region:regex}\"}",
+              "legendFormat": "{{city}}",
+              "instant": true,
+              "range": false,
+              "datasource": {
+                "type": "prometheus",
+                "uid": "ridedesk-prom"
+              }
+            }
+          ]
+        },
+        {
+          "id": 6,
+          "type": "bargauge",
+          "title": "Refunded share of tickets",
+          "description": "Distinct tickets with an active refund, divided by contacts. Cities without contacts have no rate.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ridedesk-prom"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 31,
+            "w": 12,
+            "h": 8
+          },
+          "options": {
+            "orientation": "horizontal",
+            "displayMode": "gradient",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            }
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "color": {
+                "mode": "fixed",
+                "fixedColor": "green"
+              },
+              "noValue": "Unmeasured",
+              "custom": {
+                "fillOpacity": 12,
+                "lineWidth": 2,
+                "showPoints": "never"
+              }
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "ridedesk_window_refunded{window=\"${cohort}\",city=~\"${region:regex}\"} / (ridedesk_window_contacts{window=\"${cohort}\",city=~\"${region:regex}\"} > 0)",
+              "legendFormat": "{{city}}",
+              "instant": true,
+              "range": false,
+              "datasource": {
+                "type": "prometheus",
+                "uid": "ridedesk-prom"
+              }
+            }
+          ]
+        },
+        {
+          "id": 24,
+          "type": "bargauge",
+          "title": "Refunded tickets by city",
+          "description": "Counts each ticket once and excludes reversed refunds.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ridedesk-prom"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 31,
+            "w": 12,
+            "h": 8
+          },
+          "options": {
+            "orientation": "horizontal",
+            "displayMode": "gradient",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            }
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "color": {
+                "mode": "fixed",
+                "fixedColor": "blue"
+              },
+              "noValue": "Unmeasured",
+              "custom": {
+                "fillOpacity": 12,
+                "lineWidth": 2,
+                "showPoints": "never"
+              }
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "ridedesk_window_refunded{window=\"${cohort}\",city=~\"${region:regex}\"}",
+              "legendFormat": "{{city}}",
+              "instant": true,
+              "range": false,
+              "datasource": {
+                "type": "prometheus",
+                "uid": "ridedesk-prom"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 46,
+      "type": "row",
+      "title": "Platform, approvals and copilot",
+      "collapsed": true,
+      "gridPos": {
+        "x": 0,
+        "y": 23,
+        "w": 24,
+        "h": 1
+      },
+      "panels": [
+        {
+          "id": 44,
+          "type": "bargauge",
+          "title": "Awaiting approval by action",
+          "description": "Active proposals still waiting for an independent decision.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ridedesk-prom"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 24,
+            "w": 12,
+            "h": 7
+          },
+          "options": {
+            "orientation": "horizontal",
+            "displayMode": "gradient",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            }
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "color": {
+                "mode": "fixed",
+                "fixedColor": "blue"
+              },
+              "noValue": "Unmeasured",
+              "custom": {
+                "fillOpacity": 12,
+                "lineWidth": 2,
+                "showPoints": "never"
+              }
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "refund"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "Refund"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "deactivate_driver"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "Driver suspension"
+                  }
+                ]
+              }
+            ]
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "ridedesk_pending_approvals",
+              "legendFormat": "{{action}}",
+              "instant": true,
+              "range": false,
+              "datasource": {
+                "type": "prometheus",
+                "uid": "ridedesk-prom"
+              }
+            }
+          ]
+        },
+        {
+          "id": 21,
+          "type": "timeseries",
+          "title": "Monitoring alerts",
+          "description": "",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ridedesk-prom"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 24,
+            "w": 12,
+            "h": 7
+          },
+          "options": {},
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "color": {
+                "mode": "fixed",
+                "fixedColor": "orange"
+              },
+              "noValue": "Unmeasured",
+              "custom": {
+                "fillOpacity": 12,
+                "lineWidth": 2,
+                "showPoints": "never"
+              }
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum by (alertname) (ALERTS{alertstate=\"firing\"}) or vector(0)",
+              "legendFormat": "{{alertname}}",
+              "instant": false,
+              "range": true,
+              "datasource": {
+                "type": "prometheus",
+                "uid": "ridedesk-prom"
+              }
+            }
+          ]
+        },
+        {
+          "id": 17,
+          "type": "timeseries",
+          "title": "Unprocessed events",
+          "description": "",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ridedesk-prom"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 31,
+            "w": 12,
+            "h": 8
+          },
+          "options": {},
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "color": {
+                "mode": "fixed",
+                "fixedColor": "blue"
+              },
+              "noValue": "Unmeasured",
+              "custom": {
+                "fillOpacity": 12,
+                "lineWidth": 2,
+                "showPoints": "never"
+              }
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "ridedesk_pending_events",
+              "legendFormat": "Events",
+              "instant": false,
+              "range": true,
+              "datasource": {
+                "type": "prometheus",
+                "uid": "ridedesk-prom"
+              }
+            }
+          ]
+        },
+        {
+          "id": 20,
+          "type": "timeseries",
+          "title": "Ingestion storage errors · 5 min",
+          "description": "",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ridedesk-prom"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 31,
+            "w": 12,
+            "h": 8
+          },
+          "options": {},
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "color": {
+                "mode": "fixed",
+                "fixedColor": "red"
+              },
+              "noValue": "Unmeasured",
+              "custom": {
+                "fillOpacity": 12,
+                "lineWidth": 2,
+                "showPoints": "never"
+              }
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "increase(ridedesk_ingestion_errors[5m]) / increase(ridedesk_ingestion_attempts[5m])",
+              "legendFormat": "Error share",
+              "instant": false,
+              "range": true,
+              "datasource": {
+                "type": "prometheus",
+                "uid": "ridedesk-prom"
+              }
+            }
+          ]
+        },
+        {
+          "id": 19,
+          "type": "timeseries",
+          "title": "Published GPS samples per second · 5 min",
+          "description": "",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ridedesk-prom"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 39,
+            "w": 12,
+            "h": 8
+          },
+          "options": {},
+          "fieldConfig": {
+            "defaults": {
+              "unit": "ops",
+              "color": {
+                "mode": "fixed",
+                "fixedColor": "green"
+              },
+              "noValue": "Unmeasured",
+              "custom": {
+                "fillOpacity": 12,
+                "lineWidth": 2,
+                "showPoints": "never"
+              }
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "rate(ridedesk_gps_published[5m])",
+              "legendFormat": "Samples/s",
+              "instant": false,
+              "range": true,
+              "datasource": {
+                "type": "prometheus",
+                "uid": "ridedesk-prom"
+              }
+            }
+          ]
+        },
+        {
+          "id": 22,
+          "type": "timeseries",
+          "title": "Snapshot endpoint health",
+          "description": "",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ridedesk-prom"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 39,
+            "w": 12,
+            "h": 8
+          },
+          "options": {},
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "color": {
+                "mode": "fixed",
+                "fixedColor": "green"
+              },
+              "noValue": "Unmeasured",
+              "custom": {
+                "fillOpacity": 12,
+                "lineWidth": 2,
+                "showPoints": "never"
+              }
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "up{job=\"ridedesk\"}",
+              "legendFormat": "Reachable",
+              "instant": false,
+              "range": true,
+              "datasource": {
+                "type": "prometheus",
+                "uid": "ridedesk-prom"
+              }
+            }
+          ]
+        },
+        {
+          "id": 12,
+          "type": "timeseries",
+          "title": "Copilot latency · latest 500 per workflow",
+          "description": "",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ridedesk-prom"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 47,
+            "w": 12,
+            "h": 8
+          },
+          "options": {},
+          "fieldConfig": {
+            "defaults": {
+              "unit": "ms",
+              "color": {
+                "mode": "fixed",
+                "fixedColor": "purple"
+              },
+              "noValue": "Unmeasured",
+              "custom": {
+                "fillOpacity": 12,
+                "lineWidth": 2,
+                "showPoints": "never"
+              }
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "ridedesk_latency_ms",
+              "legendFormat": "{{stage}} · q{{quantile}}",
+              "instant": false,
+              "range": true,
+              "datasource": {
+                "type": "prometheus",
+                "uid": "ridedesk-prom"
+              }
+            }
+          ]
+        },
+        {
+          "id": 14,
+          "type": "timeseries",
+          "title": "Estimated model cost",
+          "description": "",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ridedesk-prom"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 47,
+            "w": 12,
+            "h": 8
+          },
+          "options": {},
+          "fieldConfig": {
+            "defaults": {
+              "unit": "currencyUSD",
+              "color": {
+                "mode": "fixed",
+                "fixedColor": "green"
+              },
+              "noValue": "Unmeasured",
+              "custom": {
+                "fillOpacity": 12,
+                "lineWidth": 2,
+                "showPoints": "never"
+              }
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "ridedesk_model_cost_usd",
+              "legendFormat": "{{provider}}",
+              "instant": false,
+              "range": true,
+              "datasource": {
+                "type": "prometheus",
+                "uid": "ridedesk-prom"
+              }
+            }
+          ]
+        },
+        {
+          "id": 15,
+          "type": "timeseries",
+          "title": "Attempts by provider and outcome",
+          "description": "Recorded model attempts and rules-only responses.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ridedesk-prom"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 55,
+            "w": 12,
+            "h": 8
+          },
+          "options": {},
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "color": {
+                "mode": "fixed",
+                "fixedColor": "blue"
+              },
+              "noValue": "Unmeasured",
+              "custom": {
+                "fillOpacity": 12,
+                "lineWidth": 2,
+                "showPoints": "never"
+              }
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "ridedesk_model_results",
+              "legendFormat": "{{provider}} · {{outcome}}",
+              "instant": false,
+              "range": true,
+              "datasource": {
+                "type": "prometheus",
+                "uid": "ridedesk-prom"
+              }
+            }
+          ]
+        },
+        {
+          "id": 16,
+          "type": "timeseries",
+          "title": "Fallback and failed attempts",
+          "description": "",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ridedesk-prom"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 55,
+            "w": 12,
+            "h": 8
+          },
+          "options": {},
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "color": {
+                "mode": "fixed",
+                "fixedColor": "orange"
+              },
+              "noValue": "Unmeasured",
+              "custom": {
+                "fillOpacity": 12,
+                "lineWidth": 2,
+                "showPoints": "never"
+              }
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "ridedesk_model_exceptions",
+              "legendFormat": "{{outcome}}",
+              "instant": false,
+              "range": true,
+              "datasource": {
+                "type": "prometheus",
+                "uid": "ridedesk-prom"
+              }
+            }
+          ]
+        },
+        {
+          "id": 13,
+          "type": "timeseries",
+          "title": "Recorded model tokens",
+          "description": "",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ridedesk-prom"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 63,
+            "w": 24,
+            "h": 8
+          },
+          "options": {},
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "color": {
+                "mode": "fixed",
+                "fixedColor": "blue"
+              },
+              "noValue": "Unmeasured",
+              "custom": {
+                "fillOpacity": 12,
+                "lineWidth": 2,
+                "showPoints": "never"
+              }
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "ridedesk_model_tokens",
+              "legendFormat": "{{provider}}",
+              "instant": false,
+              "range": true,
+              "datasource": {
+                "type": "prometheus",
+                "uid": "ridedesk-prom"
+              }
+            }
+          ]
+        },
+        {
+          "id": 25,
+          "type": "stat",
+          "title": "Last publication",
+          "description": "Latest committed publication across the pipeline.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ridedesk-prom"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 71,
+            "w": 8,
+            "h": 4
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            },
+            "graphMode": "none",
+            "colorMode": "value"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "dateTimeAsLocal",
+              "color": {
+                "mode": "fixed",
+                "fixedColor": "blue"
+              },
+              "noValue": "Unmeasured"
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "ridedesk_last_published_seconds * 1000",
+              "legendFormat": "",
+              "instant": true,
+              "range": false,
+              "datasource": {
+                "type": "prometheus",
+                "uid": "ridedesk-prom"
+              }
+            }
+          ]
+        },
+        {
+          "id": 26,
+          "type": "stat",
+          "title": "Ingestion storage errors",
+          "description": "All recorded errors since database creation.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ridedesk-prom"
+          },
+          "gridPos": {
+            "x": 8,
+            "y": 71,
+            "w": 8,
+            "h": 4
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            },
+            "graphMode": "none",
+            "colorMode": "value"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "color": {
+                "mode": "fixed",
+                "fixedColor": "blue"
+              },
+              "noValue": "Unmeasured"
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "ridedesk_ingestion_errors",
+              "legendFormat": "",
+              "instant": true,
+              "range": false,
+              "datasource": {
+                "type": "prometheus",
+                "uid": "ridedesk-prom"
+              }
+            }
+          ]
+        },
+        {
+          "id": 27,
+          "type": "stat",
+          "title": "Recorded incidents",
+          "description": "All distinct IDs in revision history, including groups later changed.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ridedesk-prom"
+          },
+          "gridPos": {
+            "x": 16,
+            "y": 71,
+            "w": 8,
+            "h": 4
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            },
+            "graphMode": "none",
+            "colorMode": "value"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "color": {
+                "mode": "fixed",
+                "fixedColor": "blue"
+              },
+              "noValue": "Unmeasured"
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "ridedesk_incidents_observed",
+              "legendFormat": "",
+              "instant": true,
+              "range": false,
+              "datasource": {
+                "type": "prometheus",
+                "uid": "ridedesk-prom"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "description": "Management overview for rider safety, customer impact, approval workload and platform health. Business window and Region filter customer volume, incidents and refunds. Safety SLA compares all severity groups in one view.",
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "type": "custom",
+        "name": "region",
+        "label": "Region",
+        "query": "Bengaluru,NYC,Unknown",
+        "multi": false,
+        "includeAll": true,
+        "allValue": ".*",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "options": [
+          {
+            "text": "All",
+            "value": "$__all",
+            "selected": true
+          },
+          {
+            "text": "Bengaluru",
+            "value": "Bengaluru"
+          },
+          {
+            "text": "NYC",
+            "value": "NYC"
+          },
+          {
+            "text": "Unknown",
+            "value": "Unknown"
+          }
+        ]
+      },
+      {
+        "type": "custom",
+        "name": "cohort",
+        "label": "Business window",
+        "query": "all,1h,24h,7d",
+        "multi": false,
+        "includeAll": false,
+        "current": {
+          "text": "24h",
+          "value": "24h"
+        },
+        "options": [
+          {
+            "text": "all",
+            "value": "all",
+            "selected": false
+          },
+          {
+            "text": "1h",
+            "value": "1h",
+            "selected": false
+          },
+          {
+            "text": "24h",
+            "value": "24h",
+            "selected": true
+          },
+          {
+            "text": "7d",
+            "value": "7d",
+            "selected": false
+          }
+        ]
+      }
+    ]
+  }
+}

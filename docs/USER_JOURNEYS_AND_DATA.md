@@ -51,7 +51,7 @@ The [assignment](../AI-Powered_Ride-Hailing_Trust_Safety_and_Support_Copilot.pdf
 The **Support operator** is the person signed in as Support Agent. The **Support copilot** is the software agent helping that person. Safety, Driver Compliance and Fraud are the other three software agents. They use shared read-only MCP tools and can only see evidence permitted for the current user and ticket.
 
 - Open the form to simulate a Rider report, or sign in to see the workspaces your account can access.
-- Support opens assigned tickets or the incident board. Drivers open their own trips and earnings. Admin workspaces depend on the account’s grants.
+- Support opens assigned tickets or the incident board. Drivers open their own trips and earnings. Admin workspaces depend on the account’s grants. Incident investigation is assigned by city and includes masked payment reconciliation.
 
 ### Data in this flow
 
@@ -197,7 +197,7 @@ The Fraud Agent handles one GPS jump scenario. The operator stays in the workben
 
 ### Check the deviation and calculate a recommendation
 
-The ₹380 estimate and ₹640 charge come from PDF p. 1. The distances and refund calculation follow PRD §§6.1–6.2. This detailed investigation uses four-second samples. Routine prototype trips use downsampled traces with their own recorded intervals. Assume no authorised detour, valid payment evidence and a synthetic policy covering the verified excess. The [prototype tariff](DEVELOPER_GUIDE.md#analyse-the-sample-fare-dispute) rounds to the nearest 300 metres. The service derives ₹500 from 33 eligible units. The example shows internal evidence after GPS processing.
+The ₹380 estimate and ₹640 charge come from PDF p. 1. The distances and refund calculation follow PRD §§6.1–6.2. This detailed investigation uses four-second samples. Routine prototype trips use downsampled traces with their own recorded intervals. Assume no authorised detour, valid payment evidence and a synthetic policy covering the verified excess. The [prototype tariff](reference/FARE_AND_GPS.md#analyse-the-sample-fare-dispute) rounds to the nearest 300 metres. The service derives ₹500 from 33 eligible units. The example shows internal evidence after GPS processing.
 
 **Sample input**
 
@@ -322,7 +322,7 @@ In a separate run with OpenAI unavailable and MCP working, show local SLM backup
 
 ## 5. A different Admin reviews a sensitive action
 
-The local API demo supports proposing and deciding both actions. Follow the [approval walkthrough](DEVELOPER_GUIDE.md#try-sensitive-action-approval) for the exact request fields. The examples below also show the planned simulator results.
+The local API demo supports proposing and deciding both actions. Follow the [approval walkthrough](reference/APPROVALS.md#try-sensitive-action-approval) for the exact request fields. The examples below also show the planned simulator results.
 
 | Action | Who proposes it | Who decides | What the simulator verifies |
 | --- | --- | --- | --- |

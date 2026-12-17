@@ -1,6 +1,7 @@
 .venv/
 __pycache__/
 .pytest_cache/
+.uv-cache/
 *.py[cod]
 .env
 .env.*
@@ -35,5 +36,6 @@ __pycache__/
 *.vectors/
 
 /.runtime/
+*.demo-team-logins-*.tsv
 node_modules/
 dist/

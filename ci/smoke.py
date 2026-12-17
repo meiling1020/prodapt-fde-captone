@@ -1,34 +1,12 @@
 """Run the capstone tests offline and emit only a safe build summary."""
 
 import hashlib
-import re
 import subprocess
 import sys
-import tempfile
 import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-
-
-def pytest_addoption(parser):
-    parser.addoption("--smoke-summary", type=Path)
-
-
-def pytest_terminal_summary(terminalreporter, config):
-    """Export source test names and phases without assertion or fixture output."""
-    summary = config.getoption("--smoke-summary")
-    if summary is None:
-        return
-    failures = terminalreporter.stats.get("failed", []) + terminalreporter.stats.get("error", [])
-    lines = set()
-    for report in failures:
-        name = report.nodeid.split("[", 1)[0]
-        if not re.fullmatch(r"tests/(?:\w+/)*test_\w+\.py(?:::[A-Za-z_]\w*)*", name):
-            name = "unknown"
-        phase = report.when if report.when in {"setup", "call", "teardown"} else "collection"
-        lines.add(f"failed_test={name} phase={phase}")
-    summary.write_text("".join(line + "\n" for line in sorted(lines)), encoding="utf-8")
 
 
 def build_inputs():
@@ -36,15 +14,15 @@ def build_inputs():
     yield ROOT / "backend/pyproject.toml"
     yield ROOT / "backend/uv.lock"
     yield Path(__file__).resolve()
+    yield ROOT / "ci/release.py"
+    yield from sorted((ROOT / "tests/fixtures/quality").glob("*.jsonl"))
     # Include the bundled smoke fixtures without any downloaded or generated datasets.
     sample_dir = ROOT / "data/samples"
     yield from sorted(sample_dir.rglob("*.json"))
     yield from sorted((sample_dir / "licences").glob("*.jpg"))
     yield sample_dir / "licences/README.txt"
-    yield sample_dir / "licences/synthetic-driver-licence.pdf"
+    yield from sorted(sample_dir.rglob("*.pdf"))
     yield sample_dir / "trips.csv"
-    yield from sorted((sample_dir / "policy-rag").rglob("*.pdf"))
-    yield from sorted((ROOT / "tests/fixtures/quality").glob("*.jsonl"))
     for directory in ("scripts", "backend/app", "tests"):
         yield from sorted((ROOT / directory).rglob("*.py"))
 
@@ -63,17 +41,13 @@ def main() -> int:
         return 1
 
     # Keep assertion values, captured output and local paths out of CI logs.
-    with tempfile.TemporaryDirectory() as folder:
-        summary = Path(folder) / "failures.txt"
-        result = subprocess.run(
-            [sys.executable, "-m", "pytest", "-c", "backend/pyproject.toml", "--rootdir", ".",
-             "tests", "-q", "-W", "error", "-p", "ci.smoke", "--smoke-summary", str(summary)],
-            cwd=ROOT,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
-        if result.returncode and summary.is_file():
-            print(summary.read_text(encoding="utf-8"), end="")
+    result = subprocess.run(
+        [sys.executable, "-m", "pytest", "-c", "backend/pyproject.toml",
+         "tests", "-q", "-W", "error"],
+        cwd=ROOT,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
     if result.returncode:
         print(f"smoke=failed pytest_exit={result.returncode}")
         return result.returncode

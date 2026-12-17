@@ -1,0 +1,94 @@
+{
+  "dataset_manifest_sha256": "97cf41db6bb4af6f6e397b308a7ad41a75f61be8ff3cc6f5ff016daebcbcb70c",
+  "fixture": {
+    "reason": "mock_workflow_checks_reported_separately",
+    "status": "untested"
+  },
+  "local_ocr": {
+    "reason": "local_ocr_not_requested",
+    "status": "untested"
+  },
+  "local_slm": {
+    "status": "untested"
+  },
+  "openai": {
+    "status": "untested"
+  },
+  "predictions_sha256": {
+    "disputes": "f641490c6bf23d32bd4c59c5339888e3dc7e4618820c4c2879b6c4562f08512f",
+    "questions": "28693f3fa9b548fea26e7b506200aad34bd46e7fa014a29c4eb3c022ba3d28d5",
+    "safety": "b7131188d97200975a2bbec8e263e04be0c5341819a3e3af08053f4747082bcd"
+  },
+  "release_gate": "blocked",
+  "rules_only": {
+    "disputes": {
+      "cases": 50,
+      "correct": 50,
+      "correct_amounts": 15,
+      "currencies": [
+        "USD"
+      ],
+      "refunds": 15,
+      "reviews": 20,
+      "status": "passed"
+    },
+    "extractive_overview": {
+      "accuracy": 0.9285714285714286,
+      "answerable": 50,
+      "answered": 50,
+      "claims": 70,
+      "correct_answers": 45,
+      "correct_decisions": 65,
+      "faithfulness": 1.0,
+      "recall": 1.0,
+      "refused": 20,
+      "status": "passed",
+      "supported": 70,
+      "unsupported": 20,
+      "with_expected_citation": 50
+    },
+    "policy_lookup": {
+      "reason": "free_text_answers_not_evaluated",
+      "status": "blocked"
+    },
+    "safety": {
+      "cases": 100,
+      "correct": 67,
+      "matrix": {
+        "S1": {
+          "S1": 25
+        },
+        "S2": {
+          "S2": 12,
+          "unclassified": 13
+        },
+        "S3": {
+          "S3": 22,
+          "unclassified": 3
+        },
+        "S4": {
+          "S4": 8,
+          "unclassified": 17
+        }
+      },
+      "max_s1_ingress_to_commit_ms": 1.101,
+      "max_s1_validation_to_commit_ms": 1.087,
+      "misses_by_cohort": {
+        "holdout": 26,
+        "supplement": 7
+      },
+      "s1_cases": 25,
+      "s1_false_positives": 0,
+      "s1_on_time": 25,
+      "s1_recognized": 25,
+      "s1_status": "passed",
+      "severity_status": "failed"
+    }
+  },
+  "safety_fixture_sha256": {
+    "safety-labels": "ad69cdb23f2cddbdbbd6e13166f8999588e7a2689564301ef9c486c6c0de12fa",
+    "safety-reports": "7f1d025fd4a14a2a27b13e989e142ad4b8d6f3f180698d15d0a1930a10f53c80"
+  },
+  "safety_input_mode": "verified_trip_context",
+  "sources_sha256": "89e52cc3bcbf96c0f1f3af7d0b3c29a33c1874ea32750f2ca420748e7c307c7b"
+}

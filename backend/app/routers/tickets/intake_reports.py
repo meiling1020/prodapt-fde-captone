@@ -6,13 +6,14 @@ from time import monotonic
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Request
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from ...database import get_db
 from ...security.access import current_account, permissions
+from ...services.audit import store_traces, trace_event
 from ...services.tickets.intake import (
     SAMPLES, IntakeUnavailable, ReplayConflict, ReportForm, RiderReport, owned_report_trip, record_report, sample_id,
 )
@@ -30,7 +31,8 @@ class SampleChoice(BaseModel):
 
 @router.post("/reports", dependencies=[Depends(require_same_origin)])
 def submit_report(
-    request: Request, body: RiderReport | ReportForm | SampleChoice, db: Session = Depends(get_db),
+    request: Request, body: RiderReport | ReportForm | SampleChoice, background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
     idempotency_key: UUID | None = Header(default=None),
 ):
     """Use the same checks for a saved example and a form submission."""
@@ -71,13 +73,17 @@ def submit_report(
         logger.error("Report intake failed. Retry from the original source.")
         raise HTTPException(503, "Report intake unavailable") from None
 
-    # Measure through commit, including the SQLite write wait. Log timings only.
+    # Measure through commit, including the SQLite write wait.
     if deadline:
         elapsed = monotonic() - started
         late = elapsed > 60 or datetime.now(timezone.utc) > deadline
         logger.log(logging.ERROR if late else logging.INFO,
                    "S1 validation_ms=%.3f durable_ms=%.3f deadline_missed=%s",
                    (started - request.state.ingress) * 1000, elapsed * 1000, late)
+        background_tasks.add_task(store_traces, request.app.state.engine, [
+            trace_event("s1_durable_routing", "late" if late else "met",
+                        ticket_id=ticket_id, duration_ms=round(elapsed * 1000)),
+        ])
 
     # Never return internal routing, the original complaint or a login credential.
     if trip_unlinked:

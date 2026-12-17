@@ -19,7 +19,7 @@ from app.services.evidence import policy_pdfs, search
 from app.services.operations.ingest import Importer, drain, evidence
 from app.settings import Settings
 from app.tools import mcp_server
-from scripts.operations_data import bengaluru
+from scripts.datasets.operations_data import bengaluru
 
 pytestmark = pytest.mark.anyio
 CANARY = "private-outage-canary"

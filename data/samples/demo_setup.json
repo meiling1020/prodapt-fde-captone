@@ -10,6 +10,8 @@
       "grants": [
         "audit",
         "compliance",
+        "incidents_bengaluru",
+        "incidents_nyc",
         "licence_unmask",
         "phone_unmask",
         "refund_approval",
@@ -36,6 +38,10 @@
     "ADM-02",
     "ADM-03"
   ],
+  "random_assignment_reviewers": {
+    "support": ["OP-01", "OP-03", "OP-04", "OP-05", "OP-06", "OP-07", "OP-08", "OP-09"],
+    "safety": ["ADM-01", "ADM-04", "ADM-05", "ADM-06", "ADM-07", "ADM-08", "ADM-09", "ADM-10"]
+  },
   "unassigned_safety_reviewers": {
     "TKT-202": "ADM-01"
   },

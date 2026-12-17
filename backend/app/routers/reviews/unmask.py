@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from ...models import DriverReview, ReportOriginal, RestrictedSampleContact, RevealAudit, Role, SafetyQueueItem, Ticket
 from ...security.access import COOKIE, digest, permissions, session_account
 from ...security.privacy import PrivacyError
+from ...security.regions import check_ticket, includes_licence_reviews
 from ...tools.licence_documents import (SUPPORTED_LICENCE_VERSIONS, evidence_records, load_document,
                                        read_fields, revealed_png)
 from ..auth import require_same_origin
@@ -71,7 +72,12 @@ async def reveal(ref: str, body: Reveal, request: Request, response: Response):
                     or (body.include_previous and not body.include_image)
                     or body.purpose != REVEAL_PURPOSES[body.field]):
                 raise HTTPException(403, "Reveal unavailable")
+            if body.field != "licence":
+                db.info["region"] = request.state.region
+                check_ticket(db, ref)
             authorised(db, token, ref, body.field, body.include_image)
+            if body.field == "licence" and not includes_licence_reviews(request.state.region):
+                raise HTTPException(404, "Reveal unavailable")
             safe_ref = ref
             if body.field == "licence":
                 documents = licence_documents(db, ref, image_slots)

@@ -7,12 +7,12 @@ from zoneinfo import ZoneInfo
 from fastapi import HTTPException
 from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
-from langsmith import tracing_context
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from typing_extensions import NotRequired, TypedDict
 
+from .monitoring import monitor, monitored_node
 from ..security.access import digest, session_account
 from ..tools.mcp_server import binding, connect
 
@@ -65,6 +65,7 @@ class ReviewContext:
     token: str = field(repr=False)
 
 
+@monitored_node
 async def compare_licences(state: ReviewState, runtime: Runtime[ReviewContext]) -> dict:
     context = runtime.context
     review_id = state["review_id"]
@@ -84,6 +85,7 @@ async def compare_licences(state: ReviewState, runtime: Runtime[ReviewContext]) 
     return {"comparison": comparison, "evidence_version": args["evidence_version"]}
 
 
+@monitored_node
 def verify_review_binding(state: ReviewState, runtime: Runtime[ReviewContext]) -> dict:
     context = runtime.context
     with Session(context.engine) as db:
@@ -107,8 +109,15 @@ workflow = builder.compile()
 async def review(engine, token, review_id):
     """Return a verified comparison for the assigned compliance reviewer."""
     try:
-        with tracing_context(enabled=False):
+        with monitor("compliance"):
             result = await workflow.ainvoke({"review_id": review_id}, context=ReviewContext(engine, token))
         return result["result"]
     except (PermissionError, HTTPException, SQLAlchemyError):
         raise HTTPException(404, "Compliance review unavailable") from None
+
+
+async def answer_question(engine, token, review_id):
+    """Return only the authorised review summary to the Support conversation."""
+    result = await review(engine, token, review_id)
+    findings = ", ".join(result["issues"]) or "No discrepancies recorded"
+    return f"{result['disposition']}. {findings}. {result['next_step']}".replace("_", " ")

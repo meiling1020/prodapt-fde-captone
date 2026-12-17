@@ -1,0 +1,171 @@
+{
+  "checks": {
+    "archived_s1": "passed",
+    "disputes": "passed",
+    "extractive": "passed",
+    "local_slm": "passed",
+    "ocr": "passed",
+    "openai": "untested",
+    "safety_golden": "passed"
+  },
+  "dataset_manifest_sha256": "97cf41db6bb4af6f6e397b308a7ad41a75f61be8ff3cc6f5ff016daebcbcb70c",
+  "fixture": {
+    "reason": "mock_workflow_checks_reported_separately",
+    "status": "untested"
+  },
+  "generated_policy": {
+    "status": "blocked"
+  },
+  "golden_safety": {
+    "batches": [
+      {
+        "inputs_sha256": "a09b77c86c6cd71cd49ba51c3910649d4caa4ba831d63a412fd4a3e5f6b82410",
+        "labels_sha256": "d8ddb7b571fda8eeabd0a7da960b336c04f3d07a6c1a78038b667809efbd4a4c",
+        "name": "safety-gold-first-30-v2"
+      },
+      {
+        "inputs_sha256": "73aa3deec547d7304eb50f45f0afd0524f65449cb3151f3431a7191514ea6a03",
+        "labels_sha256": "dc21b8396890a7fdd18e60bdd5dfe36a34d0c1ebbfb9859226fb9a6febe3ed0b",
+        "name": "safety-sv3-follow-up-30"
+      }
+    ],
+    "evidence_type": "human_labelled_development_regression",
+    "label_counts": {
+      "S1": 14,
+      "S2": 14,
+      "S3": 16,
+      "S4": 16
+    },
+    "label_status": "reviewed_sheet_supplied",
+    "metrics": {
+      "cases": 60,
+      "correct": 60,
+      "matrix": {
+        "S1": {
+          "S1": 14
+        },
+        "S2": {
+          "S2": 14
+        },
+        "S3": {
+          "S3": 16
+        },
+        "S4": {
+          "S4": 16
+        }
+      },
+      "max_s1_ingress_to_commit_ms": 1.135,
+      "max_s1_validation_to_commit_ms": 1.126,
+      "misses_by_cohort": {},
+      "s1_cases": 14,
+      "s1_false_positives": 0,
+      "s1_on_time": 14,
+      "s1_recognized": 14,
+      "s1_status": "passed",
+      "s4_correct_from_follow_up_text": 0,
+      "s4_correct_with_verified_link": 16,
+      "severity_status": "passed"
+    },
+    "predictions_sha256": "ef5062530e2209fd82113f0103f86d75dda05cdef9de9dc5c5e81411ca496d5c",
+    "safety_acceptance": "passed"
+  },
+  "local_ocr": {
+    "expected_issues": 37,
+    "flags": 37,
+    "ocr_unavailable": 0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "reviews": 50,
+    "reviews_flagged": 37,
+    "status": "passed",
+    "supplement_labels_sha256": "aea140858e0fdb183f04fba63a178a5f80021d480d2f0758e360b3541f7c36af",
+    "true_flags": 37
+  },
+  "local_slm": {
+    "answerable": 50,
+    "claims": 50,
+    "covered": 50,
+    "faithfulness": 1.0,
+    "model": "qwen2.5:1.5b",
+    "privacy_passed": true,
+    "prompt_sha256": "5b1a310f8e086f89827819861e60c88749abaea0f9398b89c7c25330dfccc816",
+    "provider": "local_slm",
+    "refused": 20,
+    "review_sha256": "95907740505487dfb2a049457f5455487f8af4431c1de7c85a7a273af144d67b",
+    "status": "passed",
+    "supported": 50,
+    "unsupported": 20
+  },
+  "openai": {
+    "reason": "no_provider_review",
+    "status": "untested"
+  },
+  "predictions_sha256": {
+    "disputes": "f641490c6bf23d32bd4c59c5339888e3dc7e4618820c4c2879b6c4562f08512f",
+    "licences": "1352dec7ec8353886faee667781b101f50d217e60140e606d35ca2716a64dc1a",
+    "questions": "7bcc0f617f939e523a16682020c394ad19109ce92866cc3aff4f0a8f22870f7b",
+    "safety": "e8f74ecd7970924277389d03920ff9d6bf4e3aa9a09a87077ff652294ac7c724"
+  },
+  "release_gate": "blocked",
+  "rules_only": {
+    "disputes": {
+      "cases": 50,
+      "correct": 50,
+      "correct_amounts": 15,
+      "currencies": [
+        "USD"
+      ],
+      "refunds": 15,
+      "reviews": 20,
+      "status": "passed"
+    },
+    "extractive_overview": {
+      "accuracy": 1.0,
+      "answerable": 50,
+      "answered": 50,
+      "claims": 75,
+      "correct_answers": 50,
+      "correct_decisions": 70,
+      "faithfulness": 1.0,
+      "recall": 1.0,
+      "refused": 20,
+      "status": "passed",
+      "supported": 75,
+      "unsupported": 20,
+      "with_expected_citation": 50
+    },
+    "safety": {
+      "cases": 100,
+      "correct": 100,
+      "matrix": {
+        "S1": {
+          "S1": 25
+        },
+        "S2": {
+          "S2": 25
+        },
+        "S3": {
+          "S3": 25
+        },
+        "S4": {
+          "S4": 25
+        }
+      },
+      "max_s1_ingress_to_commit_ms": 1.335,
+      "max_s1_validation_to_commit_ms": 1.328,
+      "misses_by_cohort": {},
+      "s1_cases": 25,
+      "s1_false_positives": 0,
+      "s1_on_time": 25,
+      "s1_recognized": 25,
+      "s1_status": "passed",
+      "severity_status": "passed"
+    }
+  },
+  "safety_fixture_sha256": {
+    "safety-labels": "ad69cdb23f2cddbdbbd6e13166f8999588e7a2689564301ef9c486c6c0de12fa",
+    "safety-reports": "7f1d025fd4a14a2a27b13e989e142ad4b8d6f3f180698d15d0a1930a10f53c80"
+  },
+  "safety_input_mode": "verified_trip_context",
+  "sources_sha256": "ee92dd7f3b0a52e9f5cf8392cc0aeb222710dc812c566639510c1c8abe169d77"
+}

@@ -1,0 +1,54 @@
+{
+  "bm25": {
+    "answerable": 16,
+    "top1": 16,
+    "top3": 16,
+    "unsupported": 4,
+    "refused": 4,
+    "hybrid_queries": 0,
+    "ranks": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+    ]
+  },
+  "hybrid": {
+    "answerable": 16,
+    "top1": 16,
+    "top3": 16,
+    "unsupported": 4,
+    "refused": 4,
+    "hybrid_queries": 16,
+    "ranks": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+    ]
+  }
+}

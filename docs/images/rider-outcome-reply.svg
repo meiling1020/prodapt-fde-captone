@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="811" viewBox="0 0 900 811"
+     role="img" aria-labelledby="title description">
+  <title id="title">How a rider reply is drafted and sent</title>
+  <desc id="description">The assigned reviewer can write a reply by hand or request a draft based on reviewed policy guidance. The reviewer edits and sends the outcome in a separate step. Sending stores one reply and an audit event. The signed-in Rider can then read the outcome by ticket ID. POST /tickets/{ticket_id}/reply/draft → message + policy citation. 409: guidance missing or changed  ·  503: draft unavailable. POST /tickets/{ticket_id}/reply → one reply per ticket + audit event. Same-message retry returns the stored reply. Different second text returns 409.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M0 0L10 5L0 10Z" fill="#526b7d"/>
+    </marker>
+  </defs>
+  <rect width="900" height="811" rx="20" fill="#f4f7fb"/>
+  <g font-family="Arial, sans-serif">
+    <text x="32" y="48" font-size="31" fill="#132b45" font-weight="700">How a rider reply is drafted and sent</text>
+    <text x="32" y="78" font-size="17" fill="#40576b">A reviewer controls the final message</text>
+    <rect x="32" y="105" width="836" height="94" rx="12" fill="#132b45"/>
+    <text x="54" y="136" font-size="20" fill="#ffffff" font-weight="700">Open the assigned ticket</text>
+    <text x="54" y="161" font-size="16" fill="#ffffff">The server checks assignment and the reviewer’s current grant.</text>
+    <rect x="32" y="235" width="404" height="120" rx="12" fill="#e4efff"/>
+    <text x="54" y="266" font-size="20" fill="#18559b" font-weight="700">Generate a draft</text>
+    <text x="54" y="291" font-size="16" fill="#132b45">Look up the applicable policy clause.</text>
+    <text x="54" y="314" font-size="16" fill="#132b45">Validate model wording, then attach</text>
+    <text x="54" y="337" font-size="16" fill="#132b45">reviewed guidance and its citation.</text>
+    <rect x="464" y="235" width="404" height="120" rx="12" fill="#dff3ec"/>
+    <text x="486" y="266" font-size="20" fill="#1d6555" font-weight="700">Write manually</text>
+    <text x="486" y="291" font-size="16" fill="#132b45">Enter the outcome yourself.</text>
+    <text x="486" y="314" font-size="16" fill="#132b45">This path stays available if a draft</text>
+    <text x="486" y="337" font-size="16" fill="#132b45">cannot be generated.</text>
+    <rect x="32" y="391" width="836" height="94" rx="12" fill="#e4efff"/>
+    <text x="54" y="422" font-size="20" fill="#18559b" font-weight="700">Review, edit and send</text>
+    <text x="54" y="447" font-size="16" fill="#132b45">A separate send request commits one reply and a metadata-only audit event.</text>
+    <rect x="32" y="521" width="836" height="94" rx="12" fill="#ffffff" stroke="#c4d3e1"/>
+    <text x="54" y="552" font-size="20" fill="#132b45" font-weight="700">Rider reads the outcome</text>
+    <text x="54" y="577" font-size="16" fill="#132b45">The signed-in Rider sees the reply by ticket ID. Retrying identical text reuses the receipt.</text>
+  </g>
+  <g fill="none" stroke="#526b7d" stroke-width="2" marker-end="url(#arrow)">
+    <path d="M234 199V228"/>
+    <path d="M666 199V228"/>
+    <path d="M234 355V384"/>
+    <path d="M666 355V384"/>
+    <path d="M450 485V514"/>
+  </g>
+  <g>
+    <rect x="32" y="639" width="836" height="141" rx="12" fill="#edf2f8" stroke="#c4d3e1"/>
+    <text x="54" y="666" font-family="Arial, sans-serif" font-size="18" fill="#132b45" font-weight="700">Draft and send are separate requests</text>
+    <text x="54" y="692" font-family="Menlo, Consolas, monospace" font-size="15" fill="#243e55">POST /tickets/{ticket_id}/reply/draft → message + policy citation</text>
+    <text x="54" y="714" font-family="Menlo, Consolas, monospace" font-size="15" fill="#243e55">409: guidance missing or changed  ·  503: draft unavailable</text>
+    <text x="54" y="736" font-family="Menlo, Consolas, monospace" font-size="15" fill="#243e55">POST /tickets/{ticket_id}/reply → one reply per ticket + audit event</text>
+    <text x="54" y="758" font-family="Menlo, Consolas, monospace" font-size="15" fill="#243e55">Same-message retry returns the stored reply. Different second text returns 409.</text>
+  </g>
+</svg>

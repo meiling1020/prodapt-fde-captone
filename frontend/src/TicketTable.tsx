@@ -7,9 +7,10 @@ const utcDateTime = new Intl.DateTimeFormat("en-GB", {
   hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
 })
 
-export function TicketTableHead({ filters }: { filters?: ReactNode }) {
+export function TicketTableHead({ filters, severitySorted }: { filters?: ReactNode; severitySorted?: boolean }) {
   return <thead>
-    <tr>{columns.map(column => <th key={column} scope="col">{column}</th>)}</tr>
+    <tr>{columns.map(column => <th key={column} scope="col"
+      aria-sort={severitySorted && column === "Severity" ? "ascending" : undefined}>{column}</th>)}</tr>
     {filters && <tr className="ticket-column-filters">{filters}</tr>}
   </thead>
 }

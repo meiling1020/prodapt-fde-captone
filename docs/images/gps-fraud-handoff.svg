@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="794" viewBox="0 0 900 794"
+     role="img" aria-labelledby="title description">
+  <title id="title">When Support asks Fraud to check GPS</title>
+  <desc id="description">Support continues fare analysis when there is no GPS jump and the remaining checks pass. A jump triggers one scoped Fraud request. Fraud can describe a spike or separate jumps. Support checks the returned finding and retains manual review without a fare amount. Trigger: pairwise speed &gt; 100 m/s  ·  Support waits up to 5 s. GPSRequest: ticket_id, trip_id, evidence_version, reason. Fraud MCP: route_summary + gps_consistency → GPSFinding. A stale or mismatched finding cannot supply a fare recommendation.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M0 0L10 5L0 10Z" fill="#526b7d"/>
+    </marker>
+  </defs>
+  <rect width="900" height="794" rx="20" fill="#f4f7fb"/>
+  <g font-family="Arial, sans-serif">
+    <text x="32" y="48" font-size="31" fill="#132b45" font-weight="700">When Support asks Fraud to check GPS</text>
+    <text x="32" y="78" font-size="17" fill="#40576b">One scoped investigation for the assigned dispute</text>
+    <rect x="32" y="105" width="836" height="94" rx="12" fill="#132b45"/>
+    <text x="54" y="136" font-size="20" fill="#ffffff" font-weight="700">Support checks route evidence</text>
+    <text x="54" y="161" font-size="16" fill="#ffffff">An implausible leg triggers a request bound to the ticket, trip and evidence version.</text>
+    <rect x="32" y="235" width="404" height="97" rx="12" fill="#e4efff"/>
+    <text x="54" y="266" font-size="20" fill="#18559b" font-weight="700">No GPS jump</text>
+    <text x="54" y="291" font-size="16" fill="#132b45">Continue the fare workflow if the</text>
+    <text x="54" y="314" font-size="16" fill="#132b45">remaining evidence passes its checks.</text>
+    <rect x="464" y="235" width="404" height="97" rx="12" fill="#dff3ec"/>
+    <text x="486" y="266" font-size="20" fill="#1d6555" font-weight="700">GPS jump detected</text>
+    <text x="486" y="291" font-size="16" fill="#132b45">Fraud reads protected route signals.</text>
+    <text x="486" y="314" font-size="16" fill="#132b45">It can describe a spike or separate jumps.</text>
+    <rect x="464" y="368" width="404" height="97" rx="12" fill="#dff3ec"/>
+    <text x="486" y="399" font-size="20" fill="#1d6555" font-weight="700">Support verifies the finding</text>
+    <text x="486" y="424" font-size="16" fill="#132b45">Recheck access and evidence binding.</text>
+    <text x="486" y="447" font-size="16" fill="#132b45">Return manual review without a fare amount.</text>
+    <rect x="32" y="501" width="836" height="97" rx="12" fill="#ffffff" stroke="#c4d3e1"/>
+    <text x="54" y="532" font-size="20" fill="#132b45" font-weight="700">Keep the finding scoped</text>
+    <text x="54" y="557" font-size="16" fill="#132b45">Exact GPS points stay inside route processing. A jump alone leaves the cause unknown.</text>
+    <text x="54" y="580" font-size="16" fill="#132b45">Timeouts and stale findings also leave the dispute in manual review.</text>
+  </g>
+  <g fill="none" stroke="#526b7d" stroke-width="2" marker-end="url(#arrow)">
+    <path d="M234 199V228"/>
+    <path d="M666 199V228"/>
+    <path d="M666 332V361"/>
+    <path d="M666 465V494"/>
+  </g>
+  <g>
+    <rect x="32" y="622" width="836" height="141" rx="12" fill="#edf2f8" stroke="#c4d3e1"/>
+    <text x="54" y="649" font-family="Arial, sans-serif" font-size="18" fill="#132b45" font-weight="700">Typed handoff and validation</text>
+    <text x="54" y="675" font-family="Menlo, Consolas, monospace" font-size="15" fill="#243e55">Trigger: pairwise speed &gt; 100 m/s  ·  Support waits up to 5 s</text>
+    <text x="54" y="697" font-family="Menlo, Consolas, monospace" font-size="15" fill="#243e55">GPSRequest: ticket_id, trip_id, evidence_version, reason</text>
+    <text x="54" y="719" font-family="Menlo, Consolas, monospace" font-size="15" fill="#243e55">Fraud MCP: route_summary + gps_consistency → GPSFinding</text>
+    <text x="54" y="741" font-family="Menlo, Consolas, monospace" font-size="15" fill="#243e55">A stale or mismatched finding cannot supply a fare recommendation.</text>
+  </g>
+</svg>

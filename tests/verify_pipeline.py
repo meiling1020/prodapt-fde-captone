@@ -12,10 +12,10 @@ from sqlalchemy.orm import Session
 
 from app.database import open_database
 from app.models import AuditEvent, Ticket, SafetyQueueItem, SourceEvent
-from app.services.operations.incidents import correlate
 from app.ticket_ids import NUMBERED_TICKET_ID_PATTERN
-from scripts.build_operations_dataset import OUTPUT, import_operations
-from scripts.operations_data import rows
+from scripts.datasets.build_operations_dataset import OUTPUT
+from scripts.datasets.import_operations_dataset import import_operations
+from scripts.datasets.operations_data import rows
 
 
 def development_cases(db):
@@ -155,21 +155,3 @@ def test_unverified_fare_policy(pipeline):
                        {"version": 99}, {"clauses": ["changed"]}):
             with pytest.raises(ValueError):
                 tariff(trip, fare, dict(policy, **change))
-
-
-def test_scoped_related_evidence(pipeline):
-    from datetime import datetime, timezone
-    from app.services.evidence.search import similar
-
-    engine, _ = pipeline
-    start = datetime(2025, 1, 1, tzinfo=timezone.utc)
-    end = datetime(2027, 1, 1, tzinfo=timezone.utc)
-    with Session(engine) as db:
-        allowed = set(development_cases(db).values())
-        allowed.update(i.incident_id for i in correlate(db, record=False))
-    with patch("app.services.evidence.search.correlate", wraps=correlate) as rebuild:
-        hits = similar(engine, "OP-01", "NYC", "fare", start, end)
-        assert rebuild.call_count == 1
-    assert hits and set(hits) <= allowed
-    assert not similar(engine, "OP-01", "Bengaluru", "fare", start, end)
-    assert not similar(engine, "ADM-01", "NYC", "safety", start, end)

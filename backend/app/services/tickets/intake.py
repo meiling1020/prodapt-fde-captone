@@ -13,10 +13,11 @@ from sqlalchemy.orm import Session
 
 from ...contracts import CaseType
 from ...ticket_ids import NUMBERED_TICKET_ID, TICKET_ID_PATTERN, canonical_ticket_id, legacy_ticket_id
-from ...models import Account, AuditEvent, IntakeTicketNumber, Ticket, ReportOriginal, Role, SafetyAdvisory, SourceEvent
+from ...models import Account, AuditEvent, IntakeTicketNumber, Ticket, ReportOriginal, SafetyAdvisory, SourceEvent
 from ...security.access import digest, permissions
 from ...security.privacy import rider_alias
 from ...settings import SAMPLE_DIR
+from .safety_assignment import safety_reviewer
 from .triage import REASON_SEVERITY, assess, enqueue
 
 REPORT_TRIP_SOURCES = {
@@ -110,6 +111,9 @@ def allocate_ticket_id(db: Session, replay_key: str | None) -> str:
         if number > 9999:
             raise IntakeUnavailable
         ticket_id = NUMBERED_TICKET_ID.validate_python(f"TKT-{number:03d}")
+        # The optional Bengaluru examples are loaded after their incident trips.
+        if 601 <= number <= 607:
+            continue
         if db.get(Ticket, ticket_id) is None and ticket_id not in SAMPLES:
             if retry_token:
                 db.get(IntakeTicketNumber, number).retry_token = retry_token
@@ -175,9 +179,8 @@ def record_report(
     label = "safety" if restricted else "support"
     category = "safety" if restricted else report.type
     # A submitted category cannot override a safety signal or choose the reviewer.
-    owner = db.get(Account, "ADM-01" if restricted else "OP-01")
-    grant = "safety_team" if restricted else "support"
-    if not owner or grant not in permissions(owner) or (restricted and owner.role != Role.ADMIN):
+    owner = safety_reviewer(db, linked_safety_case) if restricted else db.get(Account, "OP-01")
+    if not restricted and owner and "support" not in permissions(owner):
         owner = None
     owner_id = owner.id if owner else None
 

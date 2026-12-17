@@ -1,0 +1,42 @@
+{
+  "sources_sha256": "d05ad713729663cbcc839dc5718d46f53b81a12d6afa22e44607486c00e9f28a",
+  "input_hashes": [
+    "a09b77c86c6cd71cd49ba51c3910649d4caa4ba831d63a412fd4a3e5f6b82410",
+    "73aa3deec547d7304eb50f45f0afd0524f65449cb3151f3431a7191514ea6a03"
+  ],
+  "label_hashes": [
+    "d8ddb7b571fda8eeabd0a7da960b336c04f3d07a6c1a78038b667809efbd4a4c",
+    "dc21b8396890a7fdd18e60bdd5dfe36a34d0c1ebbfb9859226fb9a6febe3ed0b"
+  ],
+  "metrics": {
+    "severity_status": "blocked",
+    "correct": 60,
+    "cases": 60,
+    "matrix": {
+      "S2": {
+        "S2": 14
+      },
+      "S1": {
+        "S1": 14
+      },
+      "S3": {
+        "S3": 16
+      },
+      "S4": {
+        "S4": 16
+      }
+    },
+    "misses_by_cohort": {},
+    "s1_status": "blocked",
+    "s1_cases": 14,
+    "s1_recognized": 14,
+    "s1_on_time": 14,
+    "s1_false_positives": 0,
+    "max_s1_validation_to_commit_ms": 2.59,
+    "max_s1_ingress_to_commit_ms": 2.614,
+    "s4_correct_with_verified_link": 16,
+    "s4_correct_from_follow_up_text": 0
+  },
+  "label_status": "reviewed_sheet_supplied",
+  "safety_acceptance": "blocked"
+}

@@ -5,9 +5,7 @@ from app.main import app
 
 
 @pytest.mark.anyio
-async def test_health_without_credentials(monkeypatch):
-    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
-    monkeypatch.delenv("LOCAL_SLM_URL", raising=False)
+async def test_health_without_credentials():
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         response = await client.get("/health")

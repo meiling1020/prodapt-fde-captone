@@ -23,9 +23,7 @@ def default_backend_settings(monkeypatch):
     from app.settings import Settings
 
     for field in Settings.model_fields:
-        monkeypatch.delenv("RHC_" + field.upper(), raising=False)
-    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
-    monkeypatch.delenv("PINECONE_API_KEY", raising=False)
+        monkeypatch.delenv(field.upper(), raising=False)
     options = Settings(_env_file=None)
     monkeypatch.setattr(search, "settings", options)
     monkeypatch.setattr(pinecone, "settings", options)

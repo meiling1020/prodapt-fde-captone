@@ -22,8 +22,9 @@ from app.services.operations.incidents import correlate
 from app.tools.licence_documents import (
     SAMPLE_SIZE, SYNTHETIC_LICENCE_VERSION, LicenceDocument, ocr_input,
 )
-from scripts.build_operations_dataset import MONTH, OUTPUT, import_operations
-from scripts.operations_data import BITEXT_RAW, NY, TRIP_RAW, digest, hashes, rows
+from scripts.datasets.build_operations_dataset import MONTH, OUTPUT
+from scripts.datasets.import_operations_dataset import import_operations
+from scripts.datasets.operations_data import BITEXT_RAW, NY, TRIP_RAW, digest, hashes, rows
 
 
 @pytest.fixture(scope="module")
@@ -256,3 +257,31 @@ def test_import_and_replay(tmp_path, seed_database, manifest):
         assert all(not counts["accepted"] and not counts["rejected"] for counts in replay["sources"].values()), replay
     finally:
         engine.dispose()
+
+
+@pytest.mark.anyio
+async def test_combined_regions_in_workbench(access, sign_in, request_headers):
+    """Exercise the imported development records through the real protected API."""
+    from scripts.demo.seed_incidents import seed_incidents
+
+    client, engine, _ = access
+    seed_incidents(engine)
+    result = import_operations(engine, OUTPUT)
+    assert all(not counts["rejected"] for counts in result["sources"].values())
+    await sign_in()
+    nyc = {"X-RideDesk-Region": "NYC"}
+    blr = {"X-RideDesk-Region": "Bengaluru"}
+    boards = []
+    for headers, city in ((nyc, "NYC"), (blr, "Bengaluru")):
+        items = (await client.get("/incidents", headers=headers)).json()["items"]
+        assert len(items) == 5 and all(i["city"] == city for i in items)
+        boards.append({i["incident_id"] for i in items})
+    assert boards[0].isdisjoint(boards[1])
+    tickets = (await client.get("/tickets", headers=nyc)).json()["items"]
+    assert len(tickets) == 10
+    path = "/tickets/" + tickets[0]["ticket_id"] + "/analysis"
+    assert (await client.post(path, headers=blr | request_headers)).status_code == 404
+    response = await client.post(path, headers=nyc | request_headers)
+    assert response.status_code == 200
+    assert response.json()["currency"] == "USD"
+    assert "NYC-fare" in str(response.json()["evidence"])

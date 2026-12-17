@@ -1,0 +1,39 @@
+{
+  "revision": "bfe99e86",
+  "sources_sha256": "d05ad713729663cbcc839dc5718d46f53b81a12d6afa22e44607486c00e9f28a",
+  "independent_safety": {
+    "cases": 100,
+    "inputs_sha256": "fa204b1ba80ae3fac60d5b99076af9f608fa55c6f9e2fb52eb597c1ace9a34bc",
+    "predictions_sha256": "6a5aef5be1fbac03200ed258147f3a4bb8ec23b3d6c013201c13903d9c878084",
+    "blank_worksheet_sha256": "6671830871f95aef2db0cd1cc448d6af77cf5c867546ce3537355583dfee97e8",
+    "checked_against_reference_rows": 360,
+    "status": "awaiting_independent_labels"
+  },
+  "historical_comparison": {
+    "revision": "fabdd29",
+    "sources_sha256": "1e16e216bf9e3368b2cc5297f09080f53a0a73aabda1b38052f53a5c7b2e5130",
+    "same_dataset_manifest": true,
+    "eligible_for_current_gate": false,
+    "safety_sample": "60 human-labelled development cases",
+    "providers": {
+      "openai": {
+        "model": "gpt-6-luna",
+        "claims": 53,
+        "supported": 53,
+        "covered": 50,
+        "refused": 20,
+        "review_sha256": "5b78844950423116dcb4e5331536e9e99a164c71afdc3279ccf33e84949bae79",
+        "prompt_sha256": "3962f71c7c9d8f1c0652663511d55558100b884ca96360e3261067870eb00d4c"
+      },
+      "local_slm": {
+        "model": "qwen2.5:1.5b",
+        "claims": 50,
+        "supported": 50,
+        "covered": 50,
+        "refused": 20,
+        "review_sha256": "e20f257b1eb8505e89af9ab84fb45dedf0c79ee079882269b66989f239e52095",
+        "prompt_sha256": "5b1a310f8e086f89827819861e60c88749abaea0f9398b89c7c25330dfccc816"
+      }
+    }
+  }
+}

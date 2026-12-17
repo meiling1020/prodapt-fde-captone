@@ -1,0 +1,40 @@
+{
+  "build_id": "sha256:13912db3ffd935f37499a2cb614449577666d7bc5330ae5fa8c845ccaf865795",
+  "check": "static-analysis",
+  "details": {
+    "findings": [
+      {
+        "disposition": "Vector errors fall back to scoped lexical results. Raw errors stay out of logs.",
+        "line": 157,
+        "path": "backend/app/services/evidence/search.py",
+        "rule": "B110",
+        "severity": "LOW"
+      },
+      {
+        "disposition": "Local OCR worker uses a fixed executable and script.",
+        "line": 6,
+        "path": "backend/app/tools/licence_documents.py",
+        "rule": "B404",
+        "severity": "LOW"
+      },
+      {
+        "disposition": "OCR receives the cropped image on stdin. No shell or request-supplied arguments.",
+        "line": 119,
+        "path": "backend/app/tools/licence_documents.py",
+        "rule": "B603",
+        "severity": "LOW"
+      }
+    ],
+    "policy": "Any medium/high finding blocks. Review low findings in the evidence notes.",
+    "scan_errors": 0
+  },
+  "inputs": [
+    "backend/app",
+    "frontend/src"
+  ],
+  "status": "passed",
+  "tools": [
+    "bandit==1.9.4",
+    "frontend rendering sink review"
+  ]
+}

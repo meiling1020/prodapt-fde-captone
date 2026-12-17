@@ -11,6 +11,9 @@ from pydantic import (
 )
 
 
+GPSPattern = Literal["isolated_spike", "separate_jumps"]
+
+
 def timestamp_input(value: object) -> object:
     # Numeric timestamps are ambiguous because sources use different units.
     if isinstance(value, str):
@@ -106,7 +109,7 @@ class Action(Contract):
     requested_by: Text
     approved_by: Text | None = None
     legal_reference: Text | None = None
-    status: Literal["proposed", "approved", "rejected", "executed", "verified", "reversed"]
+    status: Literal["proposed", "approved", "rejected", "withdrawn", "executed", "verified", "reversed"]
     reason: Text
     evidence: Text
     impact: Text
@@ -118,7 +121,7 @@ class Action(Contract):
     @model_validator(mode="after")
     def check_details(self) -> Self:
         # This checks a record's consistency. It never authorises an operation.
-        needs_approval = self.status not in ("proposed", "rejected")
+        needs_approval = self.status not in ("proposed", "rejected", "withdrawn")
         if needs_approval != bool(self.approved_by) or self.requested_by == self.approved_by:
             raise ValueError("invalid independent approval")
         if self.action_type == "refund":

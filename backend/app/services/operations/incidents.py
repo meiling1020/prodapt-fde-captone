@@ -6,16 +6,19 @@ from collections import defaultdict
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import select
+from sqlalchemy import case, func, literal, or_, select
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.orm import Session
 
 from ...database import open_database
-from ...models import IncidentRevision, ReportOriginal, SourceEvent
+from ...models import IncidentRevision, ReportOriginal, ServiceZone, SourceEvent, StoredTrip, Ticket
+from ..evidence.geography import registered_city
+from .windows import Window, window_start
 from ..audit import store_traces, trace_event
 
 EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 BOUNDARY = timedelta(minutes=5)
+WINDOW_MINUTES = 30
 
 # A symptom can have several explanations. Service and signal are independent
 # evidence, so an ambiguous symptom alone can leave multiple candidates tied.
@@ -37,6 +40,11 @@ class ZoneGroup:
     alerts: list[str] = field(default_factory=list)
     tickets: list[str] = field(default_factory=list)
     linked_windows: list[str] = field(default_factory=list)
+    reports: list[str] = field(default_factory=list)
+
+    @property
+    def ticket_count(self):
+        return len(self.tickets) + len(self.reports)
 
 
 @dataclass
@@ -54,9 +62,10 @@ class Incident:
     ranked_causes: list[dict]
     uncertainty: str
     root_cause_confirmed: bool = False
+    news: list[str] = field(default_factory=list)
 
 
-def rank(service, family, tickets, payments):
+def rank(service, family, tickets, payments, news=0):
     """Return evidence points, not probabilities or a confirmed diagnosis."""
     candidates = []
     for cause, (expected_service, signals) in RULES.items():
@@ -71,6 +80,8 @@ def rank(service, family, tickets, payments):
                 support.append("matching_tickets")
             if payments and service == "payments":
                 support.append("payment_activity")
+            if news:
+                support.append("public_news_match")
         candidates.append(dict(cause=cause, score=len(support), evidence=support))
     candidates.sort(key=lambda c: (-c["score"], c["cause"]))
     if not candidates:
@@ -84,22 +95,60 @@ def token(parts):
     return hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest()
 
 
+def workbench_signals():
+    """Project explicit support symptoms and use the linked trip for coarse geography."""
+    city = registered_city(StoredTrip.provenance).correlate(StoredTrip).scalar_subquery()
+    # Routed imports already have an explicit family. Do not infer a second one from their prose.
+    routed = SourceEvent.payload["workbench_id"].as_string()
+    routed_ids = select(routed).where(SourceEvent.source == "tickets", routed.is_not(None))
+    text = func.lower(ReportOriginal.description)
+    payment = (Ticket.category == "payment") & or_(
+        *(text.contains(phrase) for phrase in ("timed out", "timeout", "payment outage", "payment failed",
+                                               "charged twice", "double charged", "duplicate charge")))
+    maps = (Ticket.category == "route") & or_(
+        *(text.contains(phrase) for phrase in ("map error", "map data error", "route offset", "navigation outage")))
+    return select(
+        literal("reports").label("source"), Ticket.id.label("reference"),
+        ReportOriginal.reported_at.label("event_time"), StoredTrip.id.label("trip_id"),
+        ServiceZone.city.label("city"), ServiceZone.code.label("zone"),
+        case((payment, "payments"), else_="maps").label("service"),
+        case((payment, "timeout_retry"), else_="route_offset").label("family"),
+    ).select_from(Ticket).join(ReportOriginal, ReportOriginal.ticket_id == Ticket.id).join(
+        StoredTrip, StoredTrip.id == ReportOriginal.trip_id).join(
+        ServiceZone, (ServiceZone.city == city) & (ServiceZone.code == StoredTrip.pickup_zone)
+    ).where(Ticket.id.not_in(routed_ids), Ticket.access_label == "support", Ticket.deleted_at.is_(None), payment | maps)
+
+
+def routed_tickets(*columns):
+    """Use ledger routing only for a published, active Workbench report on the same trip."""
+    payload = SourceEvent.payload
+    city = registered_city(StoredTrip.provenance).correlate(StoredTrip).scalar_subquery()
+    return (select(*columns).select_from(SourceEvent)
+            .join(Ticket, Ticket.id == payload["workbench_id"].as_string())
+            .join(ReportOriginal, ReportOriginal.ticket_id == Ticket.id)
+            .outerjoin(StoredTrip, StoredTrip.id == ReportOriginal.trip_id)
+            .where(SourceEvent.source == "tickets", SourceEvent.processed_at.is_not(None),
+                   SourceEvent.trip_id == ReportOriginal.trip_id, payload["access_label"].as_string().is_(None),
+                   Ticket.access_label == "support", Ticket.deleted_at.is_(None),
+                   (StoredTrip.id.is_(None)) | (city == payload["city"].as_string())))
+
+
 def signals(db):
     # Do not load narrative text, coordinates, rider identities or payment amounts.
     payload = SourceEvent.payload
-    return db.execute(select(
-        SourceEvent.source, SourceEvent.reference, SourceEvent.event_time, SourceEvent.trip_id,
-        payload["city"].as_string().label("city"), payload["zone"].as_string().label("zone"),
-        payload["service"].as_string().label("service"),
-        payload["error_family"].as_string().label("family"),
-    ).where(SourceEvent.source.in_(("alerts", "tickets", "payments")),
-            SourceEvent.processed_at.is_not(None)).order_by(
-                SourceEvent.source, SourceEvent.event_time, SourceEvent.reference))
+    routing = (payload["city"].as_string().label("city"), payload["zone"].as_string().label("zone"),
+               payload["service"].as_string().label("service"), payload["error_family"].as_string().label("family"))
+    ledger = select(SourceEvent.source, SourceEvent.reference, SourceEvent.event_time, SourceEvent.trip_id,
+                    *routing).where(SourceEvent.source.in_(("alerts", "payments", "incident_news")),
+                                    SourceEvent.processed_at.is_not(None))
+    contacts = routed_tickets(SourceEvent.source, Ticket.id, ReportOriginal.reported_at, ReportOriginal.trip_id, *routing)
+    return db.execute(ledger.union_all(contacts, workbench_signals()).order_by("source", "event_time", "reference"))
 
 
 def collect(db, width):
     groups = defaultdict(dict)
     payments = defaultdict(list)
+    news = defaultdict(list)
     for row in signals(db):
         at = datetime.fromisoformat(row.event_time)
         # Intervals include the start and exclude the end, regardless of arrival time.
@@ -107,15 +156,21 @@ def collect(db, width):
         if row.source == "payments":
             payments[start, row.trip_id].append(row.reference)
             continue
+        if row.source == "incident_news":
+            news[row.city, row.service, row.family, start].append(row.reference)
+            continue
         if not all((row.city, row.zone, row.service, row.family)):
             continue  # Restricted safety tickets have no ordinary routing metadata.
         key = (row.city, row.service, row.family, start, row.zone)
+        if row.source == "reports" and row.service == "payments" and key not in groups:
+            # A report joins one payment signature when both alert families exist.
+            key = (row.city, row.service, "timeout", start, row.zone)
         # Alerts are read first. Ignore unmatched tickets without retaining
         # thousands of ordinary support enquiries in memory.
         if row.source == "alerts" or key in groups:
             groups[key][row.source, row.reference] = (at, row.trip_id)
 
-    return groups, payments
+    return groups, payments, news
 
 
 def group_zones(groups, width):
@@ -127,9 +182,9 @@ def group_zones(groups, width):
         city, service, family, start, zone = key
         group = ZoneGroup(zone)
         for kind, ref in members:
-            (group.alerts if kind == "alerts" else group.tickets).append(ref)
+            getattr(group, kind).append(ref)
         local[key] = group
-        if service == "payments" and family == "timeout_retry" and group.tickets:
+        if service == "payments" and family == "timeout_retry" and group.ticket_count:
             shared[city, service, family, start].append(key)
         else:
             buckets[key].append(key)
@@ -163,19 +218,31 @@ def group_zones(groups, width):
     return local, buckets
 
 
-def correlate(db, window_minutes=30, *, record=True, traces: list[dict] | None = None):
+def board_incidents(items, window: Window, end: datetime, city: str | None = None):
+    """Filter after correlation so boundaries never split a group."""
+    start = window_start(window, end)
+    return [item for item in items if item.city in ("Bengaluru", "NYC")
+            and (city is None or item.city == city)
+            and (start is None or start <= item.start < end)]
+
+
+def correlate(db, window_minutes=WINDOW_MINUTES, *, record=True, traces: list[dict] | None = None,
+              cities: set[str] | None = None):
     """Build a deterministic snapshot and stage its audit in the caller's transaction."""
     if type(window_minutes) is not int or not 1 <= window_minutes <= 1440:
         raise ValueError("Window must be 1 to 1440 whole minutes")
     width = timedelta(minutes=window_minutes)
-    groups, payments = collect(db, width)
+    groups, payments, news = collect(db, width)
     local, buckets = group_zones(groups, width)
     incidents = []
     for bucket, keys in buckets.items():
         city, service, family, start, scope = bucket
+        # Apply assignments before producing counts, traces or membership revisions.
+        if cities is not None and city not in cities:
+            continue
         zones = [local[k] for k in sorted(keys)]
         alerts = sum(len(z.alerts) for z in zones)
-        tickets = sum(len(z.tickets) for z in zones)
+        tickets = sum(z.ticket_count for z in zones)
         # A payment event linked to many tickets is one observation. Settlement
         # reconciliation and identification of affected riders belong to RHC-012.
         payment_ids = set()
@@ -184,25 +251,33 @@ def correlate(db, window_minutes=30, *, record=True, traces: list[dict] | None =
                 for (_, trip) in groups[key].values():
                     if trip:
                         payment_ids.update(payments.get((start, trip), ()))
-        causes, uncertainty = rank(service, family, tickets, len(payment_ids))
+        news_family = "timeout_retry" if service == "payments" and family == "timeout" else family
+        articles = news.get((city, service, news_family, start), [])
+        causes, uncertainty = rank(service, family, tickets, len(payment_ids), len(articles))
         # A time window and its anchor zone identify the incident.
         prefix = [city, service, family, start.isoformat(), window_minutes]
         identity = token([*prefix, scope])
         item = Incident(identity, city, service, family, start, start+width, zones,
-                        alerts, tickets, len(payment_ids), causes, uncertainty)
+                        alerts, tickets, len(payment_ids), causes, uncertainty, news=articles)
         incidents.append(item)
         if traces is not None:
             # Link only stored reports whose trips occur in this incident's member evidence.
             trip_ids = {trip for key in keys for _, trip in groups[key].values() if trip}
             if trip_ids:
-                known_tickets = db.scalars(select(ReportOriginal.ticket_id).where(ReportOriginal.trip_id.in_(trip_ids)))
+                known_tickets = db.scalars(select(ReportOriginal.ticket_id).join(Ticket).where(
+                    ReportOriginal.trip_id.in_(trip_ids), Ticket.access_label == "support", Ticket.deleted_at.is_(None)))
                 traces.extend(trace_event("correlation", "matched", ticket_id=ticket_id, incident_id=identity)
                               for ticket_id in known_tickets)
         # Read-only retrieval must not create an incident revision.
         if not record:
             continue
         # Store only digests and counts. A replay leaves the audit unchanged.
-        version = token([[asdict(z) for z in zones], sorted(payment_ids)])
+        # Preserve pre-feed digests when an older incident has no new evidence.
+        zone_versions = [{k: v for k, v in asdict(z).items() if k != "reports" or v} for z in zones]
+        version_parts = [zone_versions, sorted(payment_ids)]
+        if articles:
+            version_parts.append(articles)
+        version = token(version_parts)
         # A late burst can change the anchor of a merged incident. Check all
         # participating zones before classifying this revision as new.
         anchors = [token([*prefix, z.zone]) for z in zones]
@@ -226,8 +301,9 @@ if __name__ == "__main__":
         store_traces(engine, traces)
         for item in results:
             summary = asdict(item)
-            summary["zones"] = [dict(zone=z.zone, alerts=len(z.alerts), tickets=len(z.tickets),
+            summary["zones"] = [dict(zone=z.zone, alerts=len(z.alerts), tickets=z.ticket_count,
                                      linked_windows=z.linked_windows) for z in item.zones]
+            summary["news"] = len(item.news)
             print(json.dumps(summary, default=str))
     finally:
         engine.dispose()

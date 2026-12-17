@@ -28,7 +28,7 @@ TOOLS = {
     "ticket_summary": "Read the selected Support ticket's title, category, status and assignment.",
     "policy_search": "Find verified fare clauses applicable to the assigned case.",
     "trip_summary": "Read coarse pickup and drop-off zones and trip duration.",
-    "gps_consistency": "Check for implausible speed between consecutive GPS samples.",
+    "gps_consistency": "Check implausible GPS legs and their movement pattern.",
     "route_summary": "Read distance, duration and GPS quality without coordinates.",
     "fare_breakdown": "Read the fare estimate and billed components.",
     "payment_status": "Read payment states and amounts without payment identifiers.",
@@ -156,7 +156,10 @@ def project(db, scope, name, routes):
         if route is None:
             return {"status": "needs_review"}
         if name == "gps_consistency":
-            return {"implausible_legs": route.implausible_legs}
+            signals = {"implausible_legs": route.implausible_legs}
+            if route.jump_pattern:
+                signals["pattern"] = route.jump_pattern
+            return signals
         return route.summary()
     elif name == "fare_breakdown":
         fare = db.get(SourceEvent, ("fares", scope.trip_id))
@@ -188,9 +191,12 @@ async def connect(engine, session_token, *, agent, task, ticket_id, routes=None)
     if routes is None:
         routes = {}
     token_hash = digest(session_token)
-    with Session(engine) as db:
-        account = session_account(db, token_hash)
-        scope = binding(db, account, agent, task, ticket_id)
+    def load_scope():
+        with Session(engine) as db:
+            account = session_account(db, token_hash)
+            return binding(db, account, agent, task, ticket_id)
+
+    scope = await to_thread.run_sync(load_scope)
     args = {"ticket_id": ticket_id, "evidence_version": scope.evidence_version}
     if scope.trip_id:
         args["trip_id"] = scope.trip_id
@@ -241,15 +247,15 @@ async def connect(engine, session_token, *, agent, task, ticket_id, routes=None)
                 else:
                     candidate = project(db, current, name, routes)
                 if name == "policy_search" and "policy" in candidate:
-                    # Recheck the live session and source after potentially slow ranking.
-                    with Session(engine) as fresh:
-                        live = session_account(fresh, token_hash)
-                        if binding(fresh, live, agent, task, ticket_id) != scope:
-                            raise PermissionError
-                        source = fare_source(fresh, scope)
-                        if (not source or source[0] != candidate["policy"]
-                                or not candidate["citations"] or not set(candidate["citations"]) <= set(source[1])):
-                            raise PermissionError
+                    # Check a fresh snapshot without holding a second pooled connection.
+                    db.rollback()
+                    live = session_account(db, token_hash)
+                    if binding(db, live, agent, task, ticket_id) != scope:
+                        raise PermissionError
+                    source = fare_source(db, scope)
+                    if (not source or source[0] != candidate["policy"]
+                            or not candidate["citations"] or not set(candidate["citations"]) <= set(source[1])):
+                        raise PermissionError
                 result = candidate
             except (HTTPException, PermissionError, ValueError, KeyError, TypeError):
                 pass

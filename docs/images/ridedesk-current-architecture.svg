@@ -1,0 +1,128 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900" role="img" aria-labelledby="title desc">
+  <title id="title">RideDesk current architecture</title>
+  <desc id="desc">The React console and operational inputs enter one FastAPI application. Direct safety routing, incident analysis, four LangGraph agents and independently approved simulated actions share an application SQLite database. Read-only MCP, hybrid retrieval and guarded generation support the workflows. Pinecone and OpenAI are optional hosted services. Qwen runs locally. A separate publisher feeds aggregate metrics to Prometheus and Grafana.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M1 1 9 5 1 9" fill="none" stroke="#64748b" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="optionalArrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M1 1 9 5 1 9" fill="none" stroke="#6b56a1" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <style>
+      text { font-family: Inter, "Helvetica Neue", Arial, sans-serif; fill: #13253e; }
+      .title { font-size: 44px; font-weight: 750; letter-spacing: -1.2px; }
+      .subtitle { font-size: 20px; fill: #435672; }
+      .label { font-size: 14px; font-weight: 750; letter-spacing: 1.2px; fill: #314d79; }
+      .head { font-size: 21px; font-weight: 720; letter-spacing: -0.25px; }
+      .body { font-size: 16px; fill: #3f526c; }
+      .caption { font-size: 14px; fill: #435672; }
+      .darkHead { font-size: 21px; font-weight: 720; fill: #fff; }
+      .darkBody { font-size: 16px; fill: #e6eefc; }
+      .card { fill: #fff; stroke: #b9c9dd; stroke-width: 1.5; }
+      .external { fill: #faf7ff; stroke: #c8bce3; stroke-width: 1.5; }
+      .flow { fill: none; stroke: #64748b; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; marker-end: url(#arrow); }
+      .optional { fill: none; stroke: #6b56a1; stroke-width: 2; stroke-dasharray: 6 5; stroke-linecap: round; stroke-linejoin: round; marker-end: url(#optionalArrow); }
+    </style>
+  </defs>
+
+  <rect width="1600" height="900" fill="#f8fafc"/>
+  <text x="60" y="68" class="title">RideDesk current architecture</text>
+  <text x="62" y="103" class="subtitle">Local prototype · One FastAPI application owns routing, evidence and approvals</text>
+
+  <rect x="60" y="135" width="534" height="78" rx="12" class="card"/>
+  <text x="82" y="167" class="head">React console</text>
+  <text x="82" y="191" class="body">Rider reporting · Support Workbench · Admin reviews · Driver views</text>
+  <rect x="618" y="135" width="544" height="78" rx="12" class="card"/>
+  <text x="640" y="167" class="head">Operational inputs</text>
+  <text x="640" y="191" class="body">Event API and feed sync · Trips, GPS, tickets, payments, alerts, news</text>
+
+  <rect x="60" y="238" width="1102" height="446" rx="18" fill="#eef4fc" stroke="#a8bddb" stroke-width="1.5"/>
+  <text x="83" y="266" class="label">FASTAPI APPLICATION PROCESS</text>
+  <rect x="82" y="285" width="1058" height="58" rx="10" fill="#17365c"/>
+  <text x="102" y="311" class="darkHead">API, session and access checks</text>
+  <text x="102" y="331" class="darkBody">HTTPS for protected routes · Validate inputs · Enforce role, assignment, region and ownership</text>
+
+  <path d="M391 213 V281" class="flow"/>
+  <path d="M890 213 V281" class="flow"/>
+  <path d="M207 343 V369" class="flow"/>
+  <path d="M474 343 V369" class="flow"/>
+  <path d="M741 343 V369" class="flow"/>
+  <path d="M1008 343 V369" class="flow"/>
+  <rect x="82" y="373" width="250" height="127" rx="10" fill="#ecf9f1" stroke="#a6d4b7" stroke-width="1.5"/>
+  <text x="98" y="403" class="head">Safety intake</text>
+  <text x="98" y="433" class="body">Deterministic triage on intake</text>
+  <text x="98" y="455" class="body">Commit restricted S1 receipt</text>
+  <text x="98" y="477" class="body">Human review and later advice</text>
+
+  <rect x="349" y="373" width="250" height="127" rx="10" class="card"/>
+  <text x="365" y="403" class="head">4 LangGraph agents</text>
+  <text x="365" y="433" class="body">Support · Fraud · Safety</text>
+  <text x="365" y="455" class="body">Driver Compliance · Local OCR</text>
+  <text x="365" y="477" class="body">Support → Fraud GPS handoff</text>
+
+  <rect x="616" y="373" width="250" height="127" rx="10" class="card"/>
+  <text x="632" y="403" class="head">Incident operations</text>
+  <text x="632" y="433" class="body">Durable event intake and replay</text>
+  <text x="632" y="455" class="body">Correlate alerts and tickets</text>
+  <text x="632" y="477" class="body">Reconcile duplicate settlements</text>
+
+  <rect x="883" y="373" width="257" height="127" rx="10" fill="#fff8ed" stroke="#dfc6a0" stroke-width="1.5"/>
+  <text x="899" y="403" class="head">Human approvals</text>
+  <text x="899" y="433" class="body">Separate authorised approver</text>
+  <text x="899" y="455" class="body">Simulate refund or suspension</text>
+  <text x="899" y="477" class="body">Verify and audit the effect</text>
+
+  <path d="M474 500 V518 H232 V539" class="flow"/>
+  <path d="M715 500 V521 H586 V539" class="flow"/>
+  <path d="M803 500 V521 H958 V539" class="flow"/>
+  <rect x="82" y="543" width="326" height="93" rx="10" class="card"/>
+  <text x="99" y="573" class="head">Shared read-only MCP</text>
+  <text x="99" y="599" class="body">Scoped trip, fare, GPS and review tools</text>
+  <text x="99" y="620" class="body">Checks operator and agent permissions</text>
+
+  <rect x="433" y="543" width="321" height="93" rx="10" class="card"/>
+  <text x="450" y="573" class="head">Protected evidence retrieval</text>
+  <text x="450" y="599" class="body">MiniLM vectors + BM25 keyword ranking</text>
+  <text x="450" y="620" class="body">Fuse scoped ranks with RRF</text>
+  <path d="M408 587 H429" class="flow"/>
+
+  <rect x="779" y="543" width="361" height="93" rx="10" fill="#f5f1ff" stroke="#c8bce3" stroke-width="1.5"/>
+  <text x="796" y="573" class="head">Guarded generation</text>
+  <text x="796" y="599" class="body">Protected facts in · Validated output back</text>
+  <text x="796" y="620" class="body">OpenAI → local Qwen → rules or review</text>
+
+  <text x="1230" y="266" class="label">OPTIONAL SERVICES</text>
+  <rect x="1212" y="285" width="328" height="81" rx="10" class="external"/>
+  <text x="1230" y="316" class="head">OpenAI</text>
+  <text x="1230" y="341" class="body">Hosted primary model</text>
+  <rect x="1212" y="385" width="328" height="81" rx="10" class="external"/>
+  <text x="1230" y="416" class="head">Qwen 2.5 1.5B</text>
+  <text x="1230" y="441" class="body">Separate local HTTP model process</text>
+  <rect x="1212" y="521" width="328" height="115" rx="10" class="external"/>
+  <text x="1230" y="552" class="head">Pinecone</text>
+  <text x="1230" y="578" class="body">Hosted synthetic policy vectors</text>
+  <text x="1230" y="601" class="body">and scoped incident-ticket vectors</text>
+
+  <path d="M1140 573 H1178 V325 H1208" class="optional"/>
+  <path d="M1178 425 H1208" class="optional"/>
+  <path d="M746 636 V665 H1194 V578 H1208" class="optional"/>
+
+  <rect x="60" y="723" width="681" height="113" rx="12" class="card"/>
+  <text x="82" y="755" class="head">Application SQLite database</text>
+  <text x="82" y="784" class="body">Restricted reports and evidence · Durable events · Tickets and Safety queue</text>
+  <text x="82" y="807" class="body">Approvals and simulated outcomes · Audit events and protected traces</text>
+  <path d="M395 684 V719" class="flow"/>
+
+  <rect x="761" y="723" width="401" height="113" rx="12" class="card"/>
+  <text x="782" y="755" class="head">Local SQLite vector cache</text>
+  <text x="782" y="784" class="body">Derived MiniLM embeddings</text>
+  <text x="782" y="807" class="body">Local cosine search · BM25 fallback</text>
+  <path d="M610 636 V702 H958 V719" class="flow"/>
+
+  <rect x="1212" y="723" width="328" height="113" rx="12" class="card"/>
+  <text x="1230" y="755" class="head">Operations monitoring</text>
+  <text x="1230" y="782" class="body">Read-only SQLite snapshot publisher</text>
+  <text x="1230" y="806" class="body">Prometheus → Grafana aggregates</text>
+
+  <text x="62" y="871" class="caption">Diagram shows the current local implementation. Solid arrows show core dependencies. Dashed arrows show optional provider calls.</text>
+</svg>

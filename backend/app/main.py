@@ -1,22 +1,25 @@
 """Local ride-hailing copilot API."""
 
 import asyncio
-from contextlib import asynccontextmanager
+import os
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 from time import monotonic
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from .agents.safety import worker as safety_worker
 from .database import open_database
-from .routers import auth, drivers
+from .routers import auth, drivers, ridedesk
 from .routers.operations import audit, incidents, policies
 from .routers.reviews import compliance, sensitive_actions, unmask
 from .routers.tickets import intake_reports, safety, ticket_replies, ticket_workbench
+from .services.local_slm import serve_local_slm
 from .services.operations.ingest import drain
+from .security.regions import select_region
 
 
 def create_app(database_path: Path | None = None) -> FastAPI:
@@ -25,21 +28,21 @@ def create_app(database_path: Path | None = None) -> FastAPI:
     async def lifespan(app: FastAPI):
         """Open the database at startup and release its connections at shutdown."""
         app.state.engine = open_database(database_path)
-        screening = None
-        stop_screening = asyncio.Event()
+        workers = []
         try:
             # Resume committed evidence after an interrupted local import.
             drain(app.state.engine)
-            screening = asyncio.create_task(safety_worker(app.state.engine, stop_screening))
+            workers.append(asyncio.create_task(safety_worker(app.state.engine)))
+            if os.getenv("RIDEDESK_START_SLM") == "1":
+                workers.append(asyncio.create_task(serve_local_slm()))
             yield
         finally:
-            # A threadpool database operation can outlive cancellation of its caller.
-            stop_screening.set()
-            try:
-                if screening is not None:
-                    await screening
-            finally:
-                app.state.engine.dispose()
+            for worker in workers:
+                worker.cancel()
+            for worker in workers:
+                with suppress(asyncio.CancelledError):
+                    await worker
+            app.state.engine.dispose()
 
     api = FastAPI(title="Ride-hailing copilot", lifespan=lifespan)
 
@@ -68,18 +71,20 @@ def create_app(database_path: Path | None = None) -> FastAPI:
         """Report process liveness without inspecting credentials or external services."""
         return {"status": "ok"}
 
-    api.include_router(incidents.router)
-    api.include_router(policies.router)
+    regional = [Depends(select_region)]
+    api.include_router(ridedesk.router, dependencies=regional)
+    api.include_router(incidents.router, dependencies=regional)
+    api.include_router(policies.router, dependencies=regional)
     api.include_router(auth.router)
     api.include_router(drivers.router)
-    api.include_router(ticket_workbench.router)
+    api.include_router(ticket_workbench.router, dependencies=regional)
     api.include_router(intake_reports.router)
-    api.include_router(ticket_replies.router)
-    api.include_router(safety.router)
-    api.include_router(unmask.router)
-    api.include_router(compliance.router)
-    api.include_router(sensitive_actions.router)
-    api.include_router(audit.router)
+    api.include_router(ticket_replies.router, dependencies=regional)
+    api.include_router(safety.router, dependencies=regional)
+    api.include_router(unmask.router, dependencies=regional)
+    api.include_router(compliance.router, dependencies=regional)
+    api.include_router(sensitive_actions.router, dependencies=regional)
+    api.include_router(audit.router, dependencies=regional)
     return api
 
 

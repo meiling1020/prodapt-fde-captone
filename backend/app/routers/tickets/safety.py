@@ -1,15 +1,17 @@
 """Restricted queue for assigned reviewers and cases awaiting assignment."""
 
 from datetime import datetime, timezone
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ...agents.safety import answer_question, review, snapshot
 from ...database import get_db
-from ...models import Account, AuditEvent, ReportOriginal, Role, SafetyAdvisory, SafetyQueueItem, SuspensionReview, Ticket
+from ...models import Account, AuditEvent, ReportOriginal, RestrictedSampleContact, Role, SafetyAdvisory, SafetyQueueItem, SafetySeverityChange, SuspensionReview, Ticket
+from ...security.regions import ticket_scope
 from ...security.access import COOKIE, current_account, digest, permissions, session_account
 from ...services.audit import record_access_denial
 from ...services.tickets import severity_suggestion
@@ -40,6 +42,12 @@ def safety_queue(account: Account = Depends(safety_reader), db: Session = Depend
     return {"items": visible_safety_items(account, db)}
 
 
+def severity_version():
+    return select(func.coalesce(func.max(SafetySeverityChange.id), 0)).where(
+        SafetySeverityChange.ticket_id == SafetyQueueItem.ticket_id
+    ).correlate(SafetyQueueItem).scalar_subquery()
+
+
 def visible_safety_items(account: Account, db: Session):
     safety_admin(account)
     # Project the missing-trip flag and review availability without loading their contents.
@@ -47,23 +55,23 @@ def visible_safety_items(account: Account, db: Session):
                 if reviewer.active and "safety_team" in permissions(reviewer)]
     rows = db.execute(
         select(SafetyQueueItem, ReportOriginal.needs_trip_follow_up, Ticket, SafetyAdvisory.status,
-               SuspensionReview.ticket_id.is_not(None))
+               SuspensionReview.ticket_id.is_not(None), severity_version())
         .join(Ticket, SafetyQueueItem.ticket_id == Ticket.id)
         .join(ReportOriginal, ReportOriginal.ticket_id == Ticket.id)
         .outerjoin(SafetyAdvisory, SafetyAdvisory.ticket_id == Ticket.id)
         .outerjoin(SuspensionReview, SuspensionReview.ticket_id == Ticket.id)
-        .where(Ticket.deleted_at.is_(None), Ticket.access_label == "safety", (Ticket.assigned_to == account.id) | Ticket.assigned_to.is_(None)
+        .where(ticket_scope(db), Ticket.deleted_at.is_(None), Ticket.access_label == "safety", (Ticket.assigned_to == account.id) | Ticket.assigned_to.is_(None)
                | Ticket.assigned_to.not_in(eligible))
         .order_by((SafetyQueueItem.severity == "S1").desc().nulls_last(),
                   SafetyQueueItem.queue_deadline.asc().nulls_last(), SafetyQueueItem.validated_at)
     )
     items = []
-    for item, missing_trip, ticket, advisory, has_driver_review in rows:
+    for item, missing_trip, ticket, advisory, has_driver_review, revision in rows:
         owner = ticket.assigned_to
         target = deadline_for(datetime.fromisoformat(item.validated_at), item.severity, review=True)
-        related = db.get(Ticket, item.follow_up_ticket_id) if item.follow_up_ticket_id else None
+        related = db.scalar(select(Ticket).where(Ticket.id == item.follow_up_ticket_id, ticket_scope(db))) if item.follow_up_ticket_id else None
         items.append({
-            "ticket_id": item.ticket_id, "severity": item.severity,
+            "ticket_id": item.ticket_id, "severity": item.severity, "severity_version": revision,
             "title": ticket.title, "category": ticket.category, "status": ticket.status, "created_at": ticket.created_at,
             "reason": "needs_review" if item.reason == "advisory_review" and owner != account.id else item.reason,
             "validated_at": item.validated_at, "queue_received_at": item.queue_received_at,
@@ -91,7 +99,13 @@ def safety_report(ticket_id: str, account: Account = Depends(safety_reader), db:
     if report is None:
         record_access_denial(db, "safety_report", "assignment_check_failed", account.id)
         raise HTTPException(404, "Report unavailable")
-    return report_fields(report)
+    fields = report_fields(report)
+    if "phone_unmask" in permissions(account):
+        fields["phone_available"] = db.scalar(select(RestrictedSampleContact.ticket_id).where(
+            RestrictedSampleContact.ticket_id == ticket_id,
+            func.trim(RestrictedSampleContact.phone) != "",
+        )) is not None
+    return fields
 
 
 def suggestion_snapshot(engine, token_hash, ticket_id):
@@ -140,6 +154,7 @@ async def safety_guidance(ticket_id: str, request: Request):
 
 
 class SafetyQuestion(BaseModel):
+    previous_topic: Literal["severity", "severity_reason", "steps", "acknowledgement"] | None = None
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     question: str = Field(min_length=1, max_length=1000, repr=False)
 
@@ -147,7 +162,50 @@ class SafetyQuestion(BaseModel):
 @router.post("/safety/{ticket_id}/chat", dependencies=[Depends(require_same_origin), Depends(safety_reader)])
 async def safety_chat(ticket_id: str, body: SafetyQuestion, request: Request):
     # The Safety Agent verifies assignment through its read-only tool binding.
-    return await answer_question(request.app.state.engine, request.cookies[COOKIE], ticket_id, body.question)
+    return await answer_question(request.app.state.engine, request.cookies[COOKIE], ticket_id, body.question,
+                                 body.previous_topic, "previous_topic" in body.model_fields_set)
+
+
+class SeverityDecision(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    severity: Literal["S1", "S2", "S3", "S4"]
+    reason: Literal["report_review", "rider_update", "new_evidence", "classification_correction"]
+    expected_version: int = Field(ge=0)
+    expected_severity: Literal["S1", "S2", "S3", "S4"] | None
+
+
+@router.post("/safety/{ticket_id}/severity", dependencies=[Depends(require_same_origin)])
+def set_severity(ticket_id: str, body: SeverityDecision, request: Request, db: Session = Depends(get_db)):
+    actor_id = None
+    try:
+        with db.begin():
+            db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+            actor = session_account(db, digest(request.cookies.get(COOKIE, "")))
+            actor_id = actor.id
+            safety_admin(actor)
+            row = db.execute(select(SafetyQueueItem, severity_version()).join(
+                Ticket, Ticket.id == SafetyQueueItem.ticket_id
+            ).where(Ticket.id == ticket_id, ticket_scope(db), Ticket.deleted_at.is_(None),
+                    Ticket.access_label == "safety", Ticket.assigned_to == actor.id)).one_or_none()
+            if not row:
+                raise HTTPException(404, "Report unavailable")
+            item, version = row
+            if version != body.expected_version or item.severity != body.expected_severity:
+                raise HTTPException(409, "Severity changed. Refresh the ticket before reviewing it again.")
+            if item.severity == body.severity:
+                raise HTTPException(422, "Choose a different severity.")
+            db.add(SafetySeverityChange(
+                ticket_id=ticket_id, actor_id=actor.id, previous_severity=item.severity,
+                severity=body.severity, reason=body.reason, occurred_at=datetime.now(timezone.utc).isoformat(),
+            ))
+            # Keep the original routing evidence. Only the current priority and review target change.
+            item.severity = body.severity
+            return {"ticket_id": ticket_id, "severity": item.severity}
+    except HTTPException as error:
+        if error.status_code in (401, 403, 404):
+            record_access_denial(db, "safety_queue", "assigned_safety_reviewer_required", actor_id)
+        raise
 
 
 def review_write(ticket_id, request, db, *, claim):

@@ -11,14 +11,14 @@
   },
   "backend/app/services/tickets/reply_drafts.py": {
     "Hex High Entropy String": {
-      "02926fbfb2cf5440a2378880964e838c1a09d6fa848293f797d7344def06f00b": "approved synthetic policy text checksum",
-      "0ff947909bd0a69aae0d206e07f8811061142379c592b0d669a71b016a55debf": "approved synthetic policy text checksum",
-      "1497c1402e9ff6ef7cbfc5b6692a3ee1ec02c3cad768ff4f5aff675b98bb20c7": "approved synthetic policy text checksum",
-      "1607d36755e7e956e24e3b1bf6d7052b08ec6fda4a4b4b78ec98593549a05bd8": "approved synthetic policy text checksum",
-      "57a38072cccb1a26f8f22a3d6559390ba49adf8555bd82df1d9d93d76fa40dff": "approved synthetic policy text checksum",
-      "af417c221195d7836768e3cebcedf9398be34b23503425c1f967ee431ee2fead": "approved synthetic policy text checksum",
-      "b7e951c00728a0e3e1e30b984b503360ceb30b24ccd1df65b1bd6942b332a33b": "approved synthetic policy text checksum",
-      "e2ced6bda8d6d978c2d8c93b6279809cc0796212193000cecbd0fbe3d465964d": "approved synthetic policy text checksum"
+      "02926fbfb2cf5440a2378880964e838c1a09d6fa848293f797d7344def06f00b": "public policy checksum",
+      "0ff947909bd0a69aae0d206e07f8811061142379c592b0d669a71b016a55debf": "public policy checksum",
+      "1497c1402e9ff6ef7cbfc5b6692a3ee1ec02c3cad768ff4f5aff675b98bb20c7": "public policy checksum",
+      "1607d36755e7e956e24e3b1bf6d7052b08ec6fda4a4b4b78ec98593549a05bd8": "public policy checksum",
+      "57a38072cccb1a26f8f22a3d6559390ba49adf8555bd82df1d9d93d76fa40dff": "public policy checksum",
+      "af417c221195d7836768e3cebcedf9398be34b23503425c1f967ee431ee2fead": "public policy checksum",
+      "b7e951c00728a0e3e1e30b984b503360ceb30b24ccd1df65b1bd6942b332a33b": "public policy checksum",
+      "e2ced6bda8d6d978c2d8c93b6279809cc0796212193000cecbd0fbe3d465964d": "public policy checksum"
     }
   },
   "data/samples/demo_setup.json": {
@@ -47,28 +47,30 @@
   },
   "data/samples/policy-rag/manifest.json": {
     "Hex High Entropy String": {
-      "38aea190abf5eb44dc8d7be321bde623229b5b8891cf14d1dadca40db8f6f77f": "bundled synthetic policy PDF checksum",
-      "3baa89e70942857a852e7aab36ccde7f35658ddbf0a270945b73ad2fb939f458": "bundled synthetic policy PDF checksum",
-      "53ad08e83c57ee402e4d014678ca503f298c6d37784e0e19aeac1f87c59303a3": "bundled synthetic policy PDF checksum",
-      "57bd5a0f6f13eab344e031b1c465f406030fe50608dd09c665e7dd9ab63c19ac": "bundled synthetic policy PDF checksum",
-      "6cee64e3946ec791271bbf9bd93cbe0d7ebf0f829213067a890d1697caaffa0d": "bundled synthetic policy PDF checksum",
-      "6f26318bda9024a8d135bd22015440678a534057ef1c38600fc74200f7994d86": "bundled synthetic policy PDF checksum",
-      "8f3e17041b9f9d5d24b9e4a4537f10099867f6f6aecda84a5ff01137c209343a": "bundled synthetic policy PDF checksum",
-      "9cd9b38d5317fef11ed73afb17604ad276e56d9451634287a6d07e33d8655819": "bundled synthetic policy PDF checksum",
-      "b49c22893604916db6a45dc080db99a5a2cfedd44936a56a0c26b703a6a14619": "bundled synthetic policy PDF checksum",
-      "be54d2a0bc659f540dbbb2e480e53fe919724ce0512ae93d89b5e36956881d58": "bundled synthetic policy PDF checksum",
-      "cf05cde468ff1fe289cf581903ad3c02e0bb119413b0c192736e863b7c0e49b0": "bundled synthetic policy PDF checksum",
-      "d5afe34cd715cb9a9d0043cff0304b7bbe55617b2197cff9d598f995822fcd4e": "bundled synthetic policy PDF checksum",
-      "f5ec7dca7d9343411b7d5651e29ea1e4aac372978d620696ef824f9f1e852875": "bundled synthetic policy PDF checksum"
+      "38aea190abf5eb44dc8d7be321bde623229b5b8891cf14d1dadca40db8f6f77f": "public policy checksum",
+      "3baa89e70942857a852e7aab36ccde7f35658ddbf0a270945b73ad2fb939f458": "public policy checksum",
+      "53ad08e83c57ee402e4d014678ca503f298c6d37784e0e19aeac1f87c59303a3": "public policy checksum",
+      "57bd5a0f6f13eab344e031b1c465f406030fe50608dd09c665e7dd9ab63c19ac": "public policy checksum",
+      "6cee64e3946ec791271bbf9bd93cbe0d7ebf0f829213067a890d1697caaffa0d": "public policy checksum",
+      "6f26318bda9024a8d135bd22015440678a534057ef1c38600fc74200f7994d86": "public policy checksum",
+      "8f3e17041b9f9d5d24b9e4a4537f10099867f6f6aecda84a5ff01137c209343a": "public policy checksum",
+      "9cd9b38d5317fef11ed73afb17604ad276e56d9451634287a6d07e33d8655819": "public policy checksum",
+      "b49c22893604916db6a45dc080db99a5a2cfedd44936a56a0c26b703a6a14619": "public policy checksum",
+      "be54d2a0bc659f540dbbb2e480e53fe919724ce0512ae93d89b5e36956881d58": "public policy checksum",
+      "cf05cde468ff1fe289cf581903ad3c02e0bb119413b0c192736e863b7c0e49b0": "public policy checksum",
+      "d5afe34cd715cb9a9d0043cff0304b7bbe55617b2197cff9d598f995822fcd4e": "public policy checksum",
+      "f5ec7dca7d9343411b7d5651e29ea1e4aac372978d620696ef824f9f1e852875": "public policy checksum"
     }
   },
-  "scripts/evaluate_quality.py": {
-    "Secret Keyword": {
-      "0ba6213189466365addd78211016a2ac678b6bf3dc47dbd8d75043422e3aba47": "disabled synthetic evaluation account hash placeholder"
-    },
+  "scripts/evaluation/evaluate_quality.py": {
     "Hex High Entropy String": {
-      "011d0d69b6ce36937a407488b593b50e44a23d0f0b4ed42f764ef0d5e8f4d97a": "verified SHA-256 of a frozen synthetic Safety snapshot manifest",
-      "1170a70925468ccd54c327e525fbc479741735fb838265e4fb51ed515766e8bb": "verified SHA-256 of a frozen synthetic Safety snapshot manifest"
+      "183562cbb96c04900ed47e8d28cbac2ab45f18493c3e241d6119fdb906ec12ce": "Verified SHA-256 of safety-gold-first-30-v2/reviewed.csv for the Safety regression",
+      "2a6ba698ec830f3f7e9761130f6d87a90b5b147bae79e2dc9328bae4041cb120": "Verified SHA-256 of safety-gold-first-30-v2/inputs.jsonl for the Safety regression",
+      "49a2e1cd23e06c0b3aa44b9e546e5e6c65a177acca0b42891d9348e10c503786": "Verified SHA-256 of safety-sv3-follow-up-30/reviewed.csv for the Safety regression",
+      "d35bdc9aa05900139dd9c7f2a323dc615427045deb371aa1354cf957e4e9398f": "Verified SHA-256 of safety-sv3-follow-up-30/inputs.jsonl for the Safety regression"
+    },
+    "Secret Keyword": {
+      "0ba6213189466365addd78211016a2ac678b6bf3dc47dbd8d75043422e3aba47": "non-login fixture marker"
     }
   },
   "tests/conftest.py": {
@@ -76,19 +78,35 @@
       "6f0d7076a976e2a04ebd7ed48af158f81a78ec64d773ae082e838197b93332d0": "test environment variable name"
     }
   },
-  "tests/test_access.py": {
+  "tests/security/test_access.py": {
     "Secret Keyword": {
       "440d86d6cdd83440c07ec11bf60c56639b8bb064992f2bb1e70d47eddc903f9f": "disabled test account hash placeholder"
     }
   },
-  "tests/test_review_screens.py": {
+  "tests/reviews/test_review_screens.py": {
     "Secret Keyword": {
       "990b18c08083b47a01481d7b68ca95a6dfb2b26d0af75187c7a2a9657f83c227": "disabled test account hash placeholder"
     }
   },
-  "tests/test_search.py": {
+  "tests/evidence/test_search.py": {
     "Base64 High Entropy String": {
-      "855382b52a596017526ca54f6d5fabff8ee10d0396c0d9b5cce8d342e330f568": "synthetic retrieval fixture identifier"
+      "855382b52a596017526ca54f6d5fabff8ee10d0396c0d9b5cce8d342e330f568": "synthetic retrieval fixture identifier",
+      "128aa23d04ea78e73f968d33d571d58e435a43383376d4340a2c6b262a05e70d": "Test-only model names written to a temporary environment file"
+    }
+  },
+  "tests/operations/test_agent_monitoring.py": {
+    "Secret Keyword": {
+      "9390ec152dd184559ec3f90ef44b7bd6508fcc350c65bd6b253a9c55bf318eec": "Synthetic canary used by the mocked monitoring client"
+    }
+  },
+  "tests/tickets/test_chat_routing.py": {
+    "Secret Keyword": {
+      "6d0a06a5e966c2ce2d49904185c600b4b1ac13eeb0df66e3cf9851895a98dac9": "Placeholder API key supplied only to the mock chat transport"
+    }
+  },
+  "tests/tickets/test_intake.py": {
+    "Secret Keyword": {
+      "ff9f0f3040495092526671f202b21c7a9f382e08755d8030e081a1547c91fbc3": "Unusable password hash for synthetic assignment candidates"
     }
   }
 }

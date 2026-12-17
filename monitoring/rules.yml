@@ -1,0 +1,12 @@
+groups:
+  - name: ridedesk
+    rules:
+      - alert: SnapshotUnavailable
+        expr: up{job="ridedesk"} == 0 or absent(ridedesk_snapshot_timestamp_seconds) or time() - ridedesk_snapshot_timestamp_seconds > 60
+      - alert: LateS1Receipt
+        expr: increase(ridedesk_s1_late_receipts[5m]) > 0
+      - alert: EventBacklog
+        expr: ridedesk_oldest_pending_seconds > 60
+        for: 1m
+      - alert: IngestionErrors
+        expr: increase(ridedesk_ingestion_errors[5m]) / increase(ridedesk_ingestion_attempts[5m]) > 0.05

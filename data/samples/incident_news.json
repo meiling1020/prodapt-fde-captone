@@ -1,0 +1,37 @@
+{
+  "bengaluru-payment-retries": {
+    "city": "Bengaluru",
+    "service": "payments",
+    "error_family": "timeout_retry",
+    "occurred_at": "2026-12-12T12:37:00+00:00",
+    "sample_headline": "Payment retries spread across Bengaluru during the evening commute"
+  },
+  "bengaluru-map-offset": {
+    "city": "Bengaluru",
+    "service": "maps",
+    "error_family": "route_offset",
+    "occurred_at": "2026-12-12T11:42:00+00:00",
+    "sample_headline": "Bengaluru riders report navigation errors near pickup points"
+  },
+  "bengaluru-early-map-report": {
+    "city": "Bengaluru",
+    "service": "maps",
+    "error_family": "route_offset",
+    "occurred_at": "2026-12-12T11:02:00+00:00",
+    "sample_headline": "Early reports describe incorrect map routes in Bengaluru"
+  },
+  "nyc-payment-interruption": {
+    "city": "NYC",
+    "service": "payments",
+    "error_family": "timeout_retry",
+    "occurred_at": "2026-01-01T06:42:00+00:00",
+    "sample_headline": "New York riders report repeated payment timeouts after trips"
+  },
+  "nyc-map-offset": {
+    "city": "NYC",
+    "service": "maps",
+    "error_family": "route_offset",
+    "occurred_at": "2026-01-17T03:12:00+00:00",
+    "sample_headline": "Map data errors disrupt pickup directions in New York City"
+  }
+}

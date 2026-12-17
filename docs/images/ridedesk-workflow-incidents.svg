@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900" role="img" aria-labelledby="title desc">
+<title id="title">Incidents</title>
+<desc id="desc">A verified incident is scoped by city, zone, service, symptom and a 30-minute window. Rule ranking and hybrid search provide model evidence. A parallel settlement branch confirms duplicate payments.</desc>
+<defs>
+  <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M1 1 9 5 1 9" fill="none" stroke="#54708c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker>
+  <style>
+    text{font-family:Inter,"Helvetica Neue",Arial,sans-serif;fill:#152d47}
+    .ja{font-family:"Hiragino Sans","Yu Gothic","Noto Sans CJK JP",Meiryo,sans-serif}
+    .title{font-size:52px;font-weight:750;letter-spacing:-1.5px}
+    .title.ja{font-size:27px;letter-spacing:0;font-weight:630}
+    .head{font-size:30px;font-weight:720;letter-spacing:-.45px}
+    .head.ja{font-size:21px;letter-spacing:0;font-weight:590;fill:#38536f}
+    .sub{font-size:20px;font-weight:700;fill:#31577f}
+    .sub.ja{font-size:17px;font-weight:600}
+    .mini{font-size:22px;font-weight:650}
+    .mini.ja{font-size:17px;fill:#405975}
+    .stack{font-size:21px;font-weight:690;fill:#fff}
+    .stack.ja{font-size:17px;font-weight:500;fill:#e1ecfa}
+    .arrow,.join{fill:none;stroke:#54708c;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+    .arrow{marker-end:url(#arrow)}
+  </style>
+</defs>
+<rect width="1600" height="900" fill="#f8fafc"/>
+<text x="60" y="66" lang="en" xml:lang="en" class="title en">Incidents</text>
+<text x="60" y="104" lang="ja" xml:lang="ja" class="title ja">インシデント</text>
+<path d="M60 128h1480" stroke="#cfdae7" stroke-width="1.5"/>
+<g data-box="true">
+<rect x="60" y="162" width="1480" height="119" rx="14" fill="#ffffff" stroke="#c8d6e4" stroke-width="1.5"/>
+<rect x="81" y="197.5" width="48" height="48" rx="10" fill="#ffffff" stroke="#c8d6e4" stroke-width="1.5"/>
+<g transform="translate(90 206.5) scale(1.25)" fill="none" stroke="#395673" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></g>
+<text x="146" y="219.5" lang="en" xml:lang="en" class="head en">City · zone · service · symptom · 30 min</text>
+<text x="146" y="250.5" lang="ja" xml:lang="ja" class="head ja">都市・ゾーン・サービス・症状・30 分枠</text>
+</g>
+<text x="60" y="330" lang="en" xml:lang="en" class="sub en">Cause analysis</text>
+<text x="60" y="354" lang="ja" xml:lang="ja" class="sub ja">原因の分析</text>
+<text x="840" y="330" lang="en" xml:lang="en" class="sub en">Payment verification</text>
+<text x="840" y="354" lang="ja" xml:lang="ja" class="sub ja">決済の確認</text>
+<path class="arrow" d="M800 281 V306 H410 V375"/>
+<path class="arrow" d="M800 306 H1190 V375"/>
+<g data-box="true">
+<rect x="60" y="380" width="700" height="120" rx="14" fill="#edf4fc" stroke="#b8cde6" stroke-width="1.5"/>
+<rect x="81" y="416.0" width="48" height="48" rx="10" fill="#ffffff" stroke="#b8cde6" stroke-width="1.5"/>
+<g transform="translate(90 425.0) scale(1.25)" fill="none" stroke="#335b88" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"><path d="M4 20h16M7 16v-4m5 4V8m5 8V4"/></g>
+<text x="146" y="438.0" lang="en" xml:lang="en" class="head en">Rule scores + hybrid search</text>
+<text x="146" y="469.0" lang="ja" xml:lang="ja" class="head ja">ルールのスコアとハイブリッド検索</text>
+</g>
+<g data-box="true">
+<rect x="840" y="380" width="700" height="120" rx="14" fill="#edf4fc" stroke="#b8cde6" stroke-width="1.5"/>
+<rect x="861" y="416.0" width="48" height="48" rx="10" fill="#ffffff" stroke="#b8cde6" stroke-width="1.5"/>
+<g transform="translate(870 425.0) scale(1.25)" fill="none" stroke="#335b88" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 12h3m2 0h3m-8 5h3m2 0h3"/></g>
+<text x="926" y="438.0" lang="en" xml:lang="en" class="head en">Distinct settled payments</text>
+<text x="926" y="469.0" lang="ja" xml:lang="ja" class="head ja">別々に確定した決済</text>
+</g>
+<path class="arrow" d="M410 500 V559"/>
+<path class="arrow" d="M1190 500 V559"/>
+<g data-box="true">
+<rect x="60" y="564" width="700" height="127" rx="14" fill="#f3effa" stroke="#cbbde4" stroke-width="1.5"/>
+<rect x="81" y="603.5" width="48" height="48" rx="10" fill="#ffffff" stroke="#cbbde4" stroke-width="1.5"/>
+<g transform="translate(90 612.5) scale(1.25)" fill="none" stroke="#60498b" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"><path d="M13 6H4v15h15v-9M10 15l1-4 7-7 3 3-7 7z"/></g>
+<text x="146" y="625.5" lang="en" xml:lang="en" class="head en">Validated brief or rule findings</text>
+<text x="146" y="656.5" lang="ja" xml:lang="ja" class="head ja">検証済みの分析メモ、またはルールの結果</text>
+</g>
+<g data-box="true">
+<rect x="840" y="564" width="700" height="127" rx="14" fill="#eaf6f2" stroke="#abd2c6" stroke-width="1.5"/>
+<rect x="861" y="603.5" width="48" height="48" rx="10" fill="#ffffff" stroke="#abd2c6" stroke-width="1.5"/>
+<g transform="translate(870 612.5) scale(1.25)" fill="none" stroke="#2a6b5c" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="m7.5 12 3 3 6-6"/></g>
+<text x="926" y="625.5" lang="en" xml:lang="en" class="head en">₹500 − ₹120 = ₹380 outstanding</text>
+<text x="926" y="656.5" lang="ja" xml:lang="ja" class="head ja">追加決済 ₹500 − 調整額 ₹120 = 未返金 ₹380</text>
+</g>
+<g data-box="true">
+<rect x="60" y="798" width="1480" height="72" rx="14" fill="#183653"/>
+<text x="86" y="828" lang="en" xml:lang="en" class="stack en">Stack</text>
+<text x="86" y="853" lang="ja" xml:lang="ja" class="stack ja">実装技術</text>
+<text x="205" y="828" lang="en" xml:lang="en" class="stack en">SQLite · BM25 / MiniLM / RRF · optional Pinecone · OpenAI / Qwen</text>
+<text x="205" y="853" lang="ja" xml:lang="ja" class="stack ja">確定記録・ハイブリッド検索・任意のベクトル検索・調査メモの生成</text>
+</g>
+</svg>
