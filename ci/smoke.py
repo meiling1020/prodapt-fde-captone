@@ -44,7 +44,7 @@ def main() -> int:
     # Keep assertion values, captured output and local paths out of CI logs.
     result = subprocess.run(
         [sys.executable, "-m", "pytest", "-c", "backend/pyproject.toml",
-         "tests", "-q", "-W", "error", "--tb=no", "-rfE", "--color=no"],
+         "tests", "-q", "-W", "error", "--tb=short", "-rfE", "--color=no"],
         cwd=ROOT,
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,
@@ -62,6 +62,15 @@ def main() -> int:
             }
             for name in sorted(names & declared):
                 print(f"failed_test={name.decode('ascii')}")
+        # Restrict locations to known test files and errors to fixed categories.
+        for path in (ROOT / "tests").rglob("*.py"):
+            location = re.escape(path.relative_to(ROOT).as_posix().encode())
+            for line in sorted(set(re.findall(rb"^" + location + rb":([0-9]{1,6}):", result.stdout, re.M))):
+                print(f"test_location={path.stem}_{int(line)}")
+        for kind in ("AssertionError", "ResourceWarning", "PytestUnraisableExceptionWarning",
+                     "OperationalError", "TimeoutError", "ValidationError", "KeyError", "ValueError"):
+            if kind.encode() in result.stdout:
+                print(f"error_type={kind}")
         print(f"smoke=failed pytest_exit={result.returncode}")
         return result.returncode
 
