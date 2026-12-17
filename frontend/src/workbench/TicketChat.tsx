@@ -28,10 +28,14 @@ const routeQuestions = ["Did the trip take a detour?", "How long was the measure
 
 export type ChatTicket = { ticketId: string; agent: Agent; supportCategory?: string }
 
-export function ChatIcon() {
-  return (<svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M12 5V2m-2 0h4M5 9v10h14V9a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2Zm0 4H3m16 0h2M9 15v.01m6-.01v.01M7 19v3l4-3" />
-      </svg>)
+export function ChatIcon({ open = false }: { open?: boolean }) {
+  return <svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none"
+    stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+    {open ? <path d="m6 9 6 6 6-6" /> : <>
+      <path d="M12 3H8a5 5 0 0 0-5 5v6a5 5 0 0 0 4 4.9V22l5-3h4a5 5 0 0 0 5-5v-3M8 10h5m-5 4h8" />
+      <path d="M18 1q.5 4.5 5 5-4.5.5-5 5-.5-4.5-5-5 4.5-.5 5-5Z" fill="currentColor" stroke="none" />
+    </>}
+  </svg>
 }
 
 export function TicketChat({ ticketId, agent, supportCategory, onClose, page, checking }: ChatTicket & {
@@ -219,7 +223,11 @@ export function TicketChat({ ticketId, agent, supportCategory, onClose, page, ch
               <path d={expanded ? "M21 9h-6V3m0 6 6-6M3 15h6v6m0-6-6 6" : "M15 3h6v6m0-6-7 7M9 21H3v-6m0 6 7-7"} />
             </svg>
           </button>
-          <button type="button" className="outline" onClick={close} aria-label="Close agent chat">×</button>
+          <button type="button" className="outline" onClick={close} aria-label="Close agent chat">
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+              <path d="M5 5l14 14M19 5 5 19" />
+            </svg>
+          </button>
         </div>
       </header>
       <div className="ticket-chat-log" role="log" aria-label="Conversation" ref={transcript}>
@@ -232,7 +240,7 @@ export function TicketChat({ ticketId, agent, supportCategory, onClose, page, ch
               : model === "restricted" ? "Restricted" : "Rules only"}</small>}
             {version && index === turns.length - 1 && <div className="ticket-chat-starters">
               <button type="button" className="primary" disabled={busy} onClick={() => finishAssignment(version, assignee)}>Confirm assignment</button>
-              <button type="button" className="outline" disabled={busy} onClick={() => finishAssignment()}>Cancel</button>
+              <button type="button" className="outline secondary" disabled={busy} onClick={() => finishAssignment()}>Cancel</button>
             </div>}
             {steps?.length ? <ol>{steps.map((step, index) => <li key={index}>{step}</li>)}</ol> : null}
             {evidence?.length ? <div className="ticket-chat-sources"><strong>Sources</strong>
@@ -273,7 +281,7 @@ export function TicketChat({ ticketId, agent, supportCategory, onClose, page, ch
     <button ref={launcher} className="ticket-chat-launcher" aria-label={`${open ? "Close" : "Open"} ${name} chat`}
       title={`${name} chat`} aria-expanded={open} aria-controls={open ? panelId : undefined}
       onClick={open ? close : () => setOpen(true)}>
-      <ChatIcon />
+      <ChatIcon open={open} />
     </button>
   </div>
 }

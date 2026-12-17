@@ -38,7 +38,15 @@ async function loadAdminTickets() {
 }
 
 function SafetyReportDetails({ ticketId, canRevealPhone }: { ticketId: string; canRevealPhone: boolean }) {
-  const [report, setReport] = useState<RiderReportMetadata & { phone_available?: boolean }>()
+  const [report, setReport] = useState<RiderReportMetadata & {
+    phone_available?: boolean
+    review_context?: {
+      captured_at: string
+      synthetic_answers: boolean
+      verified_completed_trip: boolean
+      owned_prior_receipt: boolean
+    }
+  }>()
   const [statement, setStatement] = useState<string | null>()
   const [failed, setFailed] = useState(false)
 
@@ -54,6 +62,7 @@ function SafetyReportDetails({ ticketId, canRevealPhone }: { ticketId: string; c
     return () => { active = false }
   }, [ticketId])
 
+  const context = report?.review_context
   return <section className="ticket-detail-section" aria-label="Rider report">
     <h3>Rider report</h3>
     {typeof statement === "string" ? <p className="report-description">{statement}</p>
@@ -61,7 +70,16 @@ function SafetyReportDetails({ ticketId, canRevealPhone }: { ticketId: string; c
         {statement === null ? "Rider statement unavailable." : "Loading rider statement…"}
       </p>}
     {report ? <>
+      {context?.synthetic_answers && <p><strong>Demo data</strong> · Missing rider answers are simulated.</p>}
       <RiderReportFields report={report} safety />
+      {context && <>
+        <h3>Trip and prior report checks</h3>
+        <dl className="facts">
+          <dt>Verified completed trip</dt><dd>{context.verified_completed_trip ? "Yes" : "Not verified"}</dd>
+          <dt>Owned prior receipt</dt><dd>{context.owned_prior_receipt ? "Yes" : "Not verified"}</dd>
+          <dt>Records checked</dt><dd><TicketTimestamp value={context.captured_at} /></dd>
+        </dl>
+      </>}
       {canRevealPhone && report.phone_available === true && <Reveal reference={ticketId} field="phone" />}
       {canRevealPhone && report.phone_available === false && <p>No phone number on file for this report.</p>}
       {report.submitted_type !== "safety" && <p>Safety triage routed this report to the Safety queue.</p>}
@@ -149,12 +167,17 @@ function SeverityEditor({ ticket, writing, onSave }: {
   writing: boolean
   onSave: (severity: Severity, reason: string) => void
 }) {
+  const [editing, setEditing] = useState(ticket.severity !== null)
   const [level, setLevel] = useState<Severity | "">(ticket.severity ?? "")
   const [reason, setReason] = useState("")
+  if (!editing) return <section className="ticket-detail-section">
+    <button type="button" className="outline" disabled={writing}
+      onClick={() => setEditing(true)}>Reclassify severity</button>
+  </section>
   return <section className="ticket-detail-section">
     <h3>{ticket.severity ? "Edit severity" : "Classify report"}</h3>
     <label>Safety severity
-      <select value={level} disabled={writing} onChange={e => setLevel(e.target.value as Severity)}>
+      <select autoFocus={ticket.severity === null} value={level} disabled={writing} onChange={e => setLevel(e.target.value as Severity)}>
         <option value="" disabled>Choose severity</option>
         <option value="S1">S1 · Immediate danger</option>
         <option value="S2">S2 · Serious past incident</option>
@@ -308,7 +331,8 @@ export function AdminTickets({ adminId, canRevealPhone, initialTicket = "" }: { 
     {assignmentNotice && <p role="status">{assignmentNotice}</p>}
     <div className="workbench-split ticket-split">
     <TicketList admin items={items} visible={visible} category={category} filters={filters}
-      selectedTicketId={current?.ticket_id} onCategoryChange={setCategory} onFilterChange={changeFilter}
+      selectedTicketId={current?.ticket_id} onCategoryChange={value => { setCategory(value); setSelected(undefined) }}
+      onFilterChange={(key, value) => { changeFilter(key, value); setSelected(undefined) }}
       onToggleTicket={ticketId => setSelected(ticketId === current?.ticket_id ? null : ticketId)} />
     {current?.kind === "support" && <section className="panel workbench-detail ticket-detail" aria-label="Support ticket overview">
       <TicketOverview ticket={current} action={deleteButton}>

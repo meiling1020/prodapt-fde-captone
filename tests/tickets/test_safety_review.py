@@ -485,3 +485,118 @@ async def test_severity_requires_current_grants_and_assignment(access, sign_in, 
     assert (await change()).status_code == 200
     with Session(engine) as db:
         assert "ridedesk_s1_late_receipts 1.0" in snapshot(db)
+
+
+async def test_batch_reclassifies_only_unclassified_safety_reports(access, sign_in, request_headers, monkeypatch):
+    monkeypatch.setattr(severity_suggestion, "classify", lambda *args, **kwargs: None)
+    client, engine, _ = access
+    await sign_in()
+    url = "/safety/reclassify-review"
+    reports = [await submit(client, request_headers, body(
+        f"I have a safety concern {i}.", type="safety", trip_id=None)) for i in range(52)]
+    pending = reports[0]
+    urgent = await submit(client, request_headers, {"fixture": "TKT-202"})
+    assert (await client.post(url, headers=request_headers)).status_code == 403
+    await sign_in("ADM-01")
+    with Session(engine) as db, db.begin():
+        item = db.get(SafetyQueueItem, pending)
+        assert item.severity is None
+        for ref in reports:
+            db.get(Ticket, ref).assigned_to = None
+        for ref, level in zip(reports[1:5], ("S1", "S2", "S3", "S4")):
+            db.get(SafetyQueueItem, ref).severity = level
+            db.get(ReportOriginal, ref).description = "I am locked in the car right now."
+        db.get(ReportOriginal, reports[-1]).description = "The driver hit me. I am safe now."
+        original = db.get(ReportOriginal, pending)
+        original.description = "I am locked in the car right now."
+        receipt = item.queue_received_at
+        db.get(SafetyQueueItem, urgent).severity = "S3"
+    scoped = await client.post(url, headers={**request_headers, "X-RideDesk-Region": "NYC"})
+    assert scoped.status_code == 200
+    with Session(engine) as db:
+        assert db.get(SafetyQueueItem, pending).severity is None
+    result = await client.post(url, headers=request_headers)
+    assert result.status_code == 200 and result.json()["updated"] >= 2
+    assert result.json()["checked"] >= 48 and result.json()["unresolved"] >= 46
+    assert (await client.post(url, headers=request_headers)).json()["updated"] == 0
+    with Session(engine) as db:
+        item = db.get(SafetyQueueItem, pending)
+        assert (item.severity, item.reason, item.queue_received_at) == ("S1", "danger_in_text", receipt)
+        assert db.get(SafetyQueueItem, urgent).severity == "S3"
+        assert [db.get(SafetyQueueItem, ref).severity for ref in reports[1:5]] == ["S1", "S2", "S3", "S4"]
+        assert db.get(SafetyQueueItem, reports[-1]).severity == "S2"
+        assert db.get(SafetyQueueItem, reports[5]).severity is None
+        assert db.scalar(select(func.count()).select_from(AuditEvent).where(
+            AuditEvent.ticket_id == pending, AuditEvent.event == "safety_reclassified_s1")) == 1
+
+
+@pytest.mark.parametrize("outcome", ["high", "low", "missing", "changed", "manual"])
+async def test_batch_local_classifier(access, sign_in, request_headers, monkeypatch, outcome):
+    client, engine, _ = access
+    await sign_in()
+    refs = [await submit(client, request_headers, body(
+        f"I have a safety concern {i}. {MARKER}", type="safety", trip_id=None)) for i in range(2)]
+    await sign_in("ADM-01")
+    with Session(engine) as db, db.begin():
+        for ref in refs:
+            db.get(Ticket, ref).assigned_to = "ADM-01"
+        db.get(SafetyQueueItem, refs[0]).reason = "advisory_review"
+
+    calls = []
+
+    def classify(text, context, *, timeout):
+        assert MARKER not in text
+        calls.append(text)
+        if outcome == "missing":
+            raise severity_suggestion.ScoringUnavailable
+        if outcome == "low":
+            return None
+        if len(calls) == 1:
+            with Session(engine) as db, db.begin():
+                if outcome == "changed":
+                    db.get(ReportOriginal, refs[0]).description = "New report evidence"
+                if outcome == "manual":
+                    db.get(SafetyQueueItem, refs[0]).severity = "S1"
+        return "S3"
+
+    monkeypatch.setattr(severity_suggestion, "classify", classify)
+    result = await client.post("/safety/reclassify-review", headers=request_headers)
+    assert result.status_code == 200 and len(calls) >= 2
+    assert (result.json()["unavailable"] >= 2) == (outcome == "missing")
+    with Session(engine) as db:
+        items = [db.get(SafetyQueueItem, ref) for ref in refs]
+        expected = {"high": "S3", "manual": "S1"}.get(outcome)
+        assert items[0].severity == expected
+        assert items[1].severity == (None if outcome in ("missing", "low") else "S3")
+        if outcome == "high":
+            assert result.json()["model_updates"] >= 2
+            assert db.scalar(select(func.count()).select_from(AuditEvent).where(
+                AuditEvent.ticket_id.in_(refs), AuditEvent.event == "safety_model_reclassified_s3")) == 2
+
+
+async def test_synthetic_review_answers_are_separate_and_scoped(access, sign_in, request_headers):
+    from app.models import SafetyReviewContext
+
+    client, engine, _ = access
+    await sign_in()
+    ref = await submit(client, request_headers, body(
+        "Please review this incident.", type="safety", trip_id=None,
+        safety_indicators={"immediate_danger": False}))
+    with Session(engine) as db, db.begin():
+        db.get(Ticket, ref).assigned_to = "ADM-01"
+        original = db.get(ReportOriginal, ref).indicators.copy()
+        db.add(SafetyReviewContext(ticket_id=ref, captured_at=datetime.now(timezone.utc).isoformat(),
+                                  verified_completed_trip=False, owned_prior_receipt=False,
+                                  demo_answers={"immediate_danger": True, "ongoing": False,
+                                                "incident_kind": "unsafe_driving"}))
+    path = f"/safety/{ref}/report"
+    assert (await client.get(path)).status_code == 403
+    await sign_in("ADM-01")
+    report = (await client.get(path)).json()
+    assert report["review_context"]["synthetic_answers"]
+    assert report["indicators"]["immediate_danger"] is False
+    assert report["indicators"]["incident_kind"] == "unsafe_driving"
+    assert (await client.post("/safety/reclassify-review", headers=request_headers)).status_code == 200
+    with Session(engine) as db:
+        assert db.get(ReportOriginal, ref).indicators == original
+        assert db.get(SafetyQueueItem, ref).severity == "S3"

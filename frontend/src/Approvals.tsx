@@ -1,3 +1,4 @@
+import { RefreshIcon } from "./RefreshIcon"
 import { PageChat } from "./workbench/PageChat"
 import { useEffect, useRef, useState } from "react"
 import { api, type Account } from "./api"
@@ -336,7 +337,7 @@ export function Approvals({ account }: { account: Account }) {
       next={action ? "Check the impact, policy and evidence in Approval details. Only a different authorised reviewer can approve."
         : "Open a reference to review its evidence, history and available decisions."} />
     <div className="page-heading"><h1>Approvals</h1>
-      <button className="outline" disabled={isSubmitting || isLoading} onClick={loadActions}>Refresh approvals</button>
+      <button className="outline secondary refresh-action" disabled={isSubmitting || isLoading} onClick={loadActions}><RefreshIcon />Refresh approvals</button>
     </div>
     {isLoading && <p role="status">Loading approvals…</p>}
     {!isLoading && !actions.length && !notice && <p>No proposals available.</p>}
@@ -375,7 +376,7 @@ export function Approvals({ account }: { account: Account }) {
           <p>This closes your proposal. You cannot submit the same version again.</p>
           <button className="reject-button" disabled={isSubmitting} onClick={() => submitAction("withdraw")}>Confirm withdrawal</button>
         </>}
-        <button className="outline" disabled={isSubmitting} onClick={() => setConfirmationStep(undefined)}>Cancel</button>
+        <button className="outline secondary" disabled={isSubmitting} onClick={() => setConfirmationStep(undefined)}>Cancel</button>
       </div>}
       {isReviewer && action.status === "approved" &&
         <button className="outline" disabled={isSubmitting || !hasEvidence} onClick={() => submitAction("execute")}>Execute simulation</button>}

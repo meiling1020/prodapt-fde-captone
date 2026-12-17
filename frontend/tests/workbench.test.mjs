@@ -881,6 +881,30 @@ print(json.dumps({"tickets": {row[0]: row[1:] for row in tickets}, "identical_re
   await button("Confirm withdrawal").click()
   await ownRow.getByText("withdrawn", { exact: true }).waitFor()
   assert.equal(await ownRow.getByRole("button", { name: "Withdraw" }).count(), 0)
+  // Exercise a partial last page without changing the seeded queue.
+  await page.route("**/api/tickets", route => route.fulfill({ json: {
+    items: Array.from({ length: 1277 }, (_, i) => ({
+      ticket_id: "PAGE-" + (i + 1), title: "Test ticket", type: "payment", status: "open", created_at: null,
+    })),
+  } }), { times: 1 })
+  await button("Workbench").click()
+  const pages = page.getByRole("group", { name: "Ticket pages" })
+  await pages.getByText("1–50 of 1277").waitFor()
+  assert.equal(await supportList.locator("tbody tr").count(), 50)
+  await pages.getByText("Next").click()
+  await pages.getByText("51–100 of 1277").waitFor()
+  assert.equal(await button("PAGE-51").getAttribute("aria-expanded"), "true")
+  await button("PAGE-51").click()
+  await pages.getByText("Previous").click()
+  await pages.getByText("1–50 of 1277").waitFor()
+  await supportIdFilter.fill("PAGE-11")
+  await pages.getByText("1–50 of 111").waitFor()
+  await pages.getByText("Next").click()
+  await pages.getByText("Next").click()
+  await pages.getByText("101–111 of 111").waitFor()
+  assert.equal(await pages.getByText("Next").count(), 0)
+  await supportIdFilter.fill("PAGE-1277")
+  assert.equal(await pages.count(), 0)
   await logout()
 
   await login("OP-02")
@@ -1106,6 +1130,10 @@ print(json.dumps({"tickets": {row[0]: row[1:] for row in tickets}, "identical_re
   assert.ok(eligible.includes(assigned.assigned_to))
   await text("TKT-113 assigned to " + assigned.assigned_to + ".")
   await ticketFilter.fill("")
+  await button("Reclassify all review severity").click()
+  await page.getByText(/^Severity check complete\. Checked /).waitFor()
+  assert.equal(await button("Exit severity review").count(), 0)
+  await severityFilter.waitFor()
   await severityFilter.selectOption("S1")
   assert.equal(await button(unclassifiedTicket).count(), 0)
   await severityFilter.selectOption("")
@@ -1122,6 +1150,8 @@ print(json.dumps({"tickets": {row[0]: row[1:] for row in tickets}, "identical_re
   const level = safetyDetails.getByRole("combobox", { name: "Safety severity", exact: true })
   await ticketFilter.fill(unclassifiedTicket)
   await severityFilter.selectOption("Review")
+  assert.equal(await level.count(), 0)
+  await safetyDetails.getByRole("button", { name: "Reclassify severity" }).click()
   await level.selectOption("S3")
   assert.ok(await button("Save severity").isDisabled())
   await safetyDetails.getByRole("combobox", { name: "Decision reason" }).selectOption("report_review")
@@ -1470,6 +1500,7 @@ print(json.dumps({"tickets": {row[0]: row[1:] for row in tickets}, "identical_re
   await audit.getByRole("row").filter({ hasText: "reveal" }).first().waitFor()
   await button("Admin · ADM-01").click()
   await text("Admin account")
+  assert.equal(await page.locator(".ticket-chat-launcher").count(), 0)
   await logout()
 
   // A second Admin can review the suspension without Safety or Compliance access.

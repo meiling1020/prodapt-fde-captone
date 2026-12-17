@@ -1,3 +1,4 @@
+import { RefreshIcon } from "../RefreshIcon"
 import { useEffect, useState } from "react"
 import { AdminTickets } from "./AdminTickets"
 import { SupportTicketDetails } from "./SupportTicketDetails"
@@ -7,21 +8,60 @@ import { api, RequestError } from "../api"
 
 type QueueRow = { ticket_id: string; type: string; title: string; status: string; created_at: string | null }
 type CaseRow = TicketListItem & { has_trip?: boolean }
-type Access = { initialTicket?: string; adminId?: string; canRevealPhone: boolean }
+type Access = { canReclassify: boolean; initialTicket?: string; adminId?: string; canRevealPhone: boolean }
 
-export function Workbench({ adminId, canRevealPhone, initialTicket = "" }: Access) {
+export function Workbench({ canReclassify, adminId, canRevealPhone, initialTicket = "" }: Access) {
+  const [running, setRunning] = useState(false)
+  const [result, setResult] = useState("")
+  const [failure, setFailure] = useState("")
   const [revision, setRevision] = useState(0)
   const [claiming, setClaiming] = useState(false)
   const [claimed, setClaimed] = useState("")
   function refresh(ticketId = "") {
+    setResult("")
+    setFailure("")
     setClaimed(ticketId)
     setRevision(value => value + 1)
+  }
+  async function reclassify() {
+    setRunning(true)
+    setResult("")
+    setFailure("")
+    try {
+      const { checked, updated, unresolved, model_updates, unavailable } = await api<{
+        checked: number; updated: number; unresolved: number; model_updates: number; unavailable: number
+      }>("/safety/reclassify-review", {})
+      setResult(checked
+        ? `Severity check complete. Checked ${checked}, updated ${updated} (${model_updates} by local model), still in Review ${unresolved}.`
+          + (unavailable ? ` Could not score ${unavailable} locally.` : "")
+        : "No safety tickets awaiting severity review.")
+    } catch (error) {
+      if (error instanceof RequestError && (error.status === 404 || error.status === 405)) {
+        setFailure("This API version does not support batch severity checks. Restart the API with the latest code.")
+      } else {
+        setFailure("Could not confirm the full severity check. Review the refreshed queue before retrying.")
+      }
+    } finally {
+      setRunning(false)
+      setRevision(value => value + 1)
+    }
   }
   return <>
     <div className="page-heading">
       <h1>Workbench</h1>
-      <button className="outline" disabled={claiming} onClick={() => refresh()}>Refresh queue</button>
+      <div className="queue-actions">
+        {adminId && canReclassify && <button className="outline" disabled={running} onClick={reclassify}>
+          <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none"
+            stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M3 6h14M3 12h10M3 18h6M16 17l2 2 4-5" />
+          </svg>
+          {running ? "Reclassifying…" : "Reclassify all review severity"}
+        </button>}
+        <button className="outline secondary refresh-action" disabled={claiming || running} onClick={() => refresh()}><RefreshIcon />Refresh queue</button>
+      </div>
     </div>
+    {result && <p role="status">{result}</p>}
+    {failure && <p role="alert">{failure}</p>}
     {adminId ? <AdminTickets initialTicket={revision ? "" : initialTicket} key={revision} adminId={adminId} canRevealPhone={canRevealPhone} /> :
       <SupportCases initialTicket={revision ? "" : initialTicket} key={revision} claimed={claimed} claiming={claiming} setClaiming={setClaiming} onClaim={refresh} />}
   </>

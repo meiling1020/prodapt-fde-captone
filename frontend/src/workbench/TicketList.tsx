@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { TicketCategoryTabs, TicketTableHead, TicketTableRow, TicketTimestamp } from "../TicketTable"
 
 export type Severity = "S1" | "S2" | "S3" | "S4"
@@ -55,6 +55,8 @@ export function filterTickets<T extends TicketListItem>(items: T[], category: st
     && matchesAssignment(item, filters.assignment))
 }
 
+const pageSize = 50
+
 export function TicketList({
   admin = false,
   items, visible, category, filters, selectedTicketId, onCategoryChange, onFilterChange, onToggleTicket,
@@ -69,7 +71,18 @@ export function TicketList({
   onFilterChange: (key: keyof typeof emptyFilters, value: string) => void
   onToggleTicket: (ticketId: string) => void
 }) {
-  const [limit, setLimit] = useState(100)
+  // Follow the selection after a claim or re-sort, and keep the page when details close.
+  const [collapsedStart, setCollapsedStart] = useState(0)
+  const scroll = useRef<HTMLDivElement>(null)
+  const index = selectedTicketId === undefined
+    ? Math.min(collapsedStart, visible.length - 1)
+    : visible.findIndex(item => item.ticket_id === selectedTicketId)
+  const start = Math.floor(Math.max(0, index) / pageSize) * pageSize
+  const end = Math.min(start + pageSize, visible.length)
+  useEffect(() => {
+    if (scroll.current) scroll.current.scrollTop = 0
+  }, [start, category, filters])
+
   const assignedCount = filters.assignment === "Me" ? visible.length
     : filterTickets(items, category, { ...filters, assignment: "Me" }).length
   const assignmentShortcuts = admin ? adminShortcuts : supportShortcuts
@@ -83,7 +96,7 @@ export function TicketList({
 
   return <section className="panel case-list workbench-ticket-list">
     <TicketCategoryTabs categories={items.map(item => item.category)} current={category} onSelect={onCategoryChange} />
-    <div className="filter-row" role="group" aria-label="Assignment shortcuts">
+    <div className="filter-row assignment-tabs" role="group" aria-label="Assignment shortcuts">
       {assignmentShortcuts.map(value =>
         <button key={value} type="button" className="outline" aria-pressed={filters.assignment === value}
           aria-description={value === "Me" ? `${assignedCount} matching tickets assigned to you` : undefined}
@@ -91,7 +104,7 @@ export function TicketList({
           {value === "Me" ? <>Assigned to me <span className="count" aria-hidden="true">{assignedCount.toLocaleString("en-IN")}</span></> : value}
         </button>)}
     </div>
-    <div className="table-scroll" tabIndex={0} role="region" aria-label={admin ? "Admin ticket list" : "Support ticket list"}>
+    <div ref={scroll} className="table-scroll" tabIndex={0} role="region" aria-label={admin ? "Admin ticket list" : "Support ticket list"}>
       <table aria-label={tableName}>
         <TicketTableHead severitySorted={admin} filters={<>
           <td><input type="search" aria-label="Filter by Ticket ID" placeholder="Ticket ID" value={filters.id}
@@ -107,20 +120,22 @@ export function TicketList({
           <td><ColumnSelect label="Filter by assignment" value={filters.assignment} options={options([...assignmentShortcuts, ...items.map(item => item.assignment)])}
             onChange={value => onFilterChange("assignment", value)} /></td>
         </>} />
-        <tbody>{visible.slice(0, limit).map(item => <TicketTableRow key={item.ticket_id} id={item.ticket_id}
+        <tbody>{visible.slice(start, end).map(item => <TicketTableRow key={item.ticket_id} id={item.ticket_id}
           title={item.title} status={item.status} receipt={item.queue_received_at} assignment={item.assignment}
           selected={item.ticket_id === selectedTicketId}
           severity={item.kind === "safety"
             ? <span className={severityBadge(item.severity)}>{severityLabel(item)}</span>
             : undefined}
-          onToggle={() => onToggleTicket(item.ticket_id)} />)}
+          onToggle={() => { setCollapsedStart(start); onToggleTicket(item.ticket_id) }} />)}
         {!visible.length && <tr><td colSpan={6}><p role="status">{empty}</p></td></tr>}
         </tbody>
       </table>
     </div>
-    {limit < visible.length && <button className="outline" onClick={() => setLimit(limit + 100)}>
-      Show more tickets ({limit} of {visible.length})
-    </button>}
+    {visible.length > pageSize && <div className="filter-row ticket-pages" role="group" aria-label="Ticket pages">
+      <span aria-live="polite">{start + 1}–{end} of {visible.length}</span>
+      {start > 0 && <button onClick={() => onToggleTicket(visible[start - pageSize].ticket_id)}>Previous</button>}
+      {end < visible.length && <button onClick={() => onToggleTicket(visible[end].ticket_id)}>Next</button>}
+    </div>}
   </section>
 }
 

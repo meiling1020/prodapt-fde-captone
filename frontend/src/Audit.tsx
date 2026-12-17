@@ -97,12 +97,12 @@ export function Audit() {
       </select></label>
       <label>Ticket ID<input name="ticket_id" placeholder="TKT-101" pattern="TKT-[A-Za-z0-9_\-]{1,48}" /></label>
       <button type="submit">Apply filters</button>
-      <button type="reset" className="outline">Clear filters</button>
+      <button type="reset" className="outline secondary">Clear filters</button>
     </form>
     {error ? <div className="panel">
       <p role="alert">{error}</p>
       <button type="button" className="outline" onClick={() => load(query.ticket)}>Retry</button>
-      {query.ticket && <button className="outline" onClick={() => load(null)}>Back to recent events</button>}
+      {query.ticket && <button className="outline secondary" onClick={() => load(null)}>Back to recent events</button>}
     </div> : !data ? <p role="status">Loading audit events…</p> :
       <AuditEvents select={setEvent} items={data.items} ticket={query.ticket} load={load} />
     }
@@ -118,7 +118,7 @@ function AuditEvents({ items, ticket, load, select }: {
   return <section className="panel" aria-labelledby="audit-events">
     <div className="page-heading">
       <h2 id="audit-events">{ticket ? `Trace for ${ticket}` : "Events and traces"}</h2>
-      {ticket && <button className="outline" onClick={() => load(null)}>Back to recent events</button>}
+      {ticket && <button className="outline secondary" onClick={() => load(null)}>Back to recent events</button>}
     </div>
     {entries.length ? <div className="table-scroll"><table className="evidence-table" aria-label="Audit events">
       <colgroup>

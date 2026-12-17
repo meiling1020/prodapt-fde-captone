@@ -1,4 +1,4 @@
-"""Local, advisory-only scoring for cases already awaiting Safety review."""
+"""Local confidence-gated scoring for cases already awaiting Safety review."""
 
 import re
 from datetime import datetime
@@ -8,8 +8,9 @@ from threading import Lock
 import numpy as np
 from sqlalchemy import select
 
-from ...models import ReportOriginal, RiderAlias, Ticket
+from ...models import ReportOriginal, RiderAlias, SafetyReviewContext, Ticket
 from ...settings import CAPSTONE_DIR, settings
+from ...ticket_ids import canonical_ticket_id
 from ..evidence import search
 from .intake import SafetyIndicators, owned_report_trip, trip_completed_before
 
@@ -73,19 +74,36 @@ def context_fields(indicators, verified_completed_trip, owned_prior_receipt):
     }
 
 
-def reviewer_inputs(db, original, queue):
+def verified_context(db, original, queue):
     rider = db.scalar(select(RiderAlias.reference).where(RiderAlias.alias == original.rider_alias))
     trip = owned_report_trip(db, original.trip_id, rider) if rider and original.trip_id else None
     completed = trip_completed_before(trip, datetime.fromisoformat(original.reported_at),
                                        datetime.fromisoformat(queue.validated_at))
-    receipt = original.indicators.get("follow_up_case_id") or queue.follow_up_ticket_id
+    receipt = (queue.follow_up_ticket_id or original.indicators.get("follow_up_ticket_id")
+               or original.indicators.get("follow_up_case_id"))
+    receipt = canonical_ticket_id(receipt) if isinstance(receipt, str) else None
     owned = bool(receipt and receipt != original.ticket_id and db.scalar(
         select(Ticket.id).join(ReportOriginal).where(
             Ticket.id == receipt, Ticket.access_label == "safety", Ticket.deleted_at.is_(None),
             ReportOriginal.rider_alias == original.rider_alias,
         )
     ))
-    return projected_description(original.description), context_fields(original.indicators, completed, owned)
+    return completed, owned
+
+
+def review_indicators(original, context):
+    answers = dict(original.indicators)
+    if context:
+        for key, value in context.demo_answers.items():
+            if key in SafetyIndicators.model_fields and answers.get(key) is None:
+                answers[key] = value
+    return answers
+
+
+def reviewer_inputs(db, original, queue):
+    completed, owned = verified_context(db, original, queue)
+    answers = review_indicators(original, db.get(SafetyReviewContext, original.ticket_id))
+    return projected_description(original.description), context_fields(answers, completed, owned)
 
 
 def eligible(queue):
@@ -145,24 +163,37 @@ def load_forest(path, _revision):
         return SafetyForest(arrays)
 
 
-def suggest(text, context):
-    if not text or not SCORING_SLOT.acquire(blocking=False):
+class ScoringUnavailable(Exception):
+    """The local model could not produce usable probabilities."""
+
+
+def classify(text, context, *, timeout=0):
+    if not text:
         return None
+    if not SCORING_SLOT.acquire(timeout=timeout):
+        raise ScoringUnavailable
     try:
         stat = ARTIFACT.stat()
         if not search.model_ready():
-            return None
+            raise ScoringUnavailable
         forest = load_forest(ARTIFACT, (stat.st_mtime_ns, stat.st_size))
         active = {f"{key}={value}" for key, value in context.items()}
         embedding, = search.model()([text])
         vector = [float(column in active) for column in forest.columns] + list(embedding)
         scores = forest.probabilities(vector)
-        if not np.all(np.isfinite(scores)):
-            return None
+        if (not np.all(np.isfinite(scores)) or np.any(scores < 0) or np.any(scores > 1)
+                or not np.isclose(sum(scores), 1)):
+            raise ScoringUnavailable
         return review_suggestion(dict(zip(LEVELS, scores, strict=True)))
     except Exception:
-        # This optional adapter also covers native encoder and tokenizer failures.
-        # Keep private input and native diagnostics out of responses and logs.
-        return None
+        # Never expose private inputs or native encoder diagnostics.
+        raise ScoringUnavailable from None
     finally:
         SCORING_SLOT.release()
+
+
+def suggest(text, context):
+    try:
+        return classify(text, context)
+    except ScoringUnavailable:
+        return None

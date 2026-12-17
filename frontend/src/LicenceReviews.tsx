@@ -1,3 +1,4 @@
+import { RefreshIcon } from "./RefreshIcon"
 import { PageChat } from "./workbench/PageChat"
 import { useEffect, useState } from "react"
 import { api } from "./api"
@@ -72,8 +73,8 @@ export function LicenceReviews({ region, canReveal }: { region: string; canRevea
         : result ? "Compare the document checks and expiry dates. Resolve any issues before approval." : "Open a review ID to see its document checks."} />
     <div className="page-heading">
       <h1>Licence reviews</h1>
-      <button className="outline" disabled={loading || busy || deciding !== null} onClick={refreshReviews}>
-        Refresh reviews
+      <button className="outline secondary refresh-action" disabled={loading || busy || deciding !== null} onClick={refreshReviews}>
+        <RefreshIcon />Refresh reviews
       </button>
     </div>
     <div className="workbench-split">
