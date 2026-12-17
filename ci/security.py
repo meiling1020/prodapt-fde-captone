@@ -58,7 +58,8 @@ def run(args, cwd=ROOT):
 
 def scanner(package, *args):
     # Install the pinned scanner separately from the application's dependencies.
-    return run(["uv", "tool", "run", "--isolated", "--offline", "--from", package, package.split("==")[0], *args])
+    offline = [] if os.environ.get("CAPSTONE_SECURITY_ONLINE_TOOLS") == "1" else ["--offline"]
+    return run(["uv", "tool", "run", "--isolated", *offline, "--from", package, package.split("==")[0], *args])
 
 
 def payload(result, member):
@@ -72,8 +73,8 @@ def payload(result, member):
 
 def project_files():
     # Runtime data, installed packages, private .env files and build output stay out of both scans and hashes.
-    roots = ("frontend/src", "frontend/public", "frontend/scripts", "frontend/tests", "ci", "data/samples")
-    extensions = {".py", ".js", ".jsx", ".mjs", ".ts", ".tsx", ".css", ".json", ".txt", ".html", ".jpg", ".png", ".svg"}
+    roots = (".github/workflows", "frontend/src", "frontend/public", "frontend/scripts", "frontend/tests", "ci", "data/samples")
+    extensions = {".py", ".js", ".jsx", ".mjs", ".ts", ".tsx", ".css", ".json", ".txt", ".html", ".jpg", ".png", ".svg", ".yml", ".yaml"}
     config = [".env.example", "frontend/index.html", "frontend/package.json", "frontend/package-lock.json",
               "frontend/tsconfig.json", "frontend/vite.config.ts"]
     return sorted(set(build_inputs()) | {ROOT / name for name in config} | {
@@ -204,7 +205,7 @@ def access_control(_files, temp):
         passed = len(matches) == (2 if key == "NEG-06" else 1) and all(item["status"] == "passed" for item in matches)
         scenarios[key] = {"expected": denial, "actual": denial if passed else "unverified",
                           "audit_verified": audit if passed else None, "tests": matches}
-    supplemental = [item for item in tests if item["name"].startswith(("test_safety_admin", "test_protected_audit"))]
+    supplemental = [item for item in tests if item["name"].startswith(("test_restricted_ticket_excluded", "test_protected_audit"))]
     if status == "passed" and (len(supplemental) != 2 or any(not item["audit_verified"] for item in scenarios.values())):
         status = "failed"
     return status, {"scenarios": scenarios, "supplemental": supplemental}
@@ -220,7 +221,7 @@ CHECKS = {
     "dependencies": (dependencies, [PIP_AUDIT, "npm audit"], ["backend/uv.lock", "frontend/package-lock.json"]),
     "secrets": (secrets_scan, [DETECTOR], ["project source, configuration, text fixtures"]),
     "leakage": (leakage, ["pytest", "SQLite", "HTTPX"], ["tests/security/test_sinks.py", "tests/security/test_guardrails.py"]),
-    "access": (access_control, ["pytest", "FastAPI", "MCP", "SQLite"], ["tests/security/test_denials.py", "tests/evidence/test_search.py",
+    "access": (access_control, ["pytest", "FastAPI", "MCP", "SQLite"], ["tests/security/test_denials.py", "tests/operations/test_ticket_clusters.py",
                                                                       "tests/security/test_access.py"]),
     "image-masking": (image_masking, ["pytest", "Pillow"], list(IMAGE_TESTS)),
 }

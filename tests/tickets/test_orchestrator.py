@@ -1,6 +1,7 @@
 """Scoped handoffs through the shared RideDesk endpoint, without live providers."""
 
 import json
+import secrets
 
 import httpx
 import pytest
@@ -35,7 +36,7 @@ async def test_model_selects_only_scoped_tasks(access, sign_in, request_headers,
         return httpx.Response(200, json={"choices": [{"finish_reason": "stop", "message": {
             "content": json.dumps({"route": label})}}]})
 
-    cfg = Settings(_env_file=None, openai_model="fixture", openai_api_key="fixture",
+    cfg = Settings(_env_file=None, openai_model="fixture", openai_api_key=secrets.token_urlsafe(24),
                    chat_session_budget_usd="1", chat_max_usd_per_million_tokens="1")
     monkeypatch.setattr(generation, "generator", generation.Generator(cfg, httpx.MockTransport(provider)))
     response = await client.post(PATH, headers=request_headers, json={
@@ -92,7 +93,6 @@ async def test_safety_from_stored_label(access, sign_in, request_headers, monkey
 async def test_incident_handoff_and_preview_are_read_only(access, sign_in, request_headers, monkeypatch):
     from app.models import Account, TicketAssignmentAudit
     from scripts.demo.seed_incident_review import seed_review
-    import secrets
 
     client, engine, _ = access
     monkeypatch.setenv("COPILOT_PAYMENT_TOKEN_KEY", secrets.token_hex(32))

@@ -1,4 +1,5 @@
 """Check aggregate-only output against the protected Audit API."""
+import secrets
 from datetime import datetime, timedelta, timezone
 from itertools import count
 
@@ -60,7 +61,7 @@ def test_safety_routing_review_and_classification_snapshot(tmp_path):
     recent = datetime.now(timezone.utc) - timedelta(minutes=1)
     old = recent - timedelta(days=2)
     with Session(engine) as db, db.begin():
-        db.add(Account(id="PRIVATE", role="admin", password_hash="unused", grants=["safety_team"]))
+        db.add(Account(id="PRIVATE", role="admin", password_hash=secrets.token_hex(32), grants=["safety_team"]))
         db.flush()
         references = count()
 
