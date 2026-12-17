@@ -3,6 +3,9 @@ import secrets
 import httpx
 import pytest
 from sqlalchemy.orm import Session
+from sqlalchemy.pool import NullPool
+
+from app import database
 
 from app.main import create_app
 from app.models import Account, Role
@@ -13,6 +16,18 @@ TEST_ACCOUNTS = {
     **DEMO_ACCOUNTS,
     "OP-02": {"role": Role.SUPPORT, "password_env": "COPILOT_SECOND_SUPPORT_PASSWORD"},
 }
+
+
+@pytest.fixture(autouse=True)
+def close_fixture_connections(monkeypatch):
+    # A worker can return a connection after the test app disposes its pool.
+    # Close on return so no idle connection survives the temporary database.
+    create_engine = database.create_engine
+
+    def test_engine(*args, **kwargs):
+        return create_engine(*args, poolclass=NullPool, **kwargs)
+
+    monkeypatch.setattr(database, "create_engine", test_engine)
 
 
 @pytest.fixture(autouse=True)
