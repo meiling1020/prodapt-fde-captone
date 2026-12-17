@@ -146,7 +146,7 @@ def test_management_aggregates_are_recent_and_approval_counts_are_pending(tmp_pa
     engine = open_database(tmp_path / "management.sqlite3")
     now = datetime.now(timezone.utc)
     with Session(engine) as db, db.begin():
-        db.add(Account(id="PRIVATE", role="admin", password_hash="unused"))
+        db.add(Account(id="PRIVATE", role="admin", password_hash=secrets.token_hex(32)))
         db.add(Ticket(id="PRIVATE-ACTIVE", category="payment", access_label="support"))
         db.add(Ticket(id="PRIVATE-DELETED", category="payment", access_label="support", deleted_at=now.isoformat()))
         db.flush()
