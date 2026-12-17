@@ -70,7 +70,9 @@ The Safety gate requires at least 54 correct classifications across 60 human-lab
 
 The [AI guardrails](docs/AI_GUARDRAILS.md) explain what each model receives and when a reviewer must write the reply manually.
 
-In **Workbench → Safety**, the assigned Safety Admin can classify a report or change its severity. Choose S1–S4 and a decision reason, then select **Save severity**. [Acknowledgement](docs/reference/RIDER_REPORTS_AND_SAFETY.md#try-the-admin-safety-view) remains a separate step.
+In **Workbench → Safety**, the assigned Safety Admin can classify a report or change its severity. Select **Reclassify all review severity** beside **Refresh queue** to run the intake rules and trained local severity model on all accessible Safety tickets with no severity in the selected region, across all pages and list filters. Existing S1–S4 decisions are skipped. Clear rule matches take priority. Otherwise the model must meet both the confidence and runner-up margin thresholds. Inconclusive reports stay in **Review**. To classify one assigned report manually, select **Reclassify severity** to open the editor. Choose S1–S4 and a decision reason, then select **Save severity**. [Acknowledgement](docs/reference/RIDER_REPORTS_AND_SAFETY.md#try-the-admin-safety-view) remains a separate step.
+
+For demo cases marked **Demo data**, the Safety panel shows simulated answers for missing fields and a snapshot of trip and prior receipt checks. The batch uses those answers and rechecks the linked evidence. Original rider submissions and existing severity decisions are preserved.
 
 The optional [Safety severity suggestion](docs/reference/RIDER_REPORTS_AND_SAFETY.md#enable-local-safety-severity-suggestions) gives the assigned reviewer a second opinion on cases awaiting classification.
 
@@ -157,6 +159,8 @@ New Safety reports and escalations go to the active Safety admin with the fewest
 `npm run seed` provisions eight Admins and eight Support Agents. **ADM-01** has the full demo grants. **ADM-04** through **ADM-10** are Safety-only reviewers. **OP-01** and **OP-03** through **OP-09** handle Support tickets. The seed randomly assigns new Workbench samples among eligible reviewers with the lightest workload and keeps linked Safety follow-ups together. **TKT-101** and **TKT-302** start with their walkthrough accounts. Rerunning the seed preserves existing assignments.
 
 ### Assign a ticket at random
+
+The Support and Admin Workbench ticket lists show 50 matching tickets per page. Use **Next** and **Previous** to move between pages. Changing a filter returns to the first page.
 
 The Admin Workbench lists S1 through S4 in order, followed by Safety tickets awaiting review and then Support tickets. Within each severity, tickets retain their queue order.
 

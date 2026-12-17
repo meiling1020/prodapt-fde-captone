@@ -1,3 +1,4 @@
+import { RefreshIcon } from "./RefreshIcon"
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import { api, RequestError } from "./api"
 import { TicketTimestamp } from "./TicketTable"
@@ -62,11 +63,11 @@ function RiderReplies() {
         <p><TicketTimestamp value={reply.sent_at} /></p>
         <p className="report-description">{reply.message}</p>
       </article>)}
-      <button className="outline ticket-review-button" disabled={busy} onClick={() => {
+      <button className="outline secondary refresh-action ticket-review-button" disabled={busy} onClick={() => {
         setBusy(true)
         setFailed(false)
         setRevision(previous => previous + 1)
-      }}>Refresh replies</button>
+      }}><RefreshIcon />Refresh replies</button>
     </div>
   </section>
 }

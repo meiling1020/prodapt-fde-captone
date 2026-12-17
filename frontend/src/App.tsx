@@ -40,7 +40,7 @@ function Login({ onLogin }: { onLogin: (user: Account) => void }) {
   }
   return <div className="panel login-card">
     <div className="login-map">
-      <img src="/route.svg" alt="" width="360" height="420" />
+      <img src="/login-route.webp" alt="" width="1161" height="1354" />
       <Brand />
     </div>
     <form onSubmit={submit}>
@@ -79,6 +79,7 @@ function App() {
   useLayoutEffect(() => {
     const theme = darkMode ? "dark" : "light"
     document.documentElement.style.colorScheme = theme
+    document.documentElement.dataset.theme = theme
     try { localStorage.setItem("ridedesk-theme", theme) }
     catch { /* Keep the current theme when browser storage is disabled. */ }
   }, [darkMode])
@@ -166,8 +167,8 @@ function App() {
     <header className="topbar">
       <Brand />
       {!loading && ["work", "incidents", "licences", "approvals", "audit"].includes(page) &&
-        <label className="region-picker">Region
-          <select value={region} onChange={event => changeRegion(event.target.value)}>
+        <label className="region-picker">
+          <select aria-label="Region" value={region} onChange={event => changeRegion(event.target.value)}>
             <option value="">All accessible regions</option>
             {["Bengaluru", "NYC"].map(city => {
               const allowed = page !== "incidents" || incidentCities(user).some(item => item === city)
@@ -202,7 +203,7 @@ function App() {
         {page === "report" && available("report") && <Report />}
         {page === "driver" && ownTrips && <DriverTrips canReadEarnings={ownEarnings} />}
         {page === "work" && available(page) &&
-          <Workbench initialTicket={incidentTicket} adminId={user.role === "Admin" ? user.account_id : undefined}
+          <Workbench canReclassify={user.permissions.includes("safety_team")} initialTicket={incidentTicket} adminId={user.role === "Admin" ? user.account_id : undefined}
             canRevealPhone={!!user?.permissions.includes("phone_unmask")} />}
         {page === "licences" && available(page) &&
           <LicenceReviews region={region} canReveal={!!user?.permissions.includes("licence_unmask")} />}
@@ -213,8 +214,8 @@ function App() {
         }} />}
         {page === "audit" && available("audit") && <Audit />}
         {page === "profile" && user && <section className="panel narrow">
-          <PageChat title="Account" summary={`Your ${user.role} account has ${user.permissions.length} assigned permissions.`}
-            next="Check Assigned permissions here to see which tools you can use." />
+          {user.role !== "Admin" && <PageChat title="Account" summary={`Your ${user.role} account has ${user.permissions.length} assigned permissions.`}
+            next="Check Assigned permissions here to see which tools you can use." />}
           <h1>{user.role} account</h1>
           <p>Signed in as {user.account_id}</p>
           <h2>Assigned permissions</h2>

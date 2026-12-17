@@ -10,14 +10,15 @@ from sqlalchemy.orm import Session
 
 from ...agents.safety import answer_question, review, snapshot
 from ...database import get_db
-from ...models import Account, AuditEvent, ReportOriginal, RestrictedSampleContact, Role, SafetyAdvisory, SafetyQueueItem, SafetySeverityChange, SuspensionReview, Ticket
+from ...models import Account, AuditEvent, ReportOriginal, RestrictedSampleContact, Role, SafetyAdvisory, SafetyQueueItem, SafetyReviewContext, SafetySeverityChange, SuspensionReview, Ticket
 from ...security.regions import ticket_scope
 from ...security.access import COOKIE, current_account, digest, permissions, session_account
 from ...services.audit import record_access_denial
 from ...services.tickets import severity_suggestion
+from ...tools.safety_review import evidence_version
 from ..auth import require_same_origin
-from ...services.tickets.intake import report_fields
-from ...services.tickets.triage import POLICY, deadline_for, policy_steps, policy_summary
+from ...services.tickets.intake import SafetyIndicators, indicator_fields, report_fields
+from ...services.tickets.triage import POLICY, REASON_SEVERITY, assess_signals, deadline_for, policy_steps, policy_summary
 
 router = APIRouter()
 
@@ -48,11 +49,116 @@ def severity_version():
     ).correlate(SafetyQueueItem).scalar_subquery()
 
 
+def safety_reviewers(db):
+    return [reviewer.id for reviewer in db.scalars(select(Account).where(Account.role == Role.ADMIN))
+            if reviewer.active and "safety_team" in permissions(reviewer)]
+
+
+def queue_scope(db, account, eligible):
+    return (ticket_scope(db), Ticket.deleted_at.is_(None), Ticket.access_label == "safety",
+            (Ticket.assigned_to == account.id) | Ticket.assigned_to.is_(None) | Ticket.assigned_to.not_in(eligible))
+
+
+def review_candidates(db, actor):
+    return (select(SafetyQueueItem, ReportOriginal)
+            .join(Ticket, Ticket.id == SafetyQueueItem.ticket_id)
+            .join(ReportOriginal, ReportOriginal.ticket_id == Ticket.id)
+            .where(*queue_scope(db, actor, safety_reviewers(db)), SafetyQueueItem.severity.is_(None)))
+
+
+def classification_inputs(db, item, original):
+    if not isinstance(original.indicators, dict):
+        raise ValueError("Missing indicators")
+    completed, owned = severity_suggestion.verified_context(db, original, item)
+    answers = severity_suggestion.review_indicators(original, db.get(SafetyReviewContext, item.ticket_id))
+    signals = SafetyIndicators.model_validate(indicator_fields(answers))
+    supplied = bool(item.follow_up_ticket_id or original.indicators.get("follow_up_case_id")
+                    or original.indicators.get("follow_up_ticket_id"))
+    reason = assess_signals(original.submitted_type, original.description, signals, supplied,
+                            completed_trip=completed)
+    if reason == "safety_follow_up" and not owned:
+        reason = "needs_review"
+    context = severity_suggestion.context_fields(answers, completed, owned)
+    return (evidence_version(item, original), reason,
+            severity_suggestion.projected_description(original.description), context)
+
+
+def batch_inputs(db, request, ids):
+    actor = safety_admin(session_account(db, digest(request.cookies.get(COOKIE, ""))))
+    rows = review_candidates(db, actor).where(SafetyQueueItem.ticket_id.in_(ids))
+    for item, original in db.execute(rows):
+        try:
+            inputs = classification_inputs(db, item, original)
+        except ValueError:
+            inputs = None
+        yield item, inputs
+
+
+@router.post("/safety/reclassify-review", dependencies=[Depends(require_same_origin)])
+def reclassify_review(request: Request, db: Session = Depends(get_db)):
+    actor_id = None
+    checked = updated = 0
+    try:
+        with db.begin():
+            actor = current_account(request, db)
+            actor_id = actor.id
+            safety_admin(actor)
+            ids = db.scalars(review_candidates(db, actor).with_only_columns(
+                SafetyQueueItem.ticket_id, maintain_column_froms=True)).all()
+
+        model_updates = unavailable = 0
+        for start in range(0, len(ids), 25):
+            batch = ids[start:start + 25]
+            with db.begin():
+                snapshots = {item.ticket_id: inputs for item, inputs in batch_inputs(db, request, batch)}
+
+            # No database transaction or SQLite writer lock during local inference.
+            decisions = {}
+            for ticket_id, inputs in snapshots.items():
+                checked += 1
+                if inputs is None:
+                    unavailable += 1
+                    continue
+                _, reason, text, context = inputs
+                try:
+                    prediction = severity_suggestion.classify(text, context, timeout=1)
+                except severity_suggestion.ScoringUnavailable:
+                    unavailable += 1
+                    prediction = None
+                # A clear intake rule (especially immediate danger) takes priority.
+                if reason in REASON_SEVERITY:
+                    decisions[ticket_id] = (REASON_SEVERITY[reason], reason)
+                elif prediction in severity_suggestion.LEVELS:
+                    decisions[ticket_id] = (prediction, "local_model")
+
+            if not decisions:
+                continue
+            with db.begin():
+                db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+                # Recheck session, scope, null severity and unchanged evidence before writing.
+                for item, inputs in batch_inputs(db, request, list(decisions)):
+                    if inputs != snapshots[item.ticket_id]:
+                        continue
+                    item.severity, item.reason = decisions[item.ticket_id]
+                    via_model = item.reason == "local_model"
+                    model_updates += int(via_model)
+                    event = "safety_model_reclassified_" if via_model else "safety_reclassified_"
+                    db.add(AuditEvent(ticket_id=item.ticket_id, actor_id=actor_id,
+                                      event=event + item.severity.lower(),
+                                      occurred_at=datetime.now(timezone.utc).isoformat()))
+                    updated += 1
+        return {"checked": checked, "updated": updated, "unresolved": checked - updated,
+                "model_updates": model_updates, "unavailable": unavailable}
+    except HTTPException as error:
+        if error.status_code in (401, 403):
+            record_access_denial(db, "safety_queue", "permission_required", actor_id)
+        raise
+
+
 def visible_safety_items(account: Account, db: Session):
     safety_admin(account)
     # Project the missing-trip flag and review availability without loading their contents.
-    eligible = [reviewer.id for reviewer in db.scalars(select(Account).where(Account.role == Role.ADMIN))
-                if reviewer.active and "safety_team" in permissions(reviewer)]
+    eligible = safety_reviewers(db)
     rows = db.execute(
         select(SafetyQueueItem, ReportOriginal.needs_trip_follow_up, Ticket, SafetyAdvisory.status,
                SuspensionReview.ticket_id.is_not(None), severity_version())
@@ -60,8 +166,7 @@ def visible_safety_items(account: Account, db: Session):
         .join(ReportOriginal, ReportOriginal.ticket_id == Ticket.id)
         .outerjoin(SafetyAdvisory, SafetyAdvisory.ticket_id == Ticket.id)
         .outerjoin(SuspensionReview, SuspensionReview.ticket_id == Ticket.id)
-        .where(ticket_scope(db), Ticket.deleted_at.is_(None), Ticket.access_label == "safety", (Ticket.assigned_to == account.id) | Ticket.assigned_to.is_(None)
-               | Ticket.assigned_to.not_in(eligible))
+        .where(*queue_scope(db, account, eligible))
         .order_by((SafetyQueueItem.severity == "S1").desc().nulls_last(),
                   SafetyQueueItem.queue_deadline.asc().nulls_last(), SafetyQueueItem.validated_at)
     )
@@ -100,6 +205,15 @@ def safety_report(ticket_id: str, account: Account = Depends(safety_reader), db:
         record_access_denial(db, "safety_report", "assignment_check_failed", account.id)
         raise HTTPException(404, "Report unavailable")
     fields = report_fields(report)
+    context = db.get(SafetyReviewContext, ticket_id)
+    if context:
+        fields["indicators"] = indicator_fields(severity_suggestion.review_indicators(report, context))
+        fields["review_context"] = {
+            "captured_at": context.captured_at,
+            "synthetic_answers": bool(context.demo_answers),
+            "verified_completed_trip": context.verified_completed_trip,
+            "owned_prior_receipt": context.owned_prior_receipt,
+        }
     if "phone_unmask" in permissions(account):
         fields["phone_available"] = db.scalar(select(RestrictedSampleContact.ticket_id).where(
             RestrictedSampleContact.ticket_id == ticket_id,

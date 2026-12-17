@@ -1,3 +1,4 @@
+import { RefreshIcon } from "./RefreshIcon"
 import { MatchedTickets } from "./MatchedTickets"
 import { IncidentAnalysis } from "./IncidentAnalysis"
 import { PageChat } from "./workbench/PageChat"
@@ -411,7 +412,7 @@ export function Incidents({ openTicket, canAssign }: { canAssign: boolean; openT
     {chat}
     <div className="page-heading">
       <h1>Incident board</h1>
-      <button className="outline" onClick={() => refresh(offset, true)}>Refresh signals</button>
+      <button className="outline secondary refresh-action" onClick={() => refresh(offset, true)}><RefreshIcon />Refresh signals</button>
     </div>
     <div className="incident-board">
       <section className="panel incident-feed">

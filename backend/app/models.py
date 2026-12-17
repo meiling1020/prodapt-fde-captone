@@ -148,6 +148,17 @@ class SafetyQueueItem(Base):
     follow_up_ticket_id: Mapped[str | None] = mapped_column(ForeignKey("tickets.id"))
 
 
+class SafetyReviewContext(Base):
+    """Demo answers and verified evidence flags, separate from the rider submission."""
+    __tablename__ = "restricted_safety_review_context"
+
+    ticket_id: Mapped[str] = mapped_column(ForeignKey("safety_queue.ticket_id", ondelete="CASCADE"), primary_key=True)
+    captured_at: Mapped[str]
+    verified_completed_trip: Mapped[bool]
+    owned_prior_receipt: Mapped[bool]
+    demo_answers: Mapped[dict] = mapped_column(JSON, default=dict)
+
+
 class SafetySeverityChange(Base):
     """Append-only human decisions, separate from original intake and acknowledgement."""
     __tablename__ = "safety_severity_changes"
