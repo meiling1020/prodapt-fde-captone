@@ -1,5 +1,6 @@
 """Demonstrate a blocked and corrected smoke run in a disposable copy."""
 
+import re
 import shutil
 import subprocess
 import sys
@@ -17,7 +18,12 @@ def run(work: Path, label: str, expected: int) -> str:
         raise SystemExit(f"{label}: unexpected exit or unfiltered output")
     lines = result.stdout.splitlines()
     expected_summary = "smoke=failed pytest_exit=1" if expected else "smoke=passed"
-    if len(lines) != 2 or lines[1] != expected_summary or result.stderr:
+    failures = lines[1:-1]
+    if bool(failures) != bool(expected) or any(
+        not re.fullmatch(r"failed_test=test_\w+", line) for line in failures
+    ):
+        raise SystemExit(f"{label}: unexpected test diagnostics")
+    if len(lines) < 2 or lines[-1] != expected_summary or result.stderr:
         raise SystemExit(f"{label}: unexpected smoke summary")
     print(f"{label} exit={result.returncode}")
     print(result.stdout, end="")

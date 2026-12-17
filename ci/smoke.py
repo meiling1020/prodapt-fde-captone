@@ -1,6 +1,7 @@
 """Run the capstone tests offline and emit only a safe build summary."""
 
 import hashlib
+import re
 import subprocess
 import sys
 import tomllib
@@ -43,12 +44,24 @@ def main() -> int:
     # Keep assertion values, captured output and local paths out of CI logs.
     result = subprocess.run(
         [sys.executable, "-m", "pytest", "-c", "backend/pyproject.toml",
-         "tests", "-q", "-W", "error"],
+         "tests", "-q", "-W", "error", "--tb=no", "-rfE", "--color=no"],
         cwd=ROOT,
-        stdout=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,
     )
     if result.returncode:
+        # Only report test functions declared in the suite. Drop parameters and paths.
+        names = set(re.findall(
+            rb"^(?:FAILED|ERROR) [^\n\[]+?::(test_\w+)(?=\[| |$)",
+            result.stdout, re.MULTILINE,
+        ))
+        if names:
+            declared = {
+                name for path in (ROOT / "tests").rglob("test_*.py")
+                for name in re.findall(rb"def (test_\w+)\(", path.read_bytes())
+            }
+            for name in sorted(names & declared):
+                print(f"failed_test={name.decode('ascii')}")
         print(f"smoke=failed pytest_exit={result.returncode}")
         return result.returncode
 
