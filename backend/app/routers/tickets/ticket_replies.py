@@ -6,11 +6,15 @@ from time import monotonic
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ...database import get_db
 from ...models import Account, ActionProposal, AuditEvent, Refund, ReportOriginal, RiderAlias, SafetyQueueItem, Ticket, TicketReply
+from ...models import RiderFeedback
+from ...services.tickets.intake import SafetyIndicators
+from ...services.tickets.safety_assignment import safety_reviewer
+from ...services.tickets.triage import REASON_SEVERITY, assess_signals, enqueue
 from ...security.access import COOKIE, current_account, digest, permissions, session_account
 from ...services import generation
 from ...services.audit import model_traces, record_access_denial, store_traces
@@ -25,6 +29,7 @@ REPLY_GRANTS = {"support": "support", "safety": "safety_team"}
 
 class ReplyRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    responding_to: str | None = Field(default=None, max_length=64)
     message: str = Field(min_length=1, max_length=2000, repr=False)
 
 
@@ -39,7 +44,7 @@ def authorised_ticket(db: Session, actor: Account, ticket_id: str) -> Ticket:
     return ticket
 
 
-def reply_fields(reply: TicketReply) -> dict[str, str]:
+def reply_fields(reply: TicketReply | RiderFeedback) -> dict[str, str]:
     return {"ticket_id": reply.ticket_id, "message": reply.message, "sent_at": reply.sent_at}
 
 
@@ -132,7 +137,11 @@ def ticket_reply(ticket_id: str, actor: Account = Depends(current_account), db: 
         raise
     has_report = db.scalar(select(ReportOriginal.ticket_id).where(ReportOriginal.ticket_id == ticket.id)) is not None
     reply = db.get(TicketReply, ticket.id)
-    return {"available": has_report, "reply": reply_fields(reply) if reply else None}
+    result = {"available": has_report, "reply": reply_fields(reply) if reply else None}
+    history = db.scalars(feedback_history(ticket.id)).all()
+    if history:
+        result["history"] = [feedback_fields(item) for item in history]
+    return result
 
 
 @router.post("/tickets/{ticket_id}/reply", dependencies=[Depends(require_same_origin)])
@@ -148,6 +157,9 @@ def send_reply(ticket_id: str, body: ReplyRequest, request: Request, db: Session
             if db.scalar(select(ReportOriginal.ticket_id).where(ReportOriginal.ticket_id == ticket.id)) is None:
                 raise HTTPException(409, "This ticket has no rider report to reply to.")
             reply = db.get(TicketReply, ticket.id)
+            latest = db.scalar(feedback_history(ticket.id).limit(1))
+            if latest and not latest.resolved and latest.sent_at != body.responding_to:
+                raise HTTPException(409, "Refresh the ticket to review the latest rider comment.")
             if reply:
                 if reply.message != body.message:
                     raise HTTPException(409, "An outcome reply has already been sent. Refresh the ticket to view it.")
@@ -170,10 +182,92 @@ def rider_replies(actor: Account = Depends(current_account), db: Session = Depen
     if "report_issue" not in permissions(actor):
         record_access_denial(db, "ticket_reply", "rider_account_required", actor.id)
         raise HTTPException(403, "Access denied")
-    replies = db.scalars(
-        select(TicketReply).join(ReportOriginal)
+    owned = (select(ReportOriginal.ticket_id)
         .join(RiderAlias, RiderAlias.alias == ReportOriginal.rider_alias)
-        .where(RiderAlias.reference == actor.id)
-        .order_by(TicketReply.sent_at.desc(), TicketReply.ticket_id)
-    )
-    return {"items": [reply_fields(reply) for reply in replies]}
+        .join(Ticket, Ticket.id == ReportOriginal.ticket_id)
+        .where(RiderAlias.reference == actor.id, Ticket.deleted_at.is_(None)))
+    newest = (select(RiderFeedback.ticket_id, func.max(RiderFeedback.sent_at).label("sent_at"))
+              .where(RiderFeedback.ticket_id.in_(owned)).group_by(RiderFeedback.ticket_id).subquery())
+    decisions = db.scalars(select(RiderFeedback).join(newest, (
+        (RiderFeedback.ticket_id == newest.c.ticket_id) & (RiderFeedback.sent_at == newest.c.sent_at))))
+    latest = {item.ticket_id: feedback_fields(item) for item in decisions}
+    for reply in db.scalars(select(TicketReply).where(TicketReply.ticket_id.in_(owned))):
+        if latest.get(reply.ticket_id, {}).get("sent_at") != reply.sent_at:
+            latest[reply.ticket_id] = reply_fields(reply)
+    return {"items": sorted(latest.values(), key=lambda item: item["sent_at"], reverse=True)}
+
+
+def feedback_history(ticket_id):
+    return select(RiderFeedback).where(RiderFeedback.ticket_id == ticket_id).order_by(RiderFeedback.sent_at.desc())
+
+
+def feedback_fields(item):
+    return {**reply_fields(item), "resolved": item.resolved, "comment": item.comment, "created_at": item.created_at}
+
+
+class FeedbackRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True, strict=True)
+    sent_at: str = Field(min_length=1, max_length=64)
+    resolved: bool
+    comment: str = Field(default="", max_length=2000, repr=False)
+
+
+def reopen(db: Session, ticket: Ticket, comment: str, now: datetime) -> None:
+    ticket.status = "open"
+    reason = assess_signals(ticket.category, comment, SafetyIndicators())
+    if not reason:
+        return
+    queue = db.get(SafetyQueueItem, ticket.id)
+    if not queue:
+        reviewer = safety_reviewer(db)
+        ticket.category = ticket.access_label = "safety"
+        ticket.assigned_to = reviewer.id if reviewer else None
+        enqueue(db, ticket.id, reason, now)
+    else:
+        queue.human_acknowledged_at = None
+        severity = REASON_SEVERITY.get(reason)
+        if severity and (not queue.severity or severity < queue.severity):
+            queue.severity, queue.reason = severity, reason
+            db.add(AuditEvent(ticket_id=ticket.id, event="rider_feedback_escalated", occurred_at=now.isoformat()))
+
+
+@router.post("/reports/{ticket_id}/feedback", dependencies=[Depends(require_same_origin)])
+def rider_feedback(ticket_id: str, body: FeedbackRequest, request: Request, db: Session = Depends(get_db)):
+    if (body.resolved and body.comment) or (not body.resolved and not body.comment):
+        raise HTTPException(422, "Include a comment only when reopening a ticket.")
+    actor_id = None
+    try:
+        with db.begin():
+            db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+            actor = session_account(db, digest(request.cookies.get(COOKIE, "")))
+            actor_id = actor.id
+            if "report_issue" not in permissions(actor):
+                raise HTTPException(403, "Access denied")
+            ticket = db.scalar(select(Ticket).join(ReportOriginal)
+                .join(RiderAlias, RiderAlias.alias == ReportOriginal.rider_alias)
+                .where(Ticket.id == ticket_id, Ticket.deleted_at.is_(None), RiderAlias.reference == actor.id))
+            if not ticket:
+                raise HTTPException(404, "Record unavailable")
+            reply = db.get(TicketReply, ticket_id)
+            previous = db.get(RiderFeedback, (ticket_id, body.sent_at))
+            if previous and (not reply or reply.sent_at == body.sent_at) and (
+                    previous.resolved, previous.comment) == (body.resolved, body.comment):
+                return feedback_fields(previous)
+            if previous or not reply or reply.sent_at != body.sent_at:
+                raise HTTPException(409, "Refresh replies to see the latest outcome.")
+            now = datetime.now(timezone.utc)
+            item = RiderFeedback(**reply_fields(reply), resolved=body.resolved,
+                                 comment=body.comment, created_at=now.isoformat())
+            db.add(item)
+            if body.resolved:
+                ticket.status = "resolved"
+            else:
+                reopen(db, ticket, body.comment, now)
+                db.delete(reply)
+            db.add(AuditEvent(ticket_id=ticket_id, actor_id=actor.id, occurred_at=now.isoformat(),
+                              event="rider_resolved" if body.resolved else "rider_reopened"))
+            return feedback_fields(item)
+    except HTTPException as error:
+        if error.status_code in (401, 403, 404):
+            record_access_denial(db, "ticket_reply", "rider_ownership_required", actor_id)
+        raise

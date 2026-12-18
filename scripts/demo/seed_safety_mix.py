@@ -8,8 +8,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.database import open_database
-from app.models import AuditEvent, SafetyAdvisory, SafetyQueueItem, Ticket
-from app.services.tickets.intake import RiderReport, record_report
+from app.models import AuditEvent, Base, RevealAudit, SafetyAdvisory, SafetyQueueItem, Ticket
+from app.services.tickets.intake import RiderReport, allocate_ticket_id, record_report
 from app.settings import CAPSTONE_DIR, DatabaseSettings
 
 
@@ -26,6 +26,22 @@ BATCH_SIZE = 80
 MARKER = "safety_demo_mix_seeded"
 
 
+def migrate_demo_ticket(db, old_id, ticket_id):
+    """Rename only a marked Safety fixture and keep its history in one transaction."""
+    marker = db.scalar(select(AuditEvent.id).where(
+        AuditEvent.ticket_id == old_id, AuditEvent.event == MARKER))
+    if marker is None or db.get(Ticket, ticket_id):
+        raise ValueError("Conflicting Safety demo ticket")
+    db.connection().exec_driver_sql("PRAGMA defer_foreign_keys=ON")
+    for table in Base.metadata.tables.values():
+        for column in table.columns:
+            if column.name in {"ticket_id", "follow_up_ticket_id"}:
+                db.execute(table.update().where(column == old_id).values({column: ticket_id}))
+    db.execute(RevealAudit.__table__.update().where(
+        RevealAudit.resource_ref == old_id).values(resource_ref=ticket_id))
+    db.execute(Ticket.__table__.update().where(Ticket.id == old_id).values(id=ticket_id))
+
+
 def seed_safety_mix(engine):
     rng = Random(42)
     severities = rng.choices(list(SCENARIOS), weights=WEIGHTS, k=BATCH_SIZE)
@@ -35,7 +51,11 @@ def seed_safety_mix(engine):
         for number, expected in enumerate(severities, 1):
             description = rng.choice(SCENARIOS[expected])
             suffix = f"DEMO-SAFETY-{number:03d}"
-            ticket_id = f"TKT-{suffix}"
+            ticket_id = allocate_ticket_id(db, f"safety-demo/{suffix}")
+            old_id = f"TKT-{suffix}"
+            if db.scalar(select(Ticket.id).where(Ticket.id == old_id)):
+                migrate_demo_ticket(db, old_id, ticket_id)
+                continue
             if db.get(Ticket, ticket_id):
                 marker = db.scalar(select(AuditEvent.id).where(
                     AuditEvent.ticket_id == ticket_id, AuditEvent.event == MARKER))

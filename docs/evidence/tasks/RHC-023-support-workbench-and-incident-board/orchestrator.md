@@ -12,9 +12,27 @@ The model-assisted path does not require exact question matches. Rules remain fo
 
 RideDesk is the Support Agent throughout the conversation. A Safety or Compliance handoff uses the signed-in reviewer’s specialist access. [Driver Compliance](../../../../backend/app/agents/compliance.py) builds the permitted summary before returning it. Support keeps these answers out of ordinary ticket evidence and the routing prompt. The response identifies Support as the coordinator and the selected workspace as the specialist. The UI displays the handoff under the reply. Incident Analysis remains a service. Direct safety intake still bypasses conversation routing.
 
+### Fare fraud concerns · 18 December 2026
+
+The assigned fare-dispute workspace offers a scoped `gps_review` task. A protected fraud signal can recover a routing mistake such as `open_safety`. The separate Fraud graph checks the ticket, trip and evidence version and reads the route summary and GPS consistency. A negative jump check leaves other types of fraud undetermined.
+
+- **Passed** 41 focused checks with `LANGSMITH_MONITORING=false backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/evidence/test_fraud.py tests/tickets/test_orchestrator.py -W error -q`. Simulated routing covered mistaken Safety and assignment suggestions, a route label, a GPS review and provider unavailability.
+- **Passed** `npm test` from `frontend/`. With providers offline, “this is a fraud” on TKT-101 produced a real Fraud handoff and no implausible jumps. TKT-301 also exercised automatic jump detection.
+- **Failed** in a direct local Qwen routing check. The short allegation received the assignment label. The fallback now checks for competing intent before correcting that label.
+- **Passed** with local Qwen and OpenAI disabled through the chat endpoint in an isolated ADM-01 session. The short allegation reached Fraud through the fallback, the GPS manipulation question reached Fraud via Qwen, and an ordinary longer-route question stayed with Support.
+- **Untested** live OpenAI routing for these prompts. These examples do not measure general classification accuracy.
+
+### Payment fraud concerns · 18 December 2026
+
+On an assigned Payment ticket, “is this a fraud” invokes the [Fraud Agent](../../../../backend/app/agents/fraud.py) through a payment-specific review. Only authorised payment statuses are considered. Without a verified trip, Fraud asks the reviewer to obtain the trip reference and verify ownership. Multiple settlements warrant checking for duplicates. Neither result establishes fraud.
+
+- **Passed** 73 checks with `LANGSMITH_MONITORING=false backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/tickets/test_orchestrator.py tests/evidence/test_fraud.py tests/tickets/test_intake.py -W error -q`. Coverage includes assignment restrictions, missing trip links, partial payment history and switching back to Support.
+
+- **Passed** `npm test` in `frontend/` with offline providers. OP-01 received the Fraud header and handoff label on a linked Payment ticket and on TKT-102 without a verified trip.
+
 ### Fraud handoff indicator
 
-FR-16 and FR-20 · [Support](../../../../backend/app/agents/support.py) tracks each chat turn separately. The first [Fraud graph node](../../../../backend/app/agents/fraud.py) marks the invocation for the same ticket. RideDesk returns `handoff: "fraud"` only for that turn. The label confirms invocation even if the investigation is inconclusive. A GPS flag, a past review or a question about fraud cannot set it.
+FR-16 and FR-20 · [Support](../../../../backend/app/agents/support.py) tracks each chat turn separately. The first [Fraud graph node](../../../../backend/app/agents/fraud.py) or the payment review function marks the invocation for the same ticket. RideDesk returns `handoff: "fraud"` only for that turn. The label confirms invocation even if the investigation is inconclusive. A GPS flag, a past review or a question about fraud cannot set it.
 
 - **Passed** 44 backend checks with `PYTHONPATH=backend LANGSMITH_MONITORING=false backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/evidence/test_fraud.py tests/tickets/test_orchestrator.py tests/operations/test_agent_monitoring.py -q --tb=short`. A simulated failure before the Fraud graph started left the indicator absent.
 - **Passed** in frontend with `npm run build && npm test`. Chrome checked a normal route, the **Support → Fraud** label on an anomalous route and a subsequent owner lookup that did not repeat the label. These cases used the isolated browser fixture.
@@ -23,7 +41,7 @@ FR-16 and FR-20 · [Support](../../../../backend/app/agents/support.py) tracks e
 
 | Selected record | Example question | Expected result |
 | --- | --- | --- |
-| Assigned fare dispute | Did the driver take a longer path? | Support checks the route. Only a verified jump invokes [Fraud](../RHC-016-support-to-fraud-gps-handoff/README.md). |
+| Assigned fare dispute | Did the driver take a longer path? | Support checks the route. For this ordinary distance question, only a verified jump invokes [Fraud](../RHC-016-support-to-fraud-gps-handoff/README.md). |
 | Assigned restricted report | How serious is the risk? | [Safety](../RHC-018-safety-triage-and-deadlines/README.md) reads the recorded severity without changing the queue or deadline. |
 | Assigned licence review | Do the documents match? | [Driver Compliance](../RHC-019-licence-ocr-and-verification/README.md) compares protected findings and returns a decision summary. |
 | Grouped incident | Why is this happening? | [Incident Analysis](../../../reference/INCIDENTS.md#ask-about-an-incident) uses aggregate evidence. The routing and answer providers can differ. |

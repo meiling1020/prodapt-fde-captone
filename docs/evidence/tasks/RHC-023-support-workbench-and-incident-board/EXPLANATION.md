@@ -1,5 +1,7 @@
 # RHC-023 · Investigating an incident in RideDesk
 
+See [how Support routes shared chat](orchestrator.md) for record selection, permissions and the separate Fraud handoff.
+
 The [Incidents screen](../../../../frontend/src/Incidents.tsx) starts with published signals. Support Agents can investigate supported cities. Admins need the corresponding city grant. The [API](../../../../backend/app/routers/operations/incidents.py) enforces access independently of the sidebar and region selector.
 
 ## Walk through the Bengaluru payment example

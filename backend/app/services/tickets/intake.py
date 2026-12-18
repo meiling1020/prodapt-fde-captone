@@ -108,7 +108,7 @@ def allocate_ticket_id(db: Session, replay_key: str | None) -> str:
 
     while True:
         number = db.scalar(insert(IntakeTicketNumber).values(retry_token=None).returning(IntakeTicketNumber.number))
-        if number > 9999:
+        if number > 99_999:
             raise IntakeUnavailable
         ticket_id = NUMBERED_TICKET_ID.validate_python(f"TKT-{number:03d}")
         # The optional Bengaluru examples are loaded after their incident trips.
@@ -188,6 +188,9 @@ def record_report(
     ticket_id = canonical_ticket_id(source_ticket_id) if source_ticket_id else (
         sample or allocate_ticket_id(db, replay_key)
     )
+    # Existing legacy cases can be replayed, but new IDs must be numeric.
+    if db.get(Ticket, ticket_id) is None:
+        NUMBERED_TICKET_ID.validate_python(ticket_id)
     original = db.get(ReportOriginal, ticket_id)
     if not restricted and owner is None and original is None:
         raise IntakeUnavailable

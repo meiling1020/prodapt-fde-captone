@@ -101,6 +101,8 @@ async def test_source_safety_bypasses_backlog_and_rolls_back(access, caplog):
         key = form["ticket_id"]
         event = db.get(SourceEvent, ("safety", key))
         assert event.processed_at and event.payload["access_label"] == "safety"
+        key = event.payload["ticket_id"]
+        assert key != form["ticket_id"]
         assert db.get(ReportOriginal, key).needs_trip_follow_up
         assert db.get(SafetyQueueItem, key).severity == "S1"
         assert db.scalar(select(SourceEvent).where(SourceEvent.processed_at.is_(None)))
@@ -130,7 +132,9 @@ async def test_ticket_safety_commits_before_stream_continues(access):
         yield ticket
         yield dict(ticket, ticket_id="K-2", text="The driver is refusing to let me out right now.")
         with Session(engine) as db:
-            assert db.get(SafetyQueueItem, "TKT-K-2").severity == "S1"
+            ref = db.get(SourceEvent, ("tickets", "K-2")).payload["ticket_id"]
+            assert ref != "TKT-K-2"
+            assert db.get(SafetyQueueItem, ref).severity == "S1"
             assert db.get(SourceEvent, ("tickets", "K-1")) is None
             assert "text" not in db.get(SourceEvent, ("tickets", "K-2")).payload
 

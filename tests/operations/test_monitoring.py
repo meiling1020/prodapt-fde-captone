@@ -187,19 +187,35 @@ def test_management_aggregates_are_recent_and_approval_counts_are_pending(tmp_pa
 
 
 def test_demo_safety_mix_is_repeatable_and_exported(tmp_path, seed_database):
+    import re
+
     from sqlalchemy import func, select
-    from app.models import SafetyAdvisory
-    from scripts.demo.seed_safety_mix import seed_safety_mix
+    from app.models import AuditEvent, SafetyAdvisory, SafetyQueueItem
+    from scripts.demo.seed_safety_mix import migrate_demo_ticket, seed_safety_mix
 
     engine = open_database(tmp_path / "safety-mix.sqlite3")
     try:
         seed_database(engine)
         expected = {"S1": 5, "S2": 9, "S3": 34, "S4": 26, "unknown": 6}
         assert seed_safety_mix(engine) == expected
+        # Simulate a database seeded before the numeric format was enforced.
+        legacy = "TKT-DEMO-SAFETY-001"
+        with Session(engine) as db, db.begin():
+            first = db.scalar(select(AuditEvent.ticket_id).where(
+                AuditEvent.event == "safety_demo_mix_seeded").order_by(AuditEvent.id))
+            migrate_demo_ticket(db, first, legacy)
         assert seed_safety_mix(engine) == {}
         with Session(engine) as db:
+            assert db.get(SafetyQueueItem, first) is not None
+            assert db.get(SafetyQueueItem, legacy) is None
+        assert seed_safety_mix(engine) == {}
+        with Session(engine) as db:
+            ids = db.scalars(select(AuditEvent.ticket_id).where(
+                AuditEvent.event == "safety_demo_mix_seeded")).all()
+            assert len(set(ids)) == 80
+            assert all(re.fullmatch(r"TKT-[0-9]{3,5}", ref) for ref in ids)
             assert db.scalar(select(func.count()).select_from(SafetyAdvisory).where(
-                SafetyAdvisory.ticket_id.like("TKT-DEMO-SAFETY-%"))) == 0
+                SafetyAdvisory.ticket_id.in_(ids))) == 0
             data = snapshot(db)
         for severity, count in expected.items():
             assert f'ridedesk_safety_reports{{severity="{severity}"}} {count}.0\n' in data

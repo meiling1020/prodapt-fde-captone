@@ -13,7 +13,7 @@ fare refund refunds reimbursement reimburse compensation entitled eligible credi
 expensive high higher cost bill paid pay charge charged overcharged estimate estimated quote extra
 calculated amount figure justified explain breakdown difference double twice debit debited settled
 passenger rider driver journey ride trip detour deviation gps jump jumps suspicious spoofed manipulated
-distance longer duration path direction travelled travel unusual impossible speed fraud legitimate
+distance longer duration path direction travelled travel unusual impossible speed fraud fraudulent unauthorized unauthorised scam scammed manipulation spoofing falsified tampered faked inflated legitimate
 severity urgent urgency critical priority risk danger dangerous safe safety immediate assistance help
 acknowledgement acknowledged acknowledge received human escalated response reason rationale triage
 licence license document documents valid validity compliance expiry expired expires current prior older
@@ -34,6 +34,8 @@ CAPABILITIES = {
 }
 TASKS = {
     "summary": "ticket overview", "assignment": "current owner", "status": "ticket progress",
+    "payment_review": "suspected payment fraud, scam, unauthorized charge or duplicate settlement",
+    "gps_review": "suspected fare fraud, scam, GPS spoofing or route manipulation, check GPS evidence",
     "route": "detour, GPS anomaly or distance", "trip": "ride duration and summary",
     "higher_fare": "fare breakdown or extra charge", "refund": "eligible reimbursement amount, money back",
     "refund_reason": "explain reimbursement calculation", "payment": "transaction or settlement",
@@ -81,11 +83,22 @@ def options(facts):
             "clarify": TASKS["clarify"]}
 
 
+def fraud_signal(words):
+    """Identify explicit fraud concerns within an authorised review scope."""
+    signals = set(words)
+    if signals & {"danger", "dangerous", "safety", "urgent", "immediate", "licence", "license", "not", "no"}:
+        return False
+    return bool(signals & {"fraud", "fraudulent", "unauthorized", "unauthorised", "scam", "scammed", "spoofing", "spoofed"}
+                or (signals & {"gps", "route", "distance", "fare"}
+                    and signals & {"manipulation", "manipulated", "falsified", "tampered", "faked"}))
+
+
 def protected_words(phrase):
     return tuple(word for word in re.findall(r"[a-z]+", phrase) if word in TERMS)[:64]
 
 
 PROMPT = ("Route a RideDesk question using its filtered words, workspace and previous topic. "
+          "Use gps_review for suspected fare fraud or GPS manipulation when available. "
           "Choose the most specific available capability. Use open_ only for a different specialist. "
           "Use preview only for an explicit request to take ownership. Never execute actions. "
           "Choose clarify for conflicting requests. ")

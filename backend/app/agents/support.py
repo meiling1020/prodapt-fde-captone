@@ -31,7 +31,7 @@ from ..services.evidence.search import fare_source
 from ..tools.mcp_server import binding, connect
 
 
-FareFollowUp = Literal["higher_fare", "refund", "refund_reason", "policy", "next_step", "payment", "route", "trip"]
+FareFollowUp = Literal["gps_review", "higher_fare", "refund", "refund_reason", "policy", "next_step", "payment", "route", "trip"]
 CURRENCY_SYMBOLS = {"INR": "₹", "USD": "US$"}
 PAYMENT_REVIEW_REASONS = {
     "multiple_settlements": "Multiple settlements were recorded. Review the duplicate-charge evidence before proposing a fare refund.",
@@ -75,6 +75,8 @@ async def read_support_evidence(state: EvidenceState, runtime: Runtime[EvidenceC
         names = (focus,)
     async with connect(context.engine, context.token, agent="support", task=task,
                        ticket_id=ticket_id, routes=context.routes) as (client, args):
+        if state.get("focus") == "gps_review" and not route_only:
+            return {"handoff": fraud.GPSRequest(**args, reason="fare_concern")}
         records = {}
         for name in names:
             inputs = args if name != "policy_search" else {
@@ -317,6 +319,12 @@ def record_gps_review(engine, token, request: fraud.GPSRequest, finding: fraud.G
 
     message = ("A GPS jump makes the measured distance unreliable." if reason == "unexplained_jump"
                else "The GPS jump could not be verified against current evidence.")
+    if request.reason == "fare_concern":
+        if reason == "no_jump":
+            message = "The recorded GPS trace shows no implausible jumps."
+        elif reason != "unexplained_jump":
+            message = "The available GPS evidence was insufficient to verify the concern."
+        message += " GPS alone cannot establish fraud. Compare the route and fare breakdown before deciding."
     if outcome.get("pattern") == "isolated_spike":
         message += " One sample conflicts with both neighbours, which are consistent with each other."
     elif outcome.get("pattern") == "separate_jumps":
@@ -326,6 +334,8 @@ def record_gps_review(engine, token, request: fraud.GPSRequest, finding: fraud.G
     if not route_only:
         message += " A distance-based refund requires manual review."
     result = needs_review(request.ticket_id, message)
+    if request.reason == "fare_concern":
+        result.update(chat_answer=message, evidence=evidence)
     result["gps_review"] = outcome
     result.update(route_zones)
     return result
@@ -438,7 +448,9 @@ async def converse(engine: Engine, cookie: str, ref: str, question: str, previou
     words = support_routing.protected_words(phrase)
     previous = previous_topic if previous_topic in choices else None
     guidance = generation.Guidance()
-    if words and not advice:
+    payment_review = ("payment_review" in choices and not advice and support_routing.fraud_signal(words)
+                      and not (chat_intent.cues(phrase) - {"summary", "payment", "higher_fare"}))
+    if words and not advice and not payment_review:
         facts = support_routing.RouteFacts(
             workspace=workspace, choices=tuple(sorted(choices)), words=words, previous=previous,
         )
@@ -447,16 +459,23 @@ async def converse(engine: Engine, cookie: str, ref: str, question: str, previou
             trace_event("model", a.outcome, provider=a.provider, duration_ms=a.duration_ms,
                         tokens=a.tokens, cost_microusd=a.cost_microusd) for a in guidance.attempts])
     await recheck()
-    selected = guidance.note or None
+    selected = "payment_review" if payment_review else guidance.note or None
     meta = {"coordinator": "support", "specialist": workspace, "routing_mode": guidance.mode}
     if any(a.outcome == "rejected" for a in guidance.attempts):
         return {"answer": "I couldn’t verify the requested task. Could you clarify it?", "clarify": True}
+    # A short allegation can be mislabelled as ownership or a different workspace.
+    # Preserve distinct requests such as asking who owns a suspected fraud case.
+    if ("gps_review" in choices and not advice and selected != "gps_review"
+            and support_routing.fraud_signal(words)
+            and not (chat_intent.cues(phrase) - {"route", "higher_fare", "summary"})):
+        selected = "gps_review"
+        meta["routing_mode"] = "rules_only"
     if selected and selected.startswith("open_") and selected[5:] in OPEN_RECORD:
         return {"answer": f"Open {OPEN_RECORD[selected[5:]]} so I can check its evidence.", "clarify": True}
     if selected and selected not in choices:
         return {"answer": f"Could you clarify what you want to check about this {workspace} record?", "clarify": True}
     if workspace == "support":
-        prior = previous if previous not in chat_intent.OVERVIEW else None
+        prior = previous if previous not in chat_intent.OVERVIEW | {"payment_review"} else None
         with fraud.track_chat_invocation(ref) as invocation:
             result = await ticket_answer(selected, prior)
         if invocation.started:

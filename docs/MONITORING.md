@@ -94,7 +94,7 @@ Use the configured **local demo database**. The API, snapshot publisher and rehe
 PYTHONPATH=backend backend/.venv/bin/python -m scripts.demo.seed_operations_rehearsal
 ```
 
-The command adds one rehearsal per UTC date. Rehearsal tickets use the same three- or four-digit TKT numbers as ordinary intake. It records 18 Safety reports across the severity levels, 50 Workbench contacts tied to a Bengaluru payment retry incident and a NYC navigation incident, and three fare disputes. Two refunds go through independent approval and the local simulator. One proposal remains open. The Safety fixtures replay both timely and late responses, including a 68-second S1 commit, as well as cases waiting for acknowledgement or classification.
+The command adds one rehearsal per UTC date. Rehearsal tickets use the same three- to five-digit TKT numbers as ordinary intake. It records 18 Safety reports across the severity levels, 50 Workbench contacts tied to a Bengaluru payment retry incident and a NYC navigation incident, and three fare disputes. Two refunds go through independent approval and the local simulator. One proposal remains open. The Safety fixtures replay both timely and late responses, including a 68-second S1 commit, as well as cases waiting for acknowledgement or classification.
 
 In **Grafana**, select **All** regions and the **24h** business window. In RideDesk, use **Audit → Event** and filter for `synthetic_operations_rehearsal`. Open a ticket trace to inspect its recorded milestones. In **Incidents**, choose a city, select **Last 24 hours** for **Signal time**, and open **Group incidents**. The publisher calculates the dashboard from those records on its next refresh.
 

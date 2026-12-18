@@ -4,6 +4,16 @@
 
 Choose a feature for its walkthrough, API details, and local checks.
 
+## Workflow explanations
+
+- **Rider reports and Safety** — [Urgent routing](evidence/tasks/RHC-004-immediate-s1-routing/EXPLANATION.md) · [Severity and batch review](evidence/tasks/RHC-018-safety-triage-and-deadlines/EXPLANATION.md)
+- **Support and payments** — [Fare calculation](evidence/tasks/RHC-014-route-and-fare-reconstruction/EXPLANATION.md) · [GPS jumps](evidence/tasks/RHC-039-gps-jump-patterns/EXPLANATION.md) · [Policy and replies](evidence/tasks/RHC-015-hybrid-policy-retrieval-and-citations/EXPLANATION.md) · [Duplicate payments](evidence/tasks/RHC-012-duplicate-payment-detection/EXPLANATION.md)
+- **Compliance and actions** — [Licence decisions](evidence/tasks/RHC-019-licence-ocr-and-verification/EXPLANATION.md) · [Approvals through reversal](evidence/tasks/RHC-020-refund-and-suspension-approvals/EXPLANATION.md)
+- **Operations** — [Incident investigation](evidence/tasks/RHC-023-support-workbench-and-incident-board/EXPLANATION.md) · [Cause ranking](evidence/tasks/RHC-011-incident-correlation-and-cause-ranking/EXPLANATION.md)
+- **Data and testing** — [Data generation](evidence/tasks/RHC-008-public-and-synthetic-data-generation/EXPLANATION.md) · [Ingestion](evidence/tasks/RHC-010-development-data-ingestion/EXPLANATION.md) · [Pipeline checks](evidence/tasks/RHC-011A-intake-and-pipeline-test-consolidation/EXPLANATION.md)
+
+[Shared chat routing](evidence/tasks/RHC-023-support-workbench-and-incident-board/orchestrator.md) · [MCP permissions and audit](reference/ACCESS_AND_AUDIT.md) · [Model guardrails](AI_GUARDRAILS.md)
+
 <a name="technical-reference"></a>
 
 ## Developer topics

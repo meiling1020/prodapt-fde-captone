@@ -6,7 +6,7 @@ from pydantic import Field, TypeAdapter
 
 
 TICKET_ID_PATTERN = r"^TKT-[A-Za-z0-9_-]{1,48}$"
-NUMBERED_TICKET_ID_PATTERN = r"^TKT-[0-9]{3,4}$"
+NUMBERED_TICKET_ID_PATTERN = r"^TKT-[0-9]{3,5}$"
 NUMBERED_TICKET_ID = TypeAdapter(Annotated[str, Field(pattern=NUMBERED_TICKET_ID_PATTERN)])
 
 

@@ -168,7 +168,7 @@ function App() {
       <Brand />
       {!loading && ["work", "incidents", "licences", "approvals", "audit"].includes(page) &&
         <label className="region-picker">
-          <select aria-label="Region" value={region} onChange={event => changeRegion(event.target.value)}>
+          <select title={region === "NYC" ? "New York time (ET)" : "Bengaluru time (IST)"} aria-label="Region" value={region} onChange={event => changeRegion(event.target.value)}>
             <option value="">All accessible regions</option>
             {["Bengaluru", "NYC"].map(city => {
               const allowed = page !== "incidents" || incidentCities(user).some(item => item === city)

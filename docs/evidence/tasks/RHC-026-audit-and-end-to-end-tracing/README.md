@@ -86,3 +86,13 @@ From frontend, `npm run build` **passed**. The first `npm test` **failed** to lo
 ### Outcome dropdown
 
 **Passed** · From frontend, `npm run build` and `npm test` passed. Chrome verified a native Outcome dropdown, selection of Needs review, reset to All outcomes, and the Allowed filter on licence OCR events. The nine controls remained on one row.
+
+### Regional display and calendar dates · 18 December 2026
+
+From capstone, `PYTHONPATH=backend LANGSMITH_MONITORING=false backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/security/test_access.py tests/operations/test_incident_review.py tests/operations/test_regions.py -q --tb=short` **passed** (33 tests). A subsequent run of `tests/operations/test_regions.py` with `-W error` **passed** all six tests including the added 23-hour New York day, Bengaluru midnight, regional scope and UTC API compatibility.
+
+From frontend, `npm run build` **passed**. The first `npm test` **failed** on the previous UTC receipt expectation. The corrected browser suite **passed** with default IST, synthetic winter and summer ET audit rows crossing midnight, and switching back to IST.
+
+### Visible UTC offsets · 18 December 2026
+
+From frontend, `npm run build` and `npm test` **passed** for Bengaluru (+05:30) and New York winter (-05:00) and summer (-04:00) timestamps. From capstone, `PYTHONPATH=backend LANGSMITH_MONITORING=false backend/.venv/bin/python -m pytest -c backend/pyproject.toml tests/operations/test_incident_review.py tests/operations/test_regions.py -q --tb=short` **passed** all 10 tests, including the incident chat window.

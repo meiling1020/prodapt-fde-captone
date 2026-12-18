@@ -234,7 +234,7 @@ async def test_inconsistent_pattern_is_discarded(legs, pattern):
     assert finding.uncertainty == "inconclusive" and finding.pattern is None
 
 
-async def test_ridedesk_delegates_only_on_verified_jump(jump, request_headers, monkeypatch):
+async def test_ordinary_route_question_delegates_only_on_verified_jump(jump, request_headers, monkeypatch):
     from app.services import generation
 
     client, engine = jump
@@ -246,7 +246,7 @@ async def test_ridedesk_delegates_only_on_verified_jump(jump, request_headers, m
     monkeypatch.setattr(generation.generator, "route", route)
     for ref in ("TKT-101", "TKT-301"):
         result = await client.post("/ridedesk/chat", headers=request_headers, json={
-            "record_id": ref, "question": "Could the driver have manipulated the GPS?"})
+            "record_id": ref, "question": "Did the driver take a longer route?"})
         assert result.json()["specialist"] == "support"
         assert result.json().get("handoff") == ("fraud" if ref == "TKT-301" else None)
     with Session(engine) as db:
@@ -265,3 +265,34 @@ async def test_chat_jump_without_fraud_graph_has_no_indicator(jump, request_head
     assert response.status_code == 200
     assert "GPS jump" in response.json()["answer"]
     assert "handoff" not in response.json()
+
+
+@pytest.mark.parametrize(("question", "selected"), [
+    ("this is a fraud", "open_safety"),
+    ("this is a fraud", "assignment"),
+    ("Could the driver have manipulated the GPS?", "route"),
+    ("Could these readings have been falsified?", "gps_review"),
+    ("Is the fare fraudulent?", ""),
+])
+async def test_fare_concern_requests_real_fraud_review(jump, request_headers, monkeypatch, question, selected):
+    from app.services import generation
+
+    client, engine = jump
+
+    async def route(facts, deadline):
+        assert "gps_review" in facts.choices
+        return generation.Guidance("local_slm", selected)
+
+    monkeypatch.setattr(generation.generator, "route", route)
+    for ref, expected in [("TKT-101", "no implausible jumps"), ("TKT-301", "GPS jump makes")]:
+        response = await client.post("/ridedesk/chat", headers=request_headers, json={
+            "record_id": ref, "question": question})
+        assert response.status_code == 200
+        result = response.json()
+        assert result.get("handoff") == "fraud" and expected in result["answer"]
+        assert "cannot establish fraud" in result["answer"]
+        assert result["evidence"] == ["route_summary", "gps_consistency"]
+    with Session(engine) as db:
+        reviews = db.scalars(select(GPSReview).order_by(GPSReview.ticket_id)).all()
+        assert [r.finding["uncertainty"] for r in reviews] == ["no_jump", "unexplained_jump"]
+        assert all(r.request["reason"] == "fare_concern" for r in reviews)

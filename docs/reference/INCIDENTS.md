@@ -28,7 +28,7 @@ Support Agents can investigate all supported cities. An Admin needs an explicit 
 
 1. Sign in as **OP-01** or **ADM-01**. Open **Incidents**, select **Bengaluru** and **All time**, then choose **Payments** and click **Group incidents**. Select a linked platform alert if needed. The 12 December 2026 incident window runs from 18:00 to 18:30 local time.
 2. Compare 70 alerts and 1,400 tickets in A with 50 alerts and 1,000 tickets in B. Filtering by one zone retains the complete shared incident. Review the signals supporting the payment outage hypothesis.
-3. Open **Platform alerts** for the timeline or **Matched tickets** for clusters by zone. Each alert row repeats the feed title because correlation groups alerts by signal type. Expand a ticket group to see Workbench IDs, titles, statuses and assignments. Select a ticket number to open the same record in Workbench. Clear the Ticket ID filter to browse the queue. Each page shows up to 20 events with local time and an approved zone. The board withholds other private references and all original narratives.
+3. Open **Platform alerts** for the timeline or **Matched tickets** for clusters by zone. Each alert row repeats the feed title because correlation groups alerts by signal type. Expand a ticket group to see Workbench IDs, titles, statuses and assignments. Select a ticket number to open the same record in Workbench. Clear the Ticket ID filter to browse the queue. Each page shows up to 20 events with the selected region’s time (Bengaluru by default) and an approved zone. The board withholds other private references and all original narratives.
 4. Choose **Check affected riders**. The two zones have 1,200 distinct riders across 2,400 tickets including follow-ups. Potential impact counts riders with linked tickets plus confirmed riders without tickets. The demo has 123 riders with unresolved duplicate settlements and ₹49,426 outstanding after credits. Exposure stays separate by currency. T-301 contributes ₹380. The pending payment on T-302 and the repeated event on T-303 do not qualify. The check creates no proposal or refund.
 5. Clear the zone and select **All services** to compare the map, pricing, location and fare incidents. See [how causes are ranked](#rank-incident-causes-locally).
 
@@ -43,6 +43,18 @@ OpenAI can suggest an answer and topic. Local Qwen can suggest a check if OpenAI
 Select **Group incidents**, choose an alert and inspect **Matched tickets**. An Admin with Support and city access can ask RideDesk to **assign all these tickets to me** or **assign all these tickets to OP-01**. Substitute an active Support agent’s ID for OP-01. Check the city, service, local time window, recipient and count. **Cancel** leaves ownership unchanged. **Confirm assignment** transfers every matched Support ticket across all clusters in this incident to the indicated recipient, including tickets held by other reviewers. Tickets already assigned to that recipient stay unchanged.
 
 The server recognises a complete named assignment command locally, without sending the agent ID to a model. The API derives the selection from Workbench records and binds the preview to the recipient. It checks Admin access and recipient eligibility again on confirmation. A changed selection or owner requires a fresh preview. A pending approval or simulation on any proposed transfer blocks the entire batch. Each transfer and its assignment audit record commit together. Reopen **Matched tickets** to verify ownership.
+
+#### ADM-01 assigns all matched tickets to OP-01
+
+**Preview.** In the Bengaluru pricing incident, ADM-01 asks RideDesk to “assign all matched tickets to OP-01”. The preview names OP-01 and shows that all 21 tickets would change owners. ADM-01 can still cancel.
+
+![ADM-01 previews the transfer of 21 Bengaluru pricing tickets to OP-01 in RideDesk, with Confirm assignment and Cancel available](../images/incident-op01-preview.png)
+
+**Confirmation.** After ADM-01 selects **Confirm assignment**, RideDesk reports that all 21 tickets were assigned to OP-01 in Workbench.
+
+![RideDesk confirms that ADM-01 assigned all 21 matched tickets to OP-01](../images/incident-op01-confirmed.png)
+
+Both screenshots come from a Chrome test using synthetic tickets and an isolated database.
 
 #### Bengaluru maps example
 

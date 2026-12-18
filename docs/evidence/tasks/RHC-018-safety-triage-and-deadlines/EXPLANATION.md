@@ -80,7 +80,7 @@ The [Admin Workbench](../../../../frontend/src/workbench/AdminTickets.tsx) reque
 
 ### How the two score checks work
 
-The [reviewer](../../../../backend/app/services/tickets/severity_suggestion.py#L95-L99) sorts the four class scores from highest to lowest. It suggests the leading severity only when **both** checks pass.
+The [reviewer](../../../../backend/app/services/tickets/severity_suggestion.py#L113-L119) sorts the four class scores from highest to lowest. It suggests the leading severity only when **both** checks pass.
 
 1. **Score** — the highest score must be at least `SAFETY_THRESHOLD` (default 0.60).
 2. **Margin** — subtract the second-highest score from the highest. The difference must be at least `SAFETY_MARGIN` (default 0.15).
@@ -103,7 +103,13 @@ The scorer abstains if either check fails, the filtered text is empty, the score
 
 The assigned Safety Admin can set or correct a level using `POST /safety/{ticket_id}/severity`. The request includes the chosen level, reason, expected severity and expected version. A stale edit returns HTTP 409. Saving an unchanged level returns HTTP 422. A successful edit records the actor, time, previous level, new level and reason. It changes the current priority and review target while preserving the original routing evidence. Acknowledgement remains a separate action.
 
-The [Safety advisory worker](../../../../backend/app/agents/safety.py) has a different purpose. It can screen pending non-S1 reports after commit using configured model assistance. A flagged Support case can enter the restricted queue with reason `advisory_review`. That reason does **not** qualify for Random Forest scoring, even with blank severity. S1 intake never needs the worker, MiniLM, Random Forest, an LLM or MCP to deliver the initial receipt.
+The [Safety advisory worker](../../../../backend/app/agents/safety.py) has a different purpose. It can screen pending non-S1 reports after commit using configured model assistance. A flagged Support case can enter the restricted queue with reason `advisory_review`. That reason excludes the case from the single-ticket suggestion path even with blank severity. S1 intake never needs the worker, MiniLM, Random Forest, an LLM or MCP to deliver the initial receipt.
+
+### When a batch can save severity
+
+**Reclassify all review severity** calls the [batch endpoint](../../../../backend/app/routers/tickets/safety.py) for accessible unclassified cases in the selected region, including advisory flags. Existing S1–S4 decisions stay intact. Rules take priority. For unresolved cases the batch can save a qualifying model result without a separate confirmation for each ticket. An uncertain or unavailable prediction leaves the case in Review.
+
+Before writing, the server checks access and compares the evidence with the snapshot used for classification. It skips stale results and audits each change. Original receipt, routing deadline and acknowledgement stay intact. See the [reviewer controls](../../../reference/RIDER_REPORTS_AND_SAFETY.md).
 
 ## Verification and limits
 

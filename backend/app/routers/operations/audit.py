@@ -31,11 +31,11 @@ def read_audit(limit: int = Query(default=50, ge=1, le=100),
                actor_id: str | None = Query(None, max_length=64),
                event: str | None = Query(None, max_length=80),
                outcome: str | None = Query(None, max_length=48),
-               day: date | None = None,
+               day: date | None = None, local_day: bool = False,
                source: Literal["access", "action", "trace"] | None = None,
                include_metrics: bool = True, window: Window = "all", db: Session = Depends(get_db)):
     items = audit_feed(db, limit, ticket_id, area=area, actor_id=actor_id, event=event,
-                       outcome=outcome, day=day.isoformat() if day else None, source=source)
+                       outcome=outcome, day=day.isoformat() if day else None, local_day=local_day, source=source)
     if not include_metrics:
         return {"items": items, "ticket_id": ticket_id}
     if region := db.info.get("region"):

@@ -1,7 +1,7 @@
 """Record read denials and present existing audit records in a common format."""
 
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from uuid import NAMESPACE_URL, uuid5
 
@@ -15,7 +15,7 @@ from ..models import (AccessAudit, ActionAudit, ActionProposal, AuditEvent, Lice
                       RevealAudit, SafetyQueueItem, SafetySeverityChange, SourceEvent, StoredTrip, Ticket, TicketAssignmentAudit,
                       ToolAudit, TraceEvent)
 from .evidence.geography import registered_city
-from .operations.windows import Window, window_start
+from .operations.windows import Window, display_zone, window_start
 
 LOG = logging.getLogger(__name__)
 REPORTING_CITIES = ("Bengaluru", "NYC")
@@ -55,7 +55,7 @@ def model_traces(ticket_id: str, guidance) -> list[dict]:
 
 def audit_feed(db: Session, limit: int, ticket_id: str | None = None, *,
                area: str | None = None, actor_id: str | None = None, event: str | None = None,
-               outcome: str | None = None, day: str | None = None,
+               outcome: str | None = None, day: str | None = None, local_day: bool = False,
                source: str | None = None) -> list[dict]:
     """Return recent safe event metadata. Each source keeps its own write path and history."""
     denial_prefix = "access_denied:"
@@ -129,6 +129,13 @@ def audit_feed(db: Session, limit: int, ticket_id: str | None = None, *,
     if db.info.get("region"):
         from ..security.regions import ticket_scope
         query = query.where(c.ticket_id.is_not(None), ticket_scope(db, c.ticket_id))
+    if day and local_day:
+        start = datetime.fromisoformat(day).replace(tzinfo=display_zone(db.info.get("region")))
+        # Convert both local midnights independently for 23- and 25-hour days.
+        occurred = func.julianday(c.occurred_at)
+        query = query.where(occurred >= func.julianday(start.isoformat()),
+                            occurred < func.julianday((start + timedelta(days=1)).isoformat()))
+        day = None
     for column, value in ((c.ticket_id, ticket_id), (workflow, area), (c.actor_id, actor_id),
                           (c.outcome, outcome), (func.date(c.occurred_at), day), (c.source, source)):
         if value:

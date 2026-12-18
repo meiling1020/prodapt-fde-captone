@@ -37,6 +37,56 @@ export function Report() {
   </>
 }
 
+function ReplyDecision({ reply }: { reply: Reply }) {
+  const [decision, setDecision] = useState(reply)
+  const [editing, setEditing] = useState(false)
+  const [comment, setComment] = useState("")
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState("")
+
+  async function submit(resolved: boolean) {
+    if (saving || (!resolved && !comment.trim())) return
+    setSaving(true)
+    setError("")
+    try {
+      setDecision(await api<Reply>(`/reports/${encodeURIComponent(reply.ticket_id)}/feedback`, {
+        sent_at: reply.sent_at, resolved, comment: resolved ? "" : comment.trim(),
+      }))
+    } catch (err) {
+      setError(err instanceof RequestError && err.status === 409
+        ? "This reply has changed. Refresh replies to see the latest outcome."
+        : "Could not confirm your response. Please try again.")
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  if (decision.resolved !== undefined) return <>
+    <strong role="status">{decision.resolved ? "Resolved" : "Ticket reopened"}</strong>
+    {decision.comment && <p className="report-description">{decision.comment}</p>}
+  </>
+  return <>
+    {editing ? <form onSubmit={event => { event.preventDefault(); void submit(false) }}>
+      <label>What still needs attention?
+        <textarea required rows={3} maxLength={2000} disabled={saving} value={comment}
+          onChange={event => setComment(event.target.value)} />
+      </label>
+      <div className="ticket-reply-actions">
+        <button disabled={saving || !comment.trim()}>Reopen ticket</button>
+        <button type="button" className="outline" disabled={saving}
+          onClick={() => { setEditing(false); setError("") }}>Cancel</button>
+      </div>
+    </form> : <>
+      <strong>Is your issue resolved?</strong>
+      <div className="ticket-reply-actions">
+        <button disabled={saving} onClick={() => submit(true)}>Resolved</button>
+        <button className="outline" disabled={saving} onClick={() => setEditing(true)}>Not resolved</button>
+      </div>
+    </>}
+    {error && <p role="alert">{error}</p>}
+  </>
+}
+
 function RiderReplies() {
   const [items, setItems] = useState<Reply[]>([])
   const [revision, setRevision] = useState(0)
@@ -62,6 +112,7 @@ function RiderReplies() {
         <h3>{reply.ticket_id}</h3>
         <p><TicketTimestamp value={reply.sent_at} /></p>
         <p className="report-description">{reply.message}</p>
+        <ReplyDecision key={reply.sent_at + String(reply.resolved)} reply={reply} />
       </article>)}
       <button className="outline secondary refresh-action ticket-review-button" disabled={busy} onClick={() => {
         setBusy(true)
@@ -118,7 +169,7 @@ function ReportForm() {
     }
   }
 
-  if (receipt) return <section className="panel narrow receipt" role="status">
+  if (receipt) return <section className="panel report-page receipt" role="status">
     <h1>Report received</h1>
     <p>{receipt.message}</p>
     <div className="reference">Ticket ID <strong>{receipt.ticket_id}</strong></div>

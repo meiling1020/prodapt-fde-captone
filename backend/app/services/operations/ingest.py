@@ -367,7 +367,11 @@ class Importer:
                 seen[ref] = fingerprint
                 if report:
                     # Commit the case, receipt, audit and source ID together.
-                    _, _, deadline = record_report(db, report, source_ticket_id=row["payload"]["ticket_id"],
+                    ticket_id = row["payload"]["ticket_id"]
+                    if not re.fullmatch(NUMBERED_TICKET_ID_PATTERN, ticket_id):
+                        ticket_id = allocate_ticket_id(db, source_ticket_replay_key(source, ref))
+                        row = dict(row, payload=dict(row["payload"], ticket_id=ticket_id))
+                    _, _, deadline = record_report(db, report, source_ticket_id=ticket_id,
                                                    validated_at=datetime.fromisoformat(row["received_at"]))
                 elif source == "tickets" and item.service in INCIDENT_CATEGORIES:
                     row = dict(row, payload=workbench_payload(db, item, self.trips[item.trip_id]))

@@ -401,7 +401,7 @@ export function AdminTickets({ adminId, canRevealPhone, initialTicket = "" }: { 
         <h3>Driver review</h3>
         <ProposalButton ticketId={current.ticket_id} actionType="deactivate_driver" />
       </section>}
-      {current.assigned_to_me && <TicketReply ticketId={current.ticket_id} disabled={writing} />}
+      {current.assigned_to_me && <TicketReply key={current.ticket_id} ticketId={current.ticket_id} disabled={writing} />}
       {reviewError && <p role="alert">{reviewError}</p>}
     </section>}
     {current && (current.kind === "support" || current.assigned_to_me) &&

@@ -13,6 +13,10 @@ export class RequestError extends Error {
 // The browser keeps the HttpOnly cookie. Nothing private goes into local storage.
 // Tab-local selection. The server applies it in addition to normal role checks.
 let currentRegion = ""
+export function selectedRegion() {
+  return currentRegion
+}
+
 export function selectRegion(value: string) {
   currentRegion = value
 }

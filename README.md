@@ -4,7 +4,7 @@ RideDesk is a copilot for ride-hailing operations teams. It helps agents investi
 
 For a fare dispute, the copilot compares the planned route with GPS evidence, checks the fare breakdown and cites the policy behind its recommendation. If the evidence is incomplete, it asks for human review. For immediate danger, safety rules send the report directly to a restricted queue, even without a linked trip or an available language model.
 
-The local prototype runs a React console and a FastAPI backend with SQLite. It includes synthetic accounts, trips and tickets, so you can try the core workflows without API keys or dataset downloads. Refunds and temporary driver suspensions are simulated and require independent approval.
+The local prototype runs a React console and a FastAPI backend with SQLite. It includes synthetic accounts, trips and tickets, so you can try the core workflows without API keys or dataset downloads. New [ticket IDs](docs/DATA_GUIDE.md) use `TKT-` followed by 3–5 digits. Refunds and temporary driver suspensions are simulated and require independent approval.
 
 ## Quick start
 
@@ -58,7 +58,9 @@ PYTHONPATH=backend backend/.venv/bin/python -m scripts.demo.seed_bengaluru_ticke
 
 Select **Bengaluru** in the header and refresh the Workbench. TKT-601 through TKT-604 cover payment and lost-item reports. TKT-605 through TKT-607 follow normal Safety routing. Running the command again preserves assignments and skips existing examples.
 
-In **Audit**, filter events by UTC date, tab, source, actor, event name, outcome or ticket ID. Choose a value from the **Outcome** dropdown or select **All outcomes** to remove that restriction. The filters and actions share one row. On a narrow screen, scroll the row sideways to reach **Apply filters** and **Clear filters**. Open a ticket trace to follow it across tabs. Choose **Licence reviews** in the **Tab** filter to find licence OCR events. As an audit-authorised Admin, open **Metrics** for the Grafana management overview. Expand **Safety SLA** in Grafana for measured latency by severity.
+RideDesk shows Bengaluru time (IST) by default, including **All accessible regions** and **Unassigned / local**. Select **NYC** for New York time (ET), which follows daylight saving. Timestamps show the UTC offset for the event date, such as (UTC+05:30) in Bengaluru or (UTC-04:00) and (UTC-05:00) in New York. Workbench and Audit date filters use the displayed calendar day.
+
+In **Audit**, filter events by local date, tab, source, actor, event name, outcome or ticket ID. Choose a value from the **Outcome** dropdown or select **All outcomes** to remove that restriction. The filters and actions share one row. On a narrow screen, scroll the row sideways to reach **Apply filters** and **Clear filters**. Open a ticket trace to follow it across tabs. Choose **Licence reviews** in the **Tab** filter to find licence OCR events. As an audit-authorised Admin, open **Metrics** for the Grafana management overview. Expand **Safety SLA** in Grafana for measured latency by severity.
 
 For a walkthrough with recent incidents, Safety deadlines and verified simulated refunds, [replay a synthetic operating day](docs/MONITORING.md#replay-a-synthetic-operating-day) in the local demo database.
 
@@ -90,6 +92,8 @@ Start with a fare dispute, then switch accounts to see how the same case looks t
 | Admin | `ADM-01` | Review a proposed refund in **Approvals**, or open **TKT-302** in **Workbench** to see the Safety review and suspension workflow. |
 | Rider | `R-101` | Submit a fare dispute for trip **T-101**. Save the ticket ID from the receipt so you can find it in Support. |
 | Driver | `D-100` | Open **My trips and earnings** to see the signed-in driver’s trips and the earnings recorded for each one. |
+
+In [Ticket replies](docs/reference/RIDER_REPORTS_AND_SAFETY.md#send-an-outcome-reply), riders can select **Resolved** or **Not resolved**. Reopening requires a comment. The assigned reviewer can read the latest and earlier comments in Workbench and send a follow-up reply.
 
 In **Rider report**, the assigned Safety reviewer with phone access can select **Reveal phone** for **TKT-202**, the demo report with a synthetic contact. Other reports show “No phone number on file” when the contact is missing.
 
@@ -171,11 +175,13 @@ In the Admin Workbench, open a ticket and select **Assign randomly** beside the 
 Choose **Enlarge chat** immediately left of the close button. **Restore chat size**
 or Escape returns to the compact panel without losing your draft or conversation.
 
+On an assigned fare dispute, try “Could someone have manipulated the GPS?” Support asks Fraud to check the route summary and GPS consistency. **Support → Fraud** confirms the specialist ran. A consistent trace cannot rule out other kinds of fraud.
+
 On a fare dispute, “Should I approve refund?” checks the current evidence.
 The answer may recommend an amount or request manual review. Only an
 independent authorized reviewer can approve a proposal in **Approvals**.
 
-[RideDesk](docs/ARCHITECTURES.md#ridedesk-support-agent) is the Support Agent. It coordinates specialist reviews. Choose from up to three suggested questions or ask about the selected ticket, Safety report, licence review or grouped incident in your own words. Try “Did the driver take a longer path?” or “Do the two documents agree?” The RideDesk header shows the agent beside the selected record. It starts with Support and shows the specialist that handled the latest reply. **Support → Fraud** appears only on replies that invoked the GPS investigation. It does not establish fraud. When a question needs another record, open that record first. Switching selections clears the conversation. Pages without a selected record provide local guidance.
+[RideDesk](docs/ARCHITECTURES.md#ridedesk-support-agent) is the Support Agent. It coordinates specialist reviews. Choose from up to three suggested questions or ask about the selected ticket, Safety report, licence review or grouped incident in your own words. Try “Did the driver take a longer path?” or “Do the two documents agree?” The RideDesk header shows the agent beside the selected record. It starts with Support and shows the specialist that handled the latest reply. **Support → Fraud** appears only when Fraud runs a GPS or payment review. On an assigned Payment ticket, ask “Is this a fraud?” to check settlement and correction activity. Without a verified trip, Fraud explains what evidence is missing. It does not establish fraud. When a question needs another record, open that record first. Switching selections clears the conversation. Pages without a selected record provide local guidance.
 
 On a fare dispute, try “Could you explain the recommended refund amount?”
 or “Why was this ride so expensive?” On an assigned Safety report, try

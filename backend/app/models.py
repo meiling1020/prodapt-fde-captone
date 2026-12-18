@@ -438,3 +438,15 @@ class RevealAudit(Base):
     purpose: Mapped[str]
     outcome: Mapped[str]
     occurred_at: Mapped[str]
+
+
+class RiderFeedback(Base):
+    """One private decision per delivered reply, preserved across reopenings."""
+    __tablename__ = "restricted_rider_feedback"
+
+    ticket_id: Mapped[str] = mapped_column(ForeignKey("restricted_reports.ticket_id"), primary_key=True)
+    sent_at: Mapped[str] = mapped_column(primary_key=True)
+    message: Mapped[str]
+    resolved: Mapped[bool]
+    comment: Mapped[str]
+    created_at: Mapped[str]

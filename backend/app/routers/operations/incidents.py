@@ -459,5 +459,5 @@ async def answer_incident(incident_id, body, request, selected=None):
     topic, answer = guidance.conversation or (incident_chat.fallback(words, body.previous_topic), "")
     if topic == "ownership":
         answer = "An authorised Admin can request an assignment preview for these tickets."
-    return {"answer": (answer + " " + incident_chat.evidence(summary, topic)).strip(),
+    return {"answer": (answer + " " + incident_chat.evidence(summary, topic, request.state.region)).strip(),
             "topic": topic, "model": guidance.mode}

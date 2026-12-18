@@ -162,3 +162,28 @@ async def test_presentation_database_preserves_logins_and_loads_distinct_example
         assert incidents["total"] == 5
         payment, = (item for item in incidents["items"] if item["service"] == "payments")
         assert (payment["alert_count"], payment["ticket_count"]) == (120, 2400)
+
+
+async def test_audit_local_day_boundaries(access, sign_in):
+    from app.models import AuditEvent
+
+    client, engine, _ = access
+    with Session(engine) as db, db.begin():
+        db.get(StoredTrip, "T-101").provenance = "fhvhv_tripdata_synthetic"
+        db.get(Account, "ADM-01").grants = ["audit"]
+        for at in ("2026-03-07T18:30", "2026-03-08T05:00", "2026-03-09T03:59", "2026-03-09T04:00"):
+            db.add(AuditEvent(ticket_id="TKT-101", event="clock_test", occurred_at=at + ":00+00:00"))
+    await sign_in("ADM-01")
+    params = {"day": "2026-03-08", "event": "clock_test", "include_metrics": "false", "local_day": "true"}
+
+    async def times(headers):
+        response = await client.get("/audit", headers=headers, params=params)
+        assert response.status_code == 200
+        return {entry["occurred_at"][:16] for entry in response.json()["items"]}
+
+    assert await times({}) == {"2026-03-07T18:30", "2026-03-08T05:00"}
+    # The New York spring clock change makes this a 23-hour day.
+    assert await times(NY) == {"2026-03-08T05:00", "2026-03-09T03:59"}
+    assert await times(BLR) == set()
+    params.pop("local_day")
+    assert await times({}) == {"2026-03-08T05:00"}

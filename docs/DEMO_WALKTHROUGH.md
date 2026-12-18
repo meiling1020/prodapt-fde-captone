@@ -44,6 +44,10 @@ After signing in, use **Dark mode** next to **Sign out** in the top navigation b
 
 ## Manage tickets and assignments
 
+**Shared chat.** Support coordinates the selected ticket, licence review or incident. The server checks access to that record before dispatching to Safety, Driver Compliance or the Incident Analysis service. For a different workspace, open the relevant record first. GPS investigation uses a separate typed call to Fraud within the same process. Urgent intake goes directly to the restricted queue without chat.
+
+**Safety demo.** Opening a case can show a suggestion. The separate batch action can save classifications. At the defaults, a leading score of 0.60 leaves at most 0.40 for the runner-up, so the 0.15 margin already passes. These scores are uncalibrated. A lower cutoff can make the margin decisive.
+
 Use the category tabs above either Workbench list. On an assigned **Route complaint**, ask the Support Agent **“Did the trip take a detour?”** to see the measured distance and verified baseline with their source. RideDesk chat also answers ticket summary, status and assignment questions for ordinary categories. An authorised Admin can select **Delete ticket** and confirm to remove a ticket from active views while preserving its audit history.
 
 In the Admin Workbench, select **Assigned to me**, **Unassigned** or **Assigned to others** to filter visible tickets within the current category and search results. Select the active button again to clear the assignment filter. To reassign an open ticket, choose an eligible reviewer from the **Assignment** dropdown in its details. The selection saves immediately. [Assignment walkthrough](reference/WORKBENCH.md#change-a-ticket-assignment)
@@ -52,7 +56,7 @@ Assigned reviewers see **Rider report** on fare, route, payment and lost-item ti
 
 ## Reply to riders and check policy
 
-Use **Reply to rider** in an assigned Support or Safety ticket to send one outcome message. **Generate reply** uses the top verified policy clause and Bitext style cues to prepare an editable draft with OpenAI or the local Qwen2.5 1.5B fallback. The reply panel shows the policy citation. [Outcome reply walkthrough](reference/RIDER_REPORTS_AND_SAFETY.md#send-an-outcome-reply)
+Use **Reply to rider** in an assigned Support or Safety ticket. **Generate reply** cites a verified clause when it meets the relevance threshold. A weaker verified match allows a ticket-only draft without a citation. If guidance cannot be verified or no usable model draft returns, write the reply manually. Review the text before sending the single outcome message. [Outcome reply walkthrough](reference/RIDER_REPORTS_AND_SAFETY.md#send-an-outcome-reply)
 
 The [25-ticket demo profile](reference/WORKBENCH.md#build-the-25-ticket-demo) gives the Admin Workbench five examples in each category.
 

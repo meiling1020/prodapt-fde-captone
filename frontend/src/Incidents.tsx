@@ -1,3 +1,4 @@
+import { regionalTime, withOffset } from "./regionalTime"
 import { RefreshIcon } from "./RefreshIcon"
 import { MatchedTickets } from "./MatchedTickets"
 import { IncidentAnalysis } from "./IncidentAnalysis"
@@ -5,10 +6,9 @@ import { PageChat } from "./workbench/PageChat"
 import { useEffect, useRef, useState } from "react"
 import { api, RequestError, type Account } from "./api"
 
-const timeZones = { Bengaluru: "Asia/Kolkata", NYC: "America/New_York" }
-type City = keyof typeof timeZones
+type City = "Bengaluru" | "NYC"
 export function incidentCities(user: Account): City[] {
-  const cities = Object.keys(timeZones) as City[]
+  const cities = ["Bengaluru", "NYC"] as City[]
   if (user.role === "Support Agent" && user.permissions.includes("support")) return cities
   if (user.role !== "Admin") return []
   return cities.filter(city => user.permissions.includes("incidents_" + city.toLowerCase()))
@@ -76,7 +76,7 @@ function IncidentMembers({ incident, source }: { incident: Incident; source: Evi
       .catch(() => { if (active) setError(true) })
     return () => { active = false }
   }, [incident.incident_id, source, offset, retry])
-  const clock = new Intl.DateTimeFormat("en-GB", { timeZone: timeZones[incident.city], timeStyle: "medium" })
+  const clock = new Intl.DateTimeFormat("en-GB", { timeZone: regionalTime().timeZone, timeStyle: "medium" })
   const news = source === "news"
   const noun = { alerts: "alert", tickets: "ticket", news: "article" }[source]
   const unit = page?.total === 1 ? noun : noun + "s"
@@ -86,7 +86,7 @@ function IncidentMembers({ incident, source }: { incident: Incident; source: Evi
     news: "No news matched this incident window.",
   }[source]
   return <section className="incident-timeline" aria-label="Incident signal timeline">
-    {news && <p>City-wide matches use the article’s publication time, shown in the incident city’s time zone.</p>}
+    {news && <p>City-wide matches use the article’s publication time, shown in {regionalTime().label}.</p>}
     {error ? <p role="alert">Evidence unavailable. <button onClick={() => setRetry(retry + 1)}>Retry</button></p>
       : !page ? <p role="status">Loading evidence…</p>
       : !page.items.length ? <p>{empty}</p>
@@ -99,7 +99,7 @@ function IncidentMembers({ incident, source }: { incident: Incident; source: Evi
           <tbody>{page.items.map((row, i) => <tr key={offset + i}>
             <td>{offset + i + 1}</td>
             {source === "alerts" && <td>{alertTitle(incident.signal)}</td>}
-            <td><time dateTime={row.at}>{clock.format(new Date(row.at))}</time></td>
+            <td><time dateTime={row.at}>{withOffset(clock, row.at)}</time></td>
             <td>{news ? "City-wide" : row.zone ?? "Withheld"}</td>
           </tr>)}</tbody>
         </table></div>
@@ -121,9 +121,8 @@ function IncidentCard({ incident, related, selectIncident, openTicket }: {
   const [payments, setPayments] = useState<Affected>()
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState("")
-  // Format in the affected city's timezone, regardless of the operator's browser.
   const localTime = new Intl.DateTimeFormat("en-GB", {
-    timeZone: timeZones[incident.city], timeZoneName: "short",
+    timeZone: regionalTime().timeZone,
     day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit",
   })
 
@@ -146,14 +145,14 @@ function IncidentCard({ incident, related, selectIncident, openTicket }: {
   return <article className="panel incident-review" aria-label="Incident details">
     <div className="page-heading ticket-detail-header">
       <div><h2>{incident.city} · {incident.service.replaceAll("_", " ")}</h2>
-        <p><time dateTime={incident.start}>{localTime.format(new Date(incident.start))}</time>
-          {" to "}<time dateTime={incident.end}>{localTime.format(new Date(incident.end))}</time></p></div>
+        <p><time dateTime={incident.start}>{withOffset(localTime, incident.start)}</time>
+          {" to "}<time dateTime={incident.end}>{withOffset(localTime, incident.end)}</time></p></div>
       <span className="badge">{{ unknown: "Cause unknown", tie: "Top causes tied", hypothesis: "Ranked hypothesis" }[incident.uncertainty]}</span>
     </div>
     {related.length > 1 && <label>Related incident
       <select value={incident.incident_id} onChange={event => selectIncident(event.currentTarget.value)}>
         {related.map(item => <option key={item.incident_id} value={item.incident_id}>
-          {item.zone_totals.map(group => group.zone ?? "Withheld").join(", ")} · {localTime.format(new Date(item.start))}
+          {item.zone_totals.map(group => group.zone ?? "Withheld").join(", ")} · {withOffset(localTime, item.start)}
         </option>)}
       </select>
     </label>}
@@ -170,7 +169,7 @@ function IncidentCard({ incident, related, selectIncident, openTicket }: {
         </button>)}
       </div>
       {source === "tickets" && (incident.ticket_count
-        ? <MatchedTickets openTicket={openTicket} id={incident.incident_id} timeZone={timeZones[incident.city]} />
+        ? <MatchedTickets openTicket={openTicket} id={incident.incident_id} timeZone={regionalTime().timeZone} />
         : <p>No matching tickets.</p>)}
       {source && source !== "tickets" && <IncidentMembers key={source} incident={incident} source={source} />}
     </section>
@@ -281,12 +280,9 @@ function SuggestedGroups({ result, selected, select, retry }: {
     {result.model === "rules_only" && <button className="outline" onClick={retry}>Retry AI grouping</button>}
     {result.groups.length ? <ul>{result.groups.map(group => {
       const first = group[0]
-      const clock = new Intl.DateTimeFormat("en-GB", {
-        timeZone: timeZones[first.city], dateStyle: "medium", timeStyle: "short",
-      })
       return <li key={JSON.stringify(group)} className={selected === group ? "active-group" : undefined}>
         <h3>{first.city} · {first.service} · {first.signal.replaceAll("_", " ")}</h3>
-        <p>{clock.formatRange(new Date(first.start), new Date(first.end))}</p>
+        <p>{regionalTime().range(new Date(first.start), new Date(first.end))}</p>
         <ul>{group.map((batch, index) => <li key={index}>
           {batch.source === "news"
             ? `City-wide news · ${batch.count.toLocaleString("en-IN")}`
@@ -399,9 +395,7 @@ export function Incidents({ openTicket, canAssign }: { canAssign: boolean; openT
   const [assignmentRevision, setAssignmentRevision] = useState(0)
   const chat = <PageChat contextId={incident?.incident_id}
       incident={{ canAssign, id: incident?.incident_id, onAssigned: () => setAssignmentRevision(n => n + 1),
-        window: incident && new Intl.DateTimeFormat("en-GB", {
-          timeZone: timeZones[incident.city], dateStyle: "medium", timeStyle: "short",
-        }).formatRange(new Date(incident.start), new Date(incident.end)) }}
+        window: incident && regionalTime().range(new Date(incident.start), new Date(incident.end)) }}
       title={incident ? `${incident.city} · ${incident.service.replaceAll("_", " ")}` : "Incidents"}
       summary={incident ? `${incident.alert_count} platform alerts, ${incident.ticket_count} matched tickets and ${incident.news_count} news matches. Cause assessment: ${incident.uncertainty}.`
         : result ? `${result.total} signals match these filters.` : "Review platform alerts and news by city and service."}
@@ -448,7 +442,6 @@ export function Incidents({ openTicket, canAssign }: { canAssign: boolean; openT
           : <ul className="signal-list" aria-label="Alerts and news">
             {result.items.map((item, index) => {
               const selected = !group && index === activeIndex
-              const timeZone = timeZones[item.city]
               return <li key={index}>
                 <button type="button" aria-pressed={selected} onClick={() => {
                   groupRequest.current += 1
@@ -463,9 +456,7 @@ export function Incidents({ openTicket, canAssign }: { canAssign: boolean; openT
                     <span className={item.source === "news" ? "signal-news" : "signal-alert"}>
                       {item.sample_headline ? "Sample news" : item.source === "news" ? "News" : "Platform alert"}
                     </span>
-                    <time dateTime={item.at}>{new Date(item.at).toLocaleString("en-GB", {
-                      day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone,
-                    })}</time>
+                    <time dateTime={item.at}>{withOffset(regionalTime().brief, item.at)}</time>
                   </span>
                   <strong>{signalTitle(item)}</strong>
                   <span className="signal-scope">{item.city} · {item.service} · {item.source === "news"

@@ -76,8 +76,9 @@ flowchart TD
     C -->|Denied or changed| Stop2["Deny or refresh"]
     C -->|Ambiguous or another workspace| Ask["Clarify or ask for the correct record"]
     C -->|Ordinary ticket| Tools["Support evidence checks"]
-    Tools -->|Verified GPS jump| F["Fraud Agent"]
-    F -->|Versioned finding| Tools
+    Tools -->|GPS jump or fare fraud concern| F["Fraud Agent"]
+    Tools -->|Payment fraud concern| F
+    F -->|Scoped finding| Tools
     C -->|Assigned restricted report| T["Safety Agent"]
     C -->|Assigned licence review| D["Driver Compliance Agent"]
     C -->|Grouped incident| I["Incident Analysis service"]
@@ -88,6 +89,8 @@ flowchart TD
     R -->|Ownership preview only| P["Human confirmation"]
     P --> W["Recheck grants and owners, transfer and audit"]
 ```
+
+On assigned Payment tickets, Support can request a `payment_review`. Clear fraud signals use local routing after access and privacy checks. The assigned-ticket payment reader verifies the trip and rider before sharing only event statuses, verification state and a partial-history flag with Fraud. The specialist checks for repeated settlements and corrections. Missing evidence prompts a verification step. No GPS access, payment mutation or fraud verdict is granted by this route.
 
 The [routing contract](../backend/app/services/support_routing.py) defines the vocabulary, options and validated model input. Support uses the scoped fallback when providers are unavailable. A rejected model label prompts clarification. A question about another workspace asks the user to select the appropriate record.
 
@@ -184,6 +187,8 @@ The shared sign-in router is `routers/auth.py`. Model selection and fallback liv
 
 ### Production target
 
+The prototype uses SQLite for vector search by default and supports Pinecone. The regional diagram leaves the production vector store open.
+
 [ADR 02](ADR.md#adr-02--sqlite-with-sqlalchemy-locally-and-postgresql-in-production)
 
 <details>
@@ -203,7 +208,7 @@ flowchart LR
     Workers --> Projection["Protected events"]
     Projection --> Corr["Zone correlation and city roll-up"]
     Corr --> Tickets["PostgreSQL tickets and outbox"]
-    Tickets -->|Protected documents| Index["Regional ChromaDB and BM25 indexes"]
+    Tickets -->|Protected documents| Index["Regional BM25 and vector indexes (ChromaDB is one option)"]
     UI["Console API and identity checks"] --> Orchestrator["Specialists and MCP"]
     Orchestrator --> Tickets
     Orchestrator -->|Scoped query| Index
@@ -247,9 +252,9 @@ sequenceDiagram
   S-->>U: Cited disposition or needs_review
 ```
 
-Reconstruct ordered events locally. See [ADR 07](ADR.md#adr-07--synthetic-fare-policy-and-deterministic-refunds) for the assumptions behind the calculation. Apply BR-01–07 including excess over both 20% and 1 km, ≥80% valid samples and no unexplained gap over 60s. Compare verified allowable fare with settled charges, deduct prior corrections and cap at remaining refundable funds. Missing or unreliable evidence blocks a distance-based recommendation. A consistent route skips Fraud. An unexplained jump triggers review even if Fraud is offline. No inference of intent.
+Reconstruct ordered events locally. See [ADR 07](ADR.md#adr-07--synthetic-fare-policy-and-deterministic-refunds) for the assumptions behind the calculation. Apply BR-01–07 including excess over both 20% and 1 km, ≥80% valid samples and no unexplained gap over 60s. Compare verified allowable fare with settled charges, deduct prior corrections and cap at remaining refundable funds. Missing or unreliable evidence blocks a distance-based recommendation. Routine analysis skips Fraud on a consistent route. An explicit fare-fraud concern in RideDesk can request a GPS check independently. An unexplained jump triggers review even if Fraud is offline. No inference of intent.
 
-The [Support LangGraph workflow](ADR.md#adr-08--four-scoped-langgraph-agents) calls the separate Fraud graph when the protected route summary flags a jump. The agents use separate authorised MCP sessions and reuse the route cache within the same request. Support checks the current ticket and evidence version after the handoff and then records its protected review. Safety runs advisory screening and guidance through its own graph after deterministic intake. Driver Compliance runs the licence comparison and a final binding check in its own graph.
+The [Support LangGraph workflow](ADR.md#adr-08--four-scoped-langgraph-agents) calls the separate Fraud graph when the protected route summary flags a jump or an assigned fare dispute receives a GPS review request. The latter uses the scoped `gps_review` task and `fare_concern` reason. Support can correct a misrouted Safety suggestion using protected fraud signals. A rejected provider response still prompts clarification. Fraud checks both GPS tools and reports no jump only when the trace passes reliability checks and the count of implausible legs is zero. The result cannot determine intent or authorise a refund. The agents use separate authorised MCP sessions and reuse the route cache within the same request. Support checks the current ticket and evidence version after the handoff and then records its protected review. Safety runs advisory screening and guidance through its own graph after deterministic intake. Driver Compliance runs the licence comparison and a final binding check in its own graph.
 
 For incidents, deduplicate event IDs, correlate by city, zone, service and event-time windows under BR-05, then merge only corroborated city-wide failures. Rank candidate causes by matched alerts, payment evidence and ticket support. Show ties and unknowns. Reconcile Bengaluru’s 120 alerts and 2,400 tickets against distinct successful duplicate settlements, excluding repeated events, pending authorisations, failed attempts and amounts already corrected. Show affected pseudonyms.
 
@@ -335,7 +340,7 @@ flowchart TB
         fraud["Fraud<br/>Assess GPS reliability"]
         safety["Safety<br/>Advisory screening and reviewer guidance"]
         compliance["Driver Compliance<br/>Compare licence evidence"]
-        support -->|GPS jump detected| fraud
+        support -->|GPS jump or fare fraud concern| fraud
     end
 
     subgraph backend["Backend paths"]

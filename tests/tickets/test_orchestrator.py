@@ -142,3 +142,38 @@ async def test_local_owner_label_is_validated_in_scope(workspace, expected):
     result = await generation.Generator(config, httpx.MockTransport(provider)).route(facts, monotonic() + 2)
     assert result.note == expected
     assert result.attempts[-1].outcome == ("accepted" if expected else "rejected")
+
+
+@pytest.mark.parametrize("linked", [True, False])
+async def test_payment_fraud_review_and_follow_up(access, sign_in, request_headers, linked):
+    from app.services.tickets.intake import SAMPLES
+
+    client, _, _ = access
+    await sign_in("R-101")
+    report = SAMPLES["TKT-101"].model_dump(mode="json", exclude={"rider_id"})
+    report.update(type="payment", description="Please check the charge.")
+    if not linked:
+        report["trip_id"] = None
+    receipt = await client.post("/reports", json=report, headers=request_headers)
+    ref = receipt.json()["ticket_id"]
+    payload = {"record_id": ref, "question": "is this a fraud"}
+    await sign_in("OP-02")
+    denied = await client.post(PATH, json=payload, headers=request_headers)
+    assert "handoff" not in denied.json() and "settled" not in denied.text
+    await sign_in("OP-01")
+    result = (await client.post(PATH, json=payload, headers=request_headers)).json()
+    assert result["handoff"] == "fraud" and result["topic"] == "payment_review"
+    if linked:
+        assert "One payment settled" in result["answer"] and "corrections (1)" in result["answer"]
+    else:
+        assert "without a verified trip" in result["answer"] and not result["evidence"]
+    follow = dict(payload, question="What is the payment status?", previous_topic=result["topic"])
+    response = await client.post(PATH, json=follow, headers=request_headers)
+    assert response.status_code == 200 and "handoff" not in response.json()
+
+
+async def test_payment_fraud_review_partial_ledger():
+    from app.agents.fraud import review_payment
+
+    answer = review_payment("TKT-101", verified=True, statuses=("settled", "settled"), partial=True)
+    assert "possible duplicate" in answer and "older events" in answer and "cannot establish fraud" in answer

@@ -276,6 +276,8 @@ async def test_numbering_skips_existing_ids_and_preserves_legacy_retry(access, s
     old_id = f"TKT-{uuid5(NAMESPACE_URL, f'R-101/{key}').hex}"
     old_report = form(rider_id="R-101", description="An earlier report")
     with Session(engine) as db, db.begin():
+        db.add(Ticket(id=old_id, category=old_report["type"], access_label="support", assigned_to="OP-01"))
+        db.flush()
         record_report(db, RiderReport.model_validate(old_report), source_ticket_id=old_id)
         db.add(Ticket(id="TKT-001", access_label="support", assigned_to="OP-01", category="lost_item"))
     await sign_in("R-101")
@@ -685,3 +687,93 @@ async def test_safety_balances_only_authorised_reviewers_and_preserves_replay(ac
         record_report(db, report, source_ticket_id="TKT-905")
         assert db.get(Ticket, "TKT-905").assigned_to == "ADM-01"
         assert db.get(SafetyQueueItem, "TKT-905").severity == "S1"
+
+
+async def test_numbered_ticket_boundaries(access):
+    from pydantic import ValidationError
+
+    from app.models import IntakeTicketNumber
+    from app.services.tickets.intake import IntakeUnavailable, allocate_ticket_id
+
+    _, engine, _ = access
+    with Session(engine) as db:
+        with pytest.raises(ValidationError):
+            record_report(db, SAMPLES["TKT-202"], source_ticket_id="TKT-DEMO-SAFETY-068")
+        db.add(IntakeTicketNumber(number=9999))
+        db.flush()
+        assert allocate_ticket_id(db, "boundary") == "TKT-10000"
+        assert allocate_ticket_id(db, "boundary") == "TKT-10000"
+        db.add(IntakeTicketNumber(number=99998))
+        db.flush()
+        assert allocate_ticket_id(db, None) == "TKT-99999"
+        with pytest.raises(IntakeUnavailable):
+            allocate_ticket_id(db, None)
+
+
+async def test_rider_feedback_history_and_resolution(access, sign_in, request_headers):
+    client, engine, passwords = access
+    await sign_in("R-101")
+    body = form()
+    del body["rider_id"]
+    ref = (await client.post("/reports", json=body, headers=request_headers)).json()["ticket_id"]
+    path = f"/tickets/{ref}/reply"
+    feedback = f"/reports/{ref}/feedback"
+    await sign_in()
+    sent = (await client.post(path, json={"message": "First reply"}, headers=request_headers)).json()
+    data = dict(sent_at=sent["sent_at"], resolved=False, comment="Please check my receipt.")
+    assert (await client.post(feedback, json=data, headers=request_headers)).status_code == 403
+    with Session(engine) as db, db.begin():
+        db.get(Ticket, ref).status = "resolved"
+        db.add(Account(id="R-OTHER", role="Rider", grants=[],
+                       password_hash=db.get(Account, "R-101").password_hash))
+    await client.post("/auth/login", headers=request_headers, json={
+        "account_id": "R-OTHER", "password": passwords["R-101"]})
+    assert (await client.post(feedback, json=data, headers=request_headers)).status_code == 404
+    await sign_in("R-101")
+    assert (await client.post(feedback, json=data)).status_code == 403
+    assert (await client.post(feedback, json=dict(data, comment="  "), headers=request_headers)).status_code == 422
+    for _ in range(2):
+        assert (await client.post(feedback, json=data, headers=request_headers)).status_code == 200
+    with Session(engine) as db:
+        assert db.get(Ticket, ref).status == "open"
+    await sign_in("OP-02")
+    assert (await client.get(path)).status_code == 404
+    await sign_in()
+    assert (await client.post(path, json={"message": "Stale"}, headers=request_headers)).status_code == 409
+    for i in range(2):
+        state = (await client.get(path)).json()
+        assert state["reply"] is None and len(state["history"]) == i + 1
+        assert state["history"][0]["comment"] == data["comment"]
+        assert state["history"][-1]["message"] == "First reply"
+        reply = await client.post(path, headers=request_headers,
+                                  json=dict(message=f"Update {i}", responding_to=data["sent_at"]))
+        assert reply.status_code == 200
+        await sign_in("R-101")
+        assert (await client.post(feedback, json=data, headers=request_headers)).status_code == 409
+        data = dict(sent_at=reply.json()["sent_at"], resolved=bool(i), comment="" if i else "Still missing.")
+        assert (await client.post(feedback, json=data, headers=request_headers)).status_code == 200
+        assert (await client.get("/reports/replies")).json()["items"][0]["resolved"] == bool(i)
+        await sign_in()
+    with Session(engine) as db:
+        assert db.get(Ticket, ref).status == "resolved"
+        events = db.scalars(select(AuditEvent.event).where(AuditEvent.ticket_id == ref)).all()
+        assert events.count("rider_reopened") == 2 and events.count("rider_resolved") == 1
+
+
+async def test_feedback_danger_restricts_reopened_ticket(access, sign_in, request_headers):
+    client, engine, _ = access
+    await sign_in("R-101")
+    body = form()
+    del body["rider_id"]
+    ref = (await client.post("/reports", json=body, headers=request_headers)).json()["ticket_id"]
+    path = f"/tickets/{ref}/reply"
+    await sign_in()
+    sent = (await client.post(path, json={"message": "Reviewed"}, headers=request_headers)).json()
+    await sign_in("R-101")
+    data = dict(sent_at=sent["sent_at"], resolved=False, comment="The driver is refusing to let me out right now.")
+    assert (await client.post(f"/reports/{ref}/feedback", json=data, headers=request_headers)).status_code == 200
+    await sign_in()
+    assert (await client.get(path)).status_code == 404
+    with Session(engine) as db:
+        assert db.get(SafetyQueueItem, ref).severity == "S1"
+        assert db.get(Ticket, ref).access_label == "safety"

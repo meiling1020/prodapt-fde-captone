@@ -1,5 +1,7 @@
 # RHC-021 · Ticket workflow and simulated effects
 
+Follow the [₹100 proposal through execution and reversal](../RHC-020-refund-and-suspension-approvals/EXPLANATION.md).
+
 **14 December 2026 · Local prototype · FR-08, FR-09, BR-09, NFR-03, SEC-08**
 
 - Ticket summaries show a safe title derived from the category, a server creation time and workflow status. Existing timestamps are backfilled from the intake audit when available. Support and Safety expose status through their existing restricted views.

@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from ...agents import fraud
 from ...agents.support import FareFollowUp, answer_route_question, answer_ticket_overview, investigate, next_step_answer
 from ...database import get_db
 from ...models import (
@@ -491,8 +492,14 @@ async def support_conversation(request, body, account, db, selected=None):
             if phrase in WHY_FOLLOW_UPS and not body.previous_topic and domain == "fare_dispute":
                 prompt = "What would you like me to explain about the fare, refund, or policy?"
             return {"ticket_id": body.ticket_id, "evidence": [], "chat_answer": prompt, "clarify": True}
-    if domain == "payment" and topic == "payment":
+    if domain == "payment" and topic in {"payment", "payment_review"}:
         activity = ticket_payments(body.ticket_id, account, db)
+        if topic == "payment_review":
+            statuses = tuple(event["status"] for event in activity["events"])
+            answer = fraud.review_payment(body.ticket_id, verified=activity["status"] == "available",
+                                          statuses=statuses, partial=activity["has_more"])
+            return {"ticket_id": body.ticket_id, "chat_answer": answer, "chat_topic": topic,
+                    "evidence": [body.ticket_id] if statuses else []}
         if activity["status"] == "trip_unavailable":
             answer = "I need a verified trip to check the payment status."
         elif not activity["events"]:

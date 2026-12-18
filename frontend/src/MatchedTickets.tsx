@@ -1,3 +1,4 @@
+import { withOffset } from "./regionalTime"
 import { useEffect, useState } from "react"
 import { api, RequestError } from "./api"
 
@@ -27,7 +28,7 @@ function TicketRows({ group, clock, openTicket }: Navigation & { group: TicketGr
           : "Withheld"}</td><td>{row.name ?? "Restricted ticket"}</td>
           <td>{row.status?.replaceAll("_", " ") ?? "—"}</td>
           <td>{row.ticket_id ? row.assigned_to ?? "Unassigned" : "—"}</td>
-          <td><time dateTime={row.at}>{clock.format(new Date(row.at))}</time></td></tr>)}</tbody>
+          <td><time dateTime={row.at}>{withOffset(clock, row.at)}</time></td></tr>)}</tbody>
     </table></div>
     {group.members.length > 20 && <div className="filter-row">
       <button className="outline" disabled={!start} onClick={() => setStart(start - 20)}>Previous</button>

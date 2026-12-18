@@ -201,7 +201,7 @@ async def test_incident_conversation(access, sign_in, request_headers, monkeypat
     assert first["model"] == "local_slm" and "6 matched tickets" in first["answer"]
     assert "aliceexample" not in str(seen).lower()
     follow = await ask("And when was that?", previous_topic=first["topic"])
-    assert seen[-1].previous_topic == "impact" and "UTC" in follow["answer"]
+    assert seen[-1].previous_topic == "impact" and "11:00 (UTC+05:30)" in follow["answer"]
     assert follow["model"] == "rules_only"
     with pytest.raises(ValueError):
         incident_chat.checked_reply({"topic": "impact", "answer": "Assigned to ADM-01"})

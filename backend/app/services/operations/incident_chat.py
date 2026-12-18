@@ -6,6 +6,7 @@ from typing import Literal, get_args
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from .incident_brief import TOPICS, WORDS
+from .windows import display_zone
 
 Topic = Literal["overview", "cause", "impact", "zones", "window", "news", "next", "ownership", "clarify"]
 VOCAB = WORDS | set(" ".join(TOPICS.values()).split()) | set("""
@@ -98,7 +99,12 @@ def fallback(words, previous):
     return previous or "overview"
 
 
-def evidence(summary, topic):
+def window_time(value):
+    offset = value.strftime("%z")
+    return f"{value:%d %b %Y %H:%M} (UTC{offset[:3]}:{offset[3:]})"
+
+
+def evidence(summary, topic, region=None):
     counts = f"{summary['alert_count']} platform alerts and {summary['ticket_count']} matched tickets"
     if topic == "zones":
         rows = sorted(summary["zone_totals"], key=lambda z: -z["tickets"])
@@ -111,7 +117,9 @@ def evidence(summary, topic):
     if topic == "next":
         return "Compare Platform alerts with Matched tickets by zone and time before escalating."
     if topic == "window":
-        return f"The alert window runs from {summary['start']:%d %b %Y %H:%M} to {summary['end']:%d %b %Y %H:%M} UTC."
+        zone = display_zone(region)
+        start, end = summary["start"].astimezone(zone), summary["end"].astimezone(zone)
+        return f"The alert window runs from {window_time(start)} to {window_time(end)}."
     if topic == "news":
         return f"Matching news reports in this window — {summary['news_count']}."
     if topic == "impact":

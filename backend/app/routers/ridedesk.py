@@ -57,6 +57,10 @@ def scope(db, request, account, ref):
         choices = set(chat_intent.OVERVIEW)
         if ticket.assigned_to == account.id and ticket.category != "safety":
             choices.update(chat_intent.TOPICS.get(ticket.category, ()))
+            if ticket.category == "fare_dispute":
+                choices.add("gps_review")
+            elif ticket.category == "payment":
+                choices.add("payment_review")
         return "support", choices, bound.evidence_version
     except PermissionError:
         raise HTTPException(404, "Record unavailable") from None

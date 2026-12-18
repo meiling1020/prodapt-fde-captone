@@ -1,3 +1,4 @@
+import { regionalTime } from "./regionalTime"
 import { RefreshIcon } from "./RefreshIcon"
 import { PageChat } from "./workbench/PageChat"
 import { useEffect, useRef, useState } from "react"
@@ -88,7 +89,7 @@ function ProposalDetails({ action, details, requester }: {
         <dl className="facts">
           <dt>Status</dt><dd className="category">{readable(action.status)}</dd>
           <dt>Requester</dt><dd>{action.requested_by}</dd>
-          <dt>Submitted (UTC)</dt><dd><TicketTimestamp value={action.created_at} /></dd>
+          <dt>Submitted ({regionalTime().label})</dt><dd><TicketTimestamp value={action.created_at} /></dd>
           <dt>{refund ? "Payment" : "Driver"}</dt><dd>{action.target}</dd>
           <dt>{refund ? "Trip" : "Safety review"}</dt><dd>{action.evidence[0]}</dd>
           <dt>Reason</dt><dd>{readable(action.reason)}</dd>
@@ -113,7 +114,7 @@ function ProposalDetails({ action, details, requester }: {
           <dt>Billed / eligible units</dt><dd>{evidence.components.billed_units} / {evidence.components.eligible_units}</dd>
         </dl>}
         {evidence && "reviewed_at" in evidence && <>
-          <p>Safety review recorded at <TicketTimestamp value={evidence.reviewed_at} /> UTC by {evidence.reviewed_by}.</p>
+          <p>Safety review recorded at <TicketTimestamp value={evidence.reviewed_at} /> {regionalTime().label} by {evidence.reviewed_by}.</p>
           <p>Review {action.evidence[0]} links driver {action.target} to a pending investigation.
             Check whether the documented review supports temporarily blocking new trips.</p>
           {!requester && <p>The rider statement and safety answers remain restricted to the assigned Safety reviewer.</p>}
@@ -137,7 +138,7 @@ function ProposalDetails({ action, details, requester }: {
           <p>Fare dispute on {action.evidence[0]}. The recorded trip exceeded the planned distance by {trip.excess_km} km.
             The original statement is restricted to the assigned handler.</p>}
         <dl className="facts">
-          <dt>Reported at (UTC)</dt><dd><TicketTimestamp value={trip.reported_at} /></dd>
+          <dt>Reported at ({regionalTime().label})</dt><dd><TicketTimestamp value={trip.reported_at} /></dd>
           <dt>Submitted category</dt><dd>{reportCategories[trip.submitted_type] ?? "Unavailable"}</dd>
           <dt>Trip reference</dt><dd>{action.evidence[0]}</dd>
         </dl>
@@ -148,8 +149,8 @@ function ProposalDetails({ action, details, requester }: {
           <div>Drop-off zone<strong>{trip.dropoff_zone ?? "Unavailable"}</strong></div>
         </div>
         <dl className="facts">
-          <dt>Pickup (UTC)</dt><dd><TicketTimestamp value={trip.pickup_time} /></dd>
-          <dt>Drop-off (UTC)</dt><dd><TicketTimestamp value={trip.dropoff_time} /></dd>
+          <dt>Pickup ({regionalTime().label})</dt><dd><TicketTimestamp value={trip.pickup_time} /></dd>
+          <dt>Drop-off ({regionalTime().label})</dt><dd><TicketTimestamp value={trip.dropoff_time} /></dd>
         </dl>
       </section>
       <section className="ticket-detail-section" aria-label="Supporting evidence">
@@ -176,7 +177,7 @@ function ProposalDetails({ action, details, requester }: {
       {evidence.policy_clauses.map((line, index) => <p key={index}>{line}</p>)}
     </section>}
     {details && details.history.length > 0 && <section>
-      <h3>Action history (UTC)</h3>
+      <h3>Action history ({regionalTime().label})</h3>
       <ol className="proposal-history">{details.history.map((entry, i) =>
         <li key={i}><strong className="category">{readable(entry.event)}</strong>
           <span>{entry.actor_id}</span><TicketTimestamp value={entry.occurred_at} /></li>)}</ol>

@@ -1,3 +1,4 @@
+import { withOffset } from "./regionalTime"
 import { useState } from "react"
 import { api, RequestError } from "./api"
 
@@ -156,7 +157,7 @@ export function IncidentAnalysis({ id, clock, signal, service }: {
       </>}
       <h4>Earlier incidents in this city and service</h4>
       {result.history.length ? <ol>{result.history.map(item =>
-        <li key={item.incident_id}>{clock.format(new Date(item.start))} · {item.symptoms} · {item.alerts} alerts · {item.tickets} tickets</li>)}</ol>
+        <li key={item.incident_id}>{withOffset(clock, item.start)} · {item.symptoms} · {item.alerts} alerts · {item.tickets} tickets</li>)}</ol>
         : <p>No matching earlier incidents found.</p>}
     </section>}
   </div>

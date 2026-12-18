@@ -1,3 +1,4 @@
+import { regionalTime } from "../regionalTime"
 import { useEffect, useState } from "react"
 import { ProposalButton } from "../Approvals"
 import { RiderReportFields, type RiderReportMetadata } from "../RiderReportFields"
@@ -57,7 +58,7 @@ export function SupportTicketDetails({ ticketId, category, writing }: {
       <p>This ticket needs manual review.</p>}
     {category && ["fare_dispute", "route", "payment", "lost_item"].includes(category) &&
       <TicketPolicy ticketId={ticketId} />}
-    {category && <TicketReply ticketId={ticketId} disabled={writing} />}
+    {category && <TicketReply key={ticketId} ticketId={ticketId} disabled={writing} />}
   </>
 }
 
@@ -89,8 +90,8 @@ function RiderReportDetails({ ticketId }: { ticketId: string }) {
         <dl className="facts">
           <dt>Pickup zone</dt><dd>{report.trip.pickup_zone ?? "Unavailable"}</dd>
           <dt>Drop-off zone</dt><dd>{report.trip.dropoff_zone ?? "Unavailable"}</dd>
-          <dt>Pickup (UTC)</dt><dd><TicketTimestamp value={report.trip.pickup_time} /></dd>
-          <dt>Drop-off (UTC)</dt><dd><TicketTimestamp value={report.trip.dropoff_time} /></dd>
+          <dt>Pickup ({regionalTime().label})</dt><dd><TicketTimestamp value={report.trip.pickup_time} /></dd>
+          <dt>Drop-off ({regionalTime().label})</dt><dd><TicketTimestamp value={report.trip.dropoff_time} /></dd>
         </dl>
       </section>}
     </> : <p role={failed ? "alert" : "status"}>{failed ? "Report details unavailable." : "Loading report details…"}</p>}
@@ -134,7 +135,7 @@ function PaymentActivity({ ticketId }: { ticketId: string }) {
     {!!evidence?.events.length && <>
       <div className="payment-activity-scroll">
         <table className="payment-activity-table" aria-label="Recorded payment events">
-          <thead><tr><th scope="col">Status</th><th scope="col">Amount</th><th scope="col">Time (UTC)</th></tr></thead>
+          <thead><tr><th scope="col">Status</th><th scope="col">Amount</th><th scope="col">Time ({regionalTime().label})</th></tr></thead>
           <tbody>{evidence.events.map((event, index) => <tr key={index}>
             <td className="category">{event.status}</td>
             <td>{new Intl.NumberFormat("en-IN", { style: "currency", currency: event.currency }).format(Number(event.amount))}</td>

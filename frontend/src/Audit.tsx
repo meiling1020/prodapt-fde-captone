@@ -1,3 +1,4 @@
+import { regionalTime } from "./regionalTime"
 import { PageChat } from "./workbench/PageChat"
 import { useEffect, useState } from "react"
 import { api, RequestError } from "./api"
@@ -73,9 +74,10 @@ export function Audit() {
           const text = String(value).trim()
           if (text) params.set(key, text)
         })
+        if (params.has("day")) params.set("local_day", "true")
         load(null, params.size ? `&${params}` : "")
       }} onReset={() => load(null, "")}>
-      <label>Date (UTC)<input type="date" name="day" /></label>
+      <label>Date ({regionalTime().label})<input type="date" name="day" /></label>
       <label>Tab<select name="area">
         <option value="">All tabs</option>
         {["Workbench", "Incidents", "Licence reviews", "Approvals", "Audit", "Rider report", "Driver records", "System"]
@@ -125,7 +127,7 @@ function AuditEvents({ items, ticket, load, select }: {
         <col className="audit-time" /><col className="audit-area" /><col className="audit-actor" />
         <col className="audit-event" /><col className="audit-outcome" /><col className="audit-references" /><col />
       </colgroup>
-      <thead><tr>{["Time (UTC)", "Tab", "Actor", "Event", "Outcome", "References", "Detail"]
+      <thead><tr>{[`Time (${regionalTime().label})`, "Tab", "Actor", "Event", "Outcome", "References", "Detail"]
         .map(column => <th key={column} scope="col">{column}</th>)}</tr></thead>
       <tbody>{entries.map(row => <tr onClickCapture={() => select(row)} key={`${row.source}:${row.id}`}>
         <td><TicketTimestamp value={row.occurred_at} /></td>

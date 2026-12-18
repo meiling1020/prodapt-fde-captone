@@ -1,3 +1,4 @@
+import { localDay, regionalTime } from "../regionalTime"
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { TicketCategoryTabs, TicketTableHead, TicketTableRow, TicketTimestamp } from "../TicketTable"
 
@@ -51,7 +52,7 @@ export function filterTickets<T extends TicketListItem>(items: T[], category: st
     && (!filters.severity || severityLabel(item) === filters.severity)
     && (!category || item.category === category)
     && (!filters.status || item.status === filters.status)
-    && (!filters.receipt || item.queue_received_at?.startsWith(filters.receipt))
+    && (!filters.receipt || localDay(item.queue_received_at) === filters.receipt)
     && matchesAssignment(item, filters.assignment))
 }
 
@@ -115,7 +116,7 @@ export function TicketList({
             onChange={value => onFilterChange("severity", value)} /></td>
           <td><ColumnSelect label="Filter by status" value={filters.status} options={options(items.map(item => item.status))}
             onChange={value => onFilterChange("status", value)} /></td>
-          <td><input type="date" aria-label="Filter by queue receipt date (UTC)" value={filters.receipt}
+          <td><input type="date" aria-label={`Filter by queue receipt date (${regionalTime().label})`} value={filters.receipt}
             onChange={event => onFilterChange("receipt", event.currentTarget.value)} /></td>
           <td><ColumnSelect label="Filter by assignment" value={filters.assignment} options={options([...assignmentShortcuts, ...items.map(item => item.assignment)])}
             onChange={value => onFilterChange("assignment", value)} /></td>

@@ -3,8 +3,8 @@ import { api, RequestError } from "../api"
 import type { PolicyCitation } from "./TicketPolicy"
 import { TicketTimestamp } from "../TicketTable"
 
-export type Reply = { ticket_id: string; message: string; sent_at: string }
-type ReplyState = { available: boolean; reply: Reply | null }
+export type Reply = { ticket_id: string; message: string; sent_at: string; resolved?: boolean; comment?: string }
+type ReplyState = { available: boolean; reply: Reply | null; history?: (Reply & { created_at: string })[] }
 const draftSources = {
   openai: "OpenAI + Bitext draft.",
   local_slm: "Local model + Bitext draft.",
@@ -71,8 +71,8 @@ export function TicketReply({ ticketId, disabled = false }: { ticketId: string; 
     setSending(true)
     setError("")
     try {
-      const reply = await api<Reply>(path, { message: message.trim() })
-      setState({ available: true, reply })
+      const reply = await api<Reply>(path, { message: message.trim(), responding_to: state?.history?.[0]?.sent_at })
+      setState({ ...state, available: true, reply })
       setMessage("")
       setSent(true)
     } catch (err) {
@@ -85,6 +85,18 @@ export function TicketReply({ ticketId, disabled = false }: { ticketId: string; 
 
   if (state?.available === false) return null
   return <section className="ticket-detail-section" aria-label="Reply to rider">
+    {state?.history?.length ? <section aria-label="Rider comments" className="ticket-detail-section">
+      <h3>Rider comments</h3>
+      {state.history.map((item, index) => <article key={item.sent_at} className="feedback-entry">
+        <strong>{item.resolved ? "Resolved by rider" : index ? "Earlier comment" : "Latest comment"}</strong>
+        <p><TicketTimestamp value={item.created_at} /></p>
+        {item.comment && <p className="report-description">{item.comment}</p>}
+        {!item.resolved && <details>
+          <summary>Previous reply · <TicketTimestamp value={item.sent_at} /></summary>
+          <p className="report-description">{item.message}</p>
+        </details>}
+      </article>)}
+    </section> : null}
     <h3>Reply to rider</h3>
     {state?.reply ? <>
       <p role={sent ? "status" : undefined}>Reply sent (simulated) · <TicketTimestamp value={state.reply.sent_at} /></p>
